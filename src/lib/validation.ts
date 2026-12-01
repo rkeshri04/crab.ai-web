@@ -1,0 +1,90 @@
+import { z } from "zod";
+import { LANGUAGES } from "@/lib/utils";
+
+/**
+ * Input rules for the Server Actions (src/server/actions/*). They mirror the
+ * database CHECK constraints, so bad input gets a clear message instead of a
+ * database error. Kept outside the "use server" files, which may only export
+ * async functions, so they can be unit-tested.
+ */
+
+const languageCodes = LANGUAGES.map((l) => l.code) as [string, ...string[]];
+
+/** Any 8-4-4-4-12 hex id. Looser than z.uuid(), which also checks the version bits. */
+export const idSchema = z.guid("Invalid id.");
+
+export const folderNameSchema = z
+  .string("Enter a folder name.")
+  .trim()
+  .min(1, "Enter a folder name.")
+  .max(100, "Folder name must be at most 100 characters.");
+
+export const newRecordingSchema = z.object({
+  title: z
+    .string("Enter a recording title.")
+    .trim()
+    .min(1, "Enter a recording title.")
+    .max(200, "Title must be at most 200 characters."),
+  language: z.enum(languageCodes, "Choose a supported language."),
+  folderId: idSchema.nullable(),
+});
+
+export type NewRecordingInput = z.input<typeof newRecordingSchema>;
+
+/** One AI chat turn as stored in `ai_conversations.messages`. */
+export const chatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  message: z.string(),
+});
+
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+/** Stored conversations are parsed, not trusted; anything malformed reads as "no conversation". */
+export function parseChatMessages(value: unknown): ChatMessage[] {
+  const parsed = z.array(chatMessageSchema).safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+/** Stop & Save: what the live session sends to the finalizeRecording action (limits match the DB). */
+export const MAX_RECORDING_SECONDS = 86_400;
+export const MAX_CHUNKS = 5_000;
+export const MAX_CHUNK_CHARS = 200_000;
+
+const seconds = z.number().int().min(0).max(MAX_RECORDING_SECONDS);
+
+export const finalChunkSchema = z.object({
+  chunk_index: z.number().int().min(0).max(MAX_CHUNKS - 1),
+  transcript: z.string().max(MAX_CHUNK_CHARS),
+  start_time: seconds,
+  end_time: seconds,
+});
+
+export type FinalChunk = z.infer<typeof finalChunkSchema>;
+
+export const finalizeRecordingSchema = z
+  .object({
+    recordingId: idSchema,
+    seconds,
+    chunks: z.array(finalChunkSchema).max(MAX_CHUNKS, "Too many transcript chunks."),
+  })
+  .refine((v) => new Set(v.chunks.map((c) => c.chunk_index)).size === v.chunks.length, {
+    message: "Duplicate chunk index.",
+    path: ["chunks"],
+  });
+
+export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
+
+/** POST /api/ai/chat. The server loads the transcript and history itself. */
+export const MAX_AI_MESSAGE_CHARS = 2_000;
+
+export const aiChatRequestSchema = z.object({
+  recordingId: idSchema,
+  message: z
+    .string()
+    .trim()
+    .min(1, "Enter a message.")
+    .max(MAX_AI_MESSAGE_CHARS, `Messages must be at most ${MAX_AI_MESSAGE_CHARS} characters.`),
+});
+
+/** The route's JSON reply: the assistant's text, or an error for the red line. */
+export type AiChatResponse = { response: string; error?: string } | { error: string };

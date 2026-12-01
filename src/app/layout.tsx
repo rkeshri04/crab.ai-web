@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import { DM_Sans } from "next/font/google";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import { getCurrentUser } from "@/server/auth";
+import "./globals.css";
+
+// DM Sans (variable optical size and weight, with italics), self-hosted by next/font: no request to Google at runtime,
+// which also keeps the Content-Security-Policy strict.
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-dm-sans",
+});
+
+export const metadata: Metadata = {
+  title: "Crab.ai",
+  description: "A single AI workflow for lecture transcription, note-taking, and study sessions.",
+};
+
+// Every page is rendered per request: the CSP nonce (src/proxy.ts) and the
+// session cookie are both per request.
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getCurrentUser();
+  return (
+    <html lang="en" className={dmSans.variable}>
+      <body>
+        <AuthProvider initialUser={user}>{children}</AuthProvider>
+      </body>
+    </html>
+  );
+}

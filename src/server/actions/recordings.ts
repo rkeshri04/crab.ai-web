@@ -1,0 +1,72 @@
+"use server";
+
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { finalizeRecordingSchema, newRecordingSchema } from "@/lib/validation";
+import { getCurrentUser } from "@/server/auth";
+import { SIGNED_OUT, type ActionResult } from "./result";
+
+/**
+ * Creates a recording in the "recording" state, before the live session starts.
+ *
+ * Checks the session, validates the input, and confirms the target folder
+ * belongs to the caller (RLS checks that too) so a foreign or deleted folder
+ * gets a clear message instead of a policy error.
+ */
+export async function createRecording(input: unknown): Promise<ActionResult<{ id: string }>> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+
+  const parsed = newRecordingSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid recording." };
+  const { title, language, folderId } = parsed.data;
+
+  const supabase = await createClient();
+
+  if (folderId) {
+    const { data: folder, error } = await supabase.from("folders").select("id").eq("id", folderId).eq("user_id", user.id).maybeSingle();
+    if (error) {
+      console.error("createRecording: folder lookup failed", error);
+      return { error: "Couldn't create the recording. Try again." };
+    }
+    if (!folder) return { error: "That folder no longer exists." };
+  }
+
+  const { data, error } = await supabase
+    .from("recordings")
+    .insert({ user_id: user.id, title, language, status: "recording", folder_id: folderId })
+    .select("id")
+    .single();
+
+  if (error) {
+    console.error("createRecording failed", error);
+    return { error: "Couldn't create the recording. Try again." };
+  }
+  return { data: { id: data.id } };
+}
+
+/**
+ * Stop & Save: stores the live session's transcript chunks and marks the
+ * recording ready, in one transaction (finalize_recording RPC).
+ * Retrying with the same chunks is safe: they're upserted by chunk index.
+ */
+export async function finalizeRecording(input: unknown): Promise<ActionResult<null>> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+
+  const parsed = finalizeRecordingSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid recording." };
+  const { recordingId, seconds, chunks } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("finalize_recording", {
+    p_recording_id: recordingId,
+    p_duration: seconds,
+    p_chunks: chunks,
+  });
+  if (error) {
+    console.error("finalizeRecording failed", error);
+    return { error: error.code === "P0002" ? "That recording no longer exists." : "Couldn't save the recording. Try again." };
+  }
+  return { data: null };
+}

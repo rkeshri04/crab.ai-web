@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import { LegalPage, type LegalSection } from "@/components/legal/LegalPage";
+
+export const metadata: Metadata = { title: "Privacy Policy · Crab.ai" };
+
+// Placeholder template: replace with reviewed legal text before launch.
+const SECTIONS: LegalSection[] = [
+  {
+    id: "overview",
+    title: "Overview",
+    body: [
+      "This Privacy Policy explains what information Crab.ai collects, how we use it, and the choices you have. It applies to the Crab.ai website and app (the \"Service\").",
+    ],
+  },
+  {
+    id: "information-we-collect",
+    title: "Information we collect",
+    body: [
+      [
+        "Account information: your email address and, if you sign in with Google, your name and profile picture.",
+        "Content: audio recordings, transcripts, notes, folders, and messages you send to the AI assistant.",
+        "Usage information: basic technical data such as browser type, device information, and pages visited.",
+      ],
+    ],
+  },
+  {
+    id: "how-we-use",
+    title: "How we use your information",
+    body: [
+      [
+        "To provide the Service, including transcription and AI assistant features.",
+        "To keep your account secure and prevent abuse.",
+        "To communicate with you about your account and important changes.",
+        "To understand how the Service is used and improve it.",
+      ],
+      "We do not sell your personal information.",
+    ],
+  },
+  {
+    id: "sharing",
+    title: "How we share information",
+    body: [
+      "We share information only with service providers that help us run the Service, such as hosting, authentication, and AI processing providers, and only as needed for them to perform those services. We may also disclose information if required by law.",
+    ],
+  },
+  {
+    id: "retention",
+    title: "Data retention",
+    body: [
+      "We keep your content for as long as your account is active. When you delete a recording or your account, we delete the associated data within a reasonable period, except where we are required to keep it by law.",
+    ],
+  },
+  {
+    id: "security",
+    title: "Security",
+    body: [
+      "We use industry-standard measures to protect your data, including encryption in transit and access controls. No method of transmission or storage is completely secure, but we work to protect your information.",
+    ],
+  },
+  {
+    id: "your-rights",
+    title: "Your rights",
+    body: [
+      "Depending on where you live, you may have the right to access, correct, export, or delete your personal information. You can delete recordings and your account from within the app, or contact us for help.",
+    ],
+  },
+  {
+    id: "children",
+    title: "Children's privacy",
+    body: [
+      "The Service is not directed to children under 13, and we do not knowingly collect personal information from them.",
+    ],
+  },
+  {
+    id: "changes",
+    title: "Changes to this policy",
+    body: [
+      "We may update this Privacy Policy from time to time. If we make material changes, we will notify you through the Service or by email.",
+    ],
+  },
+];
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      title="Privacy Policy"
+      summary="Your lectures and notes are yours. Here's what we collect, why, and how you stay in control."
+      lastUpdated="December 1, 2026"
+      sections={SECTIONS}
+      related={{ href: "/terms", label: "Terms of Service" }}
+    />
+  );
+}

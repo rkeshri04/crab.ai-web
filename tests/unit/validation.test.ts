@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { aiChatRequestSchema, finalizeRecordingSchema, folderNameSchema, idSchema, newRecordingSchema, parseChatMessages } from "@/lib/validation";
+
+const folderId = "a1000000-0000-4000-8000-000000000001";
+
+describe("folderNameSchema", () => {
+  it("trims the name", () => expect(folderNameSchema.parse("  Lectures  ")).toBe("Lectures"));
+
+  it.each([
+    ["", "Enter a folder name."],
+    ["   ", "Enter a folder name."],
+    ["x".repeat(101), "Folder name must be at most 100 characters."],
+    [42, "Enter a folder name."],
+  ])("rejects %j", (input, message) => {
+    const result = folderNameSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(message);
+  });
+
+  it("accepts exactly 100 characters (the database limit)", () => {
+    expect(folderNameSchema.safeParse("x".repeat(100)).success).toBe(true);
+  });
+});
+
+describe("newRecordingSchema", () => {
+  it("accepts a valid recording and trims the title", () => {
+    expect(newRecordingSchema.parse({ title: " Q3 Review ", language: "ja", folderId })).toEqual({ title: "Q3 Review", language: "ja", folderId });
+  });
+
+  it("allows no folder", () => {
+    expect(newRecordingSchema.safeParse({ title: "T", language: "en", folderId: null }).success).toBe(true);
+  });
+
+  it.each([
+    [{ title: "", language: "en", folderId }, "Enter a recording title."],
+    [{ title: "x".repeat(201), language: "en", folderId }, "Title must be at most 200 characters."],
+    [{ title: "T", language: "hi", folderId }, "Choose a supported language."],
+    [{ title: "T", language: "en", folderId: "../etc" }, "Invalid id."],
+  ])("rejects %j", (input, message) => {
+    const result = newRecordingSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(message);
+  });
+
+  it("drops fields it doesn't know (e.g. a forged user_id)", () => {
+    const parsed = newRecordingSchema.parse({ title: "T", language: "en", folderId: null, user_id: "someone-else" });
+    expect(parsed).not.toHaveProperty("user_id");
+  });
+});
+
+describe("idSchema", () => {
+  it.each([folderId, "00000000-0000-4000-8000-000000000000"])("accepts %s", (id) => expect(idSchema.safeParse(id).success).toBe(true));
+  it.each(["not-an-id", "", "a1000000-0000-4000-8000-00000000000g"])("rejects %j", (id) => expect(idSchema.safeParse(id).success).toBe(false));
+});
+
+describe("parseChatMessages", () => {
+  it("keeps a well-formed conversation", () => {
+    const messages = [
+      { role: "user", message: "Summarize" },
+      { role: "assistant", message: "### Summary" },
+    ];
+    expect(parseChatMessages(messages)).toEqual(messages);
+  });
+
+  it.each([null, undefined, "text", [{ role: "system", message: "x" }], [{ role: "user" }]])("treats %j as no conversation", (value) => {
+    expect(parseChatMessages(value)).toEqual([]);
+  });
+});
+
+describe("finalizeRecordingSchema", () => {
+  const recordingId = "a2000000-0000-4000-8000-000000000001";
+  const chunk = (i: number) => ({ chunk_index: i, transcript: `part ${i}`, start_time: 0, end_time: 30 });
+
+  it("accepts a normal session", () => {
+    expect(finalizeRecordingSchema.safeParse({ recordingId, seconds: 95, chunks: [chunk(0), chunk(1)] }).success).toBe(true);
+  });
+
+  it("accepts a session with no text", () => {
+    expect(finalizeRecordingSchema.safeParse({ recordingId, seconds: 3, chunks: [] }).success).toBe(true);
+  });
+
+  it.each([
+    ["a bad id", { recordingId: "x", seconds: 1, chunks: [] }],
+    ["negative seconds", { recordingId, seconds: -1, chunks: [] }],
+    ["over a day", { recordingId, seconds: 86_401, chunks: [] }],
+    ["fractional seconds", { recordingId, seconds: 1.5, chunks: [] }],
+    ["a duplicate chunk index", { recordingId, seconds: 1, chunks: [chunk(0), chunk(0)] }],
+    ["an oversized chunk", { recordingId, seconds: 1, chunks: [{ ...chunk(0), transcript: "x".repeat(200_001) }] }],
+    ["too many chunks", { recordingId, seconds: 1, chunks: Array.from({ length: 5001 }, (_, i) => chunk(i)) }],
+  ])("rejects %s", (_, input) => {
+    expect(finalizeRecordingSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("aiChatRequestSchema", () => {
+  it("trims the message", () => {
+    expect(aiChatRequestSchema.parse({ recordingId: folderId, message: "  Hi  " }).message).toBe("Hi");
+  });
+
+  it.each([
+    [{ recordingId: folderId, message: "   " }],
+    [{ recordingId: folderId, message: "x".repeat(2001) }],
+    [{ recordingId: "nope", message: "Hi" }],
+    [{ recordingId: folderId }],
+  ])("rejects %j", (input) => expect(aiChatRequestSchema.safeParse(input).success).toBe(false));
+
+  it("ignores a client-supplied transcript or history", () => {
+    const parsed = aiChatRequestSchema.parse({ recordingId: folderId, message: "Hi", transcript: "fake", history: [] });
+    expect(parsed).toEqual({ recordingId: folderId, message: "Hi" });
+  });
+});

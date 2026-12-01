@@ -1,0 +1,235 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { Mic, FileText, NotebookPen, Sparkles } from "lucide-react";
+import appIcon from "@/app/icon.svg";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/hooks/useAuth";
+import { useState } from "react";
+
+const FEATURES = [
+  {
+    icon: FileText,
+    title: "Live transcription",
+    body: "Every word of the lecture, captured in real time.",
+  },
+  {
+    icon: NotebookPen,
+    title: "Organized notes",
+    body: "Recordings sorted into folders, ready to review.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI study assistant",
+    body: "Ask questions about any session and get answers instantly.",
+  },
+];
+
+/** Fixed heights so the server and client render the same waveform. */
+const WAVE_BARS = [35, 60, 85, 50, 95, 70, 40, 80, 55, 90, 45, 75, 30, 65, 50, 85, 40, 70, 55, 35];
+
+export function LandingPage() {
+  const { signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      if (isSignUp) {
+        await signUpWithEmail(email, password);
+        setMessage("Check your email to confirm your account.");
+      } else {
+        await signInWithEmail(email, password);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="relative flex min-h-screen flex-col dotted-background overflow-hidden">
+      {/* Soft glow behind the hero */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-40 -left-40 h-[36rem] w-[36rem] rounded-full bg-primary/10 blur-3xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-primary/5 blur-3xl"
+      />
+
+      <div className="relative mx-auto grid flex-1 w-full max-w-7xl grid-cols-1 lg:grid-cols-2">
+        {/* Left: brand + product story */}
+        <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
+          <div className="flex items-center gap-2">
+            <div className="relative w-16 h-16 flex items-center justify-center">
+              <Image src={appIcon} alt="" fill priority className="object-contain" />
+              <Mic className="relative w-8 h-8 text-white/100" />
+            </div>
+            <span className="text-6xl md:text-7xl font-bold text-primary">Crab.ai</span>
+          </div>
+
+          <div className="py-12 lg:my-auto lg:py-0">
+            
+
+            <h1 className="mt-6 text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.1]">
+              One AI workflow for{" "}
+              <span className="text-primary">every lecture.</span>
+            </h1>
+            <p className="mt-5 max-w-lg text-lg text-muted-foreground leading-relaxed">
+              Transcription, note-taking, and study sessions in a single place, so you can
+              stop scribbling and start listening.
+            </p>
+
+            <ul className="mt-10 space-y-5">
+              {FEATURES.map(({ icon: Icon, title, body }) => (
+                <li key={title} className="flex items-start gap-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card shadow-sm">
+                    <Icon className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">{title}</p>
+                    <p className="text-sm text-muted-foreground">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Live session preview */}
+            <div className="mt-10 max-w-lg rounded-2xl border border-border bg-card/80 p-5 shadow-xl backdrop-blur">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <span className="h-2 w-2 rounded-full bg-recording-red animate-pulse-recording" />
+                  Recording
+                </div>
+                <span className="font-mono text-xs text-muted-foreground">12:48</span>
+              </div>
+              <div className="mt-4 flex h-10 items-center gap-1">
+                {WAVE_BARS.map((h, i) => (
+                  <div
+                    key={i}
+                    className="w-1 flex-1 rounded-full bg-primary/70 animate-waveform"
+                    style={{
+                      height: `${h}%`,
+                      animationDelay: `${i * 0.05}s`,
+                      animationDuration: `${0.4 + (i % 4) * 0.1}s`,
+                    }}
+                  />
+                ))}
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                &ldquo;&hellip;so the derivative tells us the instantaneous rate of change, which
+                is exactly what we need for{" "}
+                <span className="text-foreground">optimization problems</span>
+                <span className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-primary animate-pulse-recording" />
+              </p>
+            </div>
+          </div>
+
+        </section>
+
+        {/* Right: auth */}
+        <section className="flex flex-col items-center justify-center px-6 pb-12 sm:px-10 lg:py-12">
+            <Card className="w-full max-w-md shadow-xl border-border/50">
+              <CardContent className="p-8 space-y-6">
+                
+
+                <h2 className="text-2xl font-bold text-center text-foreground mb-2">
+                  Welcome to Crab.ai
+                </h2>
+                <p className="text-center text-muted-foreground mb-8">
+                  Your personal AI assistant for live translation and transcription. Sign in to start your session.
+                </p>
+
+                <form onSubmit={handleSubmit} className="space-y-3">
+                  <Input
+                    type="email"
+                    placeholder="Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                  <Input
+                    type="password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  {error && <p className="text-xs text-red-500">{error}</p>}
+                  {message && <p className="text-xs text-green-600">{message}</p>}
+                  <Button type="submit" className="w-full h-10 text-sm font-medium" disabled={submitting}>
+                    {isSignUp ? "Create account" : "Sign in"}
+                  </Button>
+                </form>
+
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="flex-1 h-px bg-border" />
+                  <span>or</span>
+                  <span className="flex-1 h-px bg-border" />
+                </div>
+
+                <Button
+                  variant="outline"
+                  className="w-full h-12 text-base font-medium"
+                  onClick={signInWithGoogle}
+                >
+                  <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                    />
+                  </svg>
+                  Continue with Google
+                </Button>
+
+                <button
+                  type="button"
+                  className="w-full text-xs text-muted-foreground hover:text-foreground mt-2"
+                  onClick={() => setIsSignUp((prev) => !prev)}
+                >
+                  {isSignUp ? "Already have an account? Sign in" : "New here? Create an account"}
+                </button>
+
+                <p className="text-xs text-center text-muted-foreground mt-4">
+                  By clicking continue, you agree to our{" "}
+                  <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link> and{" "}
+                  <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+                </p>
+              </CardContent>
+            </Card>
+        </section>
+      </div>
+
+      <footer className="relative py-2 text-center text-sm text-muted-foreground">
+        © 2026 Crab.ai.
+      </footer>
+    </div>
+  );
+}

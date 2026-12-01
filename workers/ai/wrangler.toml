@@ -1,0 +1,23 @@
+# Crab.ai AI worker. Deployed at https://crabai.rishabh-1keshri.workers.dev
+#   cd workers/ai && npx wrangler deploy
+#   npx wrangler secret put CRAB_AI_WORKER_SECRET   # same value as the Next app's env
+name = "crabai"
+main = "index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[ai]
+binding = "WORKER_AI_BIND"
+
+# 20 AI requests per user per minute (keyed on X-Crab-User-Id).
+# namespace_id is any integer unique within your Cloudflare account.
+[[ratelimits]]
+name = "AI_RATE_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[observability]
+enabled = true

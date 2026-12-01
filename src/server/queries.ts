@@ -1,0 +1,80 @@
+import "server-only";
+import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
+import { createClient } from "@/lib/supabase/server";
+import { parseChatMessages, type ChatMessage } from "@/lib/validation";
+import { getCurrentUser } from "./auth";
+
+/**
+ * Server-side reads. Every query runs as the signed-in user, so Row Level
+ * Security limits it to their own rows; the explicit user filters are a second
+ * layer, not the only one.
+ */
+
+/** Folders and recordings for the sidebar and dashboard (one get_dashboard_data call). */
+export async function loadDashboard(): Promise<{ data: DashboardData | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_dashboard_data");
+  if (error) {
+    console.error("get_dashboard_data failed", error);
+    return { data: null, error: error.message || "Failed to load dashboard data" };
+  }
+  const parsed = dashboardDataSchema.safeParse(data);
+  if (!parsed.success) {
+    console.error("get_dashboard_data returned an unexpected shape", parsed.error);
+    return { data: null, error: "Failed to load dashboard data" };
+  }
+  return { data: parsed.data, error: null };
+}
+
+export interface RecordingDetail {
+  recording: { id: string; title: string; createdAt: string; duration: string; language: string };
+  transcript: string;
+  messages: ChatMessage[];
+}
+
+/**
+ * One recording with its full transcript (all chunks, in order) and its AI
+ * conversation, or null when it doesn't exist or isn't the caller's.
+ */
+export async function getRecordingDetail(recordingId: string): Promise<RecordingDetail | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const supabase = await createClient();
+
+  const [recording, chunks, conversation] = await Promise.all([
+    supabase
+      .from("recordings")
+      .select("id, title, created_at, duration, language")
+      .eq("id", recordingId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase.from("chunks").select("transcript").eq("recording_id", recordingId).order("chunk_index", { ascending: true }),
+    supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
+  if (!recording.data) return null;
+
+  // A chunk or conversation failure degrades to the placeholder text or an
+  // empty chat instead of failing the whole page.
+  if (chunks.error) console.error("Failed to load transcript chunks", recordingId, chunks.error);
+  if (conversation.error) console.error("Failed to load AI conversation", recordingId, conversation.error);
+
+  const transcript = (chunks.data ?? [])
+    .map((c) => c.transcript ?? "")
+    .join("\n\n")
+    .trim();
+
+  const rec = recording.data;
+  return {
+    recording: {
+      id: rec.id,
+      title: rec.title,
+      createdAt: rec.created_at,
+      duration: formatDuration(rec.duration ?? 0),
+      language: languageBadge(rec.language),
+    },
+    transcript: transcript || NO_TRANSCRIPT,
+    messages: parseChatMessages(conversation.data?.messages),
+  };
+}

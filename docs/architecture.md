@@ -1,0 +1,359 @@
+# Architecture
+
+How Crab.ai is put together: the pieces, who talks to whom, and what happens
+from the first request to a saved recording and an AI answer.
+
+## The pieces
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["React UI<br/>(Client Components)"]
+    IDB[("IndexedDB<br/>crab_lecture_db")]
+    WSA["Web Speech API"]
+  end
+
+  subgraph Next["Next.js server (Vercel)"]
+    PX["src/proxy.ts<br/>session refresh · route guard · CSP"]
+    RSC["Server Components<br/>layouts + pages"]
+    SA["Server Actions<br/>src/server/actions"]
+    RH["Route Handlers<br/>/api/ai/chat · /auth/*"]
+  end
+
+  subgraph Supabase
+    AUTH["Auth (JWT, cookies)"]
+    PG[("Postgres + RLS")]
+  end
+
+  CF["Cloudflare Worker<br/>workers/ai + Workers AI"]
+
+  UI -- "every request" --> PX --> RSC
+  UI -- "writes" --> SA
+  UI -- "POST /api/ai/chat" --> RH
+  UI -- "sign-in / sign-up / refresh RPC" --> AUTH
+  UI -- "get_dashboard_data()" --> PG
+  WSA --> UI --> IDB
+  RSC & SA & RH -- "as the user (RLS)" --> PG
+  PX & RSC & SA & RH -- "getClaims()" --> AUTH
+  RH -- "Bearer secret" --> CF
+```
+
+| Piece | Lives in | Job |
+| --- | --- | --- |
+| Proxy | `src/proxy.ts`, `src/lib/supabase/proxy.ts`, `src/lib/csp.ts` | Runs before every page and Server Action. Verifies and refreshes the Supabase session, sends logged-out visitors away from protected pages, sets a per-request nonce CSP. |
+| Server Components | `src/app/**/layout.tsx`, `page.tsx` | Read data on the server and render the first HTML. |
+| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, finalize recording). |
+| Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
+| Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
+| Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
+| Recording engine | `src/lib/recording/` | Web Speech API wrapper and IndexedDB buffer for a live session. |
+| Supabase | `supabase/migrations/` | Auth, tables, RLS policies and the RPCs. |
+| AI worker | `workers/ai/` | Holds the model call. Only the Next.js server can call it. |
+
+## Request lifecycle
+
+Every page load and every Server Action goes through the same path.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant P as proxy.ts
+  participant S as Supabase Auth
+  participant L as Root layout
+  participant G as (app) layout
+  participant Pg as Page
+
+  B->>P: GET /r/123 (cookies)
+  P->>S: getClaims() — verify JWT, refresh if near expiry
+  S-->>P: claims (+ new cookies)
+  alt logged out and path is protected
+    P-->>B: 307 → /
+  else
+    P->>P: nonce + CSP header
+    P->>L: request (refreshed cookies, CSP with nonce)
+    L->>L: getCurrentUser() → AuthProvider initialUser
+    L->>G: children
+    G->>G: getCurrentUser() (cached) · loadDashboard()
+    G->>Pg: children inside UserDataProvider + AppShell
+    Pg->>Pg: getRecordingDetail(id)
+    Pg-->>B: HTML + RSC payload, Set-Cookie, CSP
+  end
+```
+
+1. **Proxy** (`src/proxy.ts`). `updateSession()` creates a Supabase server
+   client over the request cookies and calls `getClaims()`, which verifies the
+   JWT and refreshes the session if it's about to expire. The proxy is the only
+   place allowed to refresh: two refreshers could burn the single-use refresh
+   token. New cookies are written both to the request (so this render sees
+   them) and to the response, together with no-cache headers.
+2. **Route guard.** `/r/*`, `/recording` and `/settings` redirect to `/` when
+   there's no user. This is a first gate only; everything below checks again.
+3. **CSP.** A fresh nonce per request; `buildCsp()` allows `'self'`, the nonce
+   with `'strict-dynamic'`, Supabase (HTTP + websocket) and Cloudflare
+   Turnstile. Static headers (HSTS, `X-Frame-Options`, `Permissions-Policy`
+   allowing only the microphone) come from `next.config.ts`.
+4. **Root layout** (`src/app/layout.tsx`). Loads the DM Sans font through
+   `next/font` (self-hosted), reads the user with `getCurrentUser()` and wraps
+   everything in `AuthProvider`. Every page renders per request because the
+   nonce and the session are per request.
+5. **`(app)` layout** (`src/app/(app)/layout.tsx`). Logged out → renders the
+   landing page in place (that's how `/` shows the landing page). Signed in →
+   calls `loadDashboard()` and mounts `UserDataProvider` (keyed by user id) and
+   `AppShell`. This layout stays mounted across client navigations, so the
+   dashboard data is read once per full page load.
+6. **Page.** Reads whatever else it needs on the server.
+
+`getCurrentUser()` (`src/server/auth.ts`) is wrapped in React `cache()`, so
+the layouts, page and helpers share one verification per request. It never
+uses `getSession()`, which trusts the cookie without verifying it.
+
+## Component tree
+
+```
+<html>                                   app/layout.tsx           (server)
+└─ AuthProvider                          user, signIn*/signOut    (client)
+   ├─ LandingPage                        when logged out at "/"
+   └─ UserDataProvider                   folders, recordings      (client, seeded by server)
+      └─ AppShell                        sidebar + routing glue   (client)
+         ├─ Sidebar                      hidden on /recording
+         └─ page
+            ├─ /            DashboardScreen → Dashboard, NewRecordingModal
+            ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
+            │               (loading.tsx shows the same view from cached list data)
+            ├─ /recording   RecordingSession (full screen)
+            └─ /settings    placeholder
+```
+
+- **`AuthProvider`** exposes `useAuth()`: the server-provided user plus
+  `signInWithEmail`, `signUpWithEmail`, `signInWithGoogle`, `signOut`. It
+  listens to `onAuthStateChange` only to notice changes (including a sign-out
+  in another tab) and then calls `router.refresh()`, so the server decides who
+  the user is.
+- **`UserDataProvider`** exposes `useUserData()`: profile, folders,
+  recordings (formatted by `toRecordingItem`), the selected folder, and
+  `refreshDashboard()`, which re-reads everything with one
+  `get_dashboard_data()` RPC from the browser.
+- **`AppShell`** maps the URL to the sidebar's active item, highlights the
+  clicked item optimistically (`useOptimistic`) and prefetches `/` and
+  `/settings`.
+- Screen components in `src/app/(app)` (`DashboardScreen`,
+  `RecordingDetailScreen`) wire the router, Server Actions and fetch calls to
+  the presentational components in `src/components`.
+
+Dates and the greeting depend on the viewer's clock, so they're rendered only
+after hydration (`useIsClient`); the server renders empty strings in their
+place.
+
+## Auth lifecycle
+
+| Flow | Path |
+| --- | --- |
+| Email sign-in | `LandingPage` → `useAuth().signInWithEmail` → zod check → Turnstile token (if enabled) → `supabase.auth.signInWithPassword` in the browser → cookies set → `router.refresh()` → server re-renders signed in. |
+| Email sign-up | Same, with `signUp` and `emailRedirectTo: /auth/confirm`. The email (template `supabase/templates/confirmation.html`) links to `/auth/confirm?token_hash=…`, which calls `verifyOtp` and redirects into the app. A PKCE `code` link is handled too. |
+| Google | `signInWithOAuth` → Google → `/auth/callback?code=…` → `exchangeCodeForSession` → redirect to `next`. |
+| Sign-out | `supabase.auth.signOut()` → `router.replace("/")` + `refresh()`. |
+| Session upkeep | The proxy refreshes on every request. Server Components can't set cookies, and don't need to. |
+
+Sign-in runs in the browser on purpose: Supabase rate-limits auth per client
+IP, and from the server every user would share one IP. The `next` parameter on
+both auth routes goes through `safeNextPath()` so they can't be used as open
+redirects. A database trigger (`handle_new_user_profile`) creates the user's
+`profiles` row on sign-up.
+
+## Data lifecycle
+
+### Reads
+
+| What | Where | How |
+| --- | --- | --- |
+| Folders + recordings list | `(app)` layout → `loadDashboard()` | `get_dashboard_data()` RPC, parsed with zod (`dashboardDataSchema`). |
+| Same list, after a change | `UserDataProvider.refreshDashboard()` | Same RPC from the browser client. |
+| One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found or not yours → `notFound()`. |
+
+### Writes
+
+Every write is a Server Action. Each one, in order: `getCurrentUser()` →
+validate with a zod schema from `src/lib/validation.ts` → query as the user →
+return an `ActionResult` (`{ data }` or `{ error }`; failures are returned, not
+thrown, so the message survives production builds).
+
+| Action | Does |
+| --- | --- |
+| `createFolder(name)` | Inserts a top-level folder. |
+| `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
+| `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts all chunks and sets the recording to `ready` with its duration, in one transaction. |
+
+After a write the client calls `refreshDashboard()` to pick up the change.
+
+## Recording lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as Dashboard
+  participant SA as Server Actions
+  participant LS as live-session store
+  participant R as RecordingSession
+  participant LT as handleLiveTranscribe
+  participant I as IndexedDB
+  participant DB as Postgres
+
+  D->>SA: createRecording(title, language, folderId)
+  SA->>DB: insert recordings (status = recording)
+  SA-->>D: { id }
+  D->>LS: startLiveSession({ recordingId, title, language })
+  D->>R: router.push("/recording")
+  R->>LT: start (Web Speech API, continuous)
+  loop while recording
+    LT-->>R: onTextUpdate (final + interim text)
+    LT->>I: every 30 s: new final text as a chunk
+  end
+  R->>LT: Stop & Save → stop()
+  R->>I: collectChunks (flush, read back in order)
+  R->>SA: finalizeRecording({ recordingId, seconds, chunks })
+  SA->>DB: finalize_recording() — chunks + status ready
+  R->>I: clearLocalSession (only after success)
+  R->>D: endLiveSession → "/" → refreshDashboard()
+```
+
+- **Handing over the session.** `src/lib/live-session.ts` is a tiny in-memory
+  store (`useSyncExternalStore`). Reloading `/recording` loses it, and the page
+  sends the user back to `/`.
+- **Transcription.** `src/lib/recording/handleLiveTranscribe.ts` wraps the
+  browser's `SpeechRecognition`, restarts it when the browser ends it, and
+  switches language without losing text (it flushes first, then restarts the
+  recognizer).
+- **Local buffer.** `src/lib/recording/indexedDb.ts` stores chunks in the
+  `crab_lecture_db` database so text survives until the server has it.
+  `localChunks.ts` turns them into `chunks` rows on Stop & Save and clears them
+  afterwards.
+- **Saving.** If `finalizeRecording` fails, the button re-enables and the local
+  chunks stay, so the user can retry; retries are safe because chunks are
+  upserted by index.
+
+## AI assistant lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as RecordingDetailScreen
+  participant RH as /api/ai/chat
+  participant DB as Postgres (RLS)
+  participant W as AI worker
+  participant M as Workers AI
+
+  UI->>RH: POST { recordingId, message }
+  RH->>RH: same-origin · JSON · getCurrentUser · size · zod
+  RH->>DB: getRecordingDetail (transcript + history)
+  RH->>DB: filter_inappropriate_words(transcript)
+  RH->>W: POST, Bearer secret, X-Crab-User-Id
+  W->>W: check secret · rate limit per user · validate
+  W->>M: gemma model (system prompt + transcript + history)
+  M-->>W: text
+  W-->>RH: { response }
+  RH->>DB: upsert ai_conversations (history + reply)
+  RH-->>UI: { response } or { error }
+```
+
+- The browser sends only the recording id and the new message. The server
+  reads the transcript and the stored history itself, so the client can't
+  inject a fake transcript or history.
+- The question appears in the chat immediately; the reply (or an error line)
+  follows. The client gives up after 65 s; the server gives the worker 30 s.
+- If the filtered transcript is empty, the route answers with a fixed
+  "content removed" message without calling the worker.
+- `src/server/ai.ts` trims what it sends (8,000 transcript characters, last 20
+  turns) and maps worker failures to clear messages: timeout → 504, 429 → "too
+  many requests", other failures → 502.
+- The worker (`workers/ai/index.js`) accepts only `POST` with the shared
+  secret (compared in constant time), checks the user id format, rate-limits
+  per user with the `AI_RATE_LIMITER` binding (20 per minute), caps body and
+  field sizes, and calls the model through the `WORKER_AI_BIND` binding. It has
+  no CORS headers, so browsers can't use it.
+
+## Database
+
+All tables live in `public` with Row Level Security on; every policy compares
+`user_id` (directly or through the parent recording) with `auth.uid()`.
+
+```
+auth.users ─┬─< folders ──────< recordings ─┬─< chunks
+            │   (parent_id)    (folder_id)  └── ai_conversations (1 per recording)
+            └── profiles (created by trigger on sign-up)
+
+private.inappropriate_words   (no API access)
+```
+
+| Object | Purpose |
+| --- | --- |
+| `folders`, `recordings`, `chunks`, `ai_conversations`, `profiles` | App data. CHECK constraints mirror the zod limits (name ≤ 100, title ≤ 200, language in the 5 supported codes, duration ≤ 24 h, chunk ≤ 200,000 chars). |
+| `get_dashboard_data()` | `SECURITY INVOKER`. Returns the caller's folders and recordings (with a transcript preview) as one JSON object. |
+| `finalize_recording(id, duration, chunks)` | `SECURITY INVOKER`. Locks the recording, upserts chunks, marks it ready. Raises `P0002` if the recording isn't the caller's. |
+| `filter_inappropriate_words(text)` | `SECURITY DEFINER` so it can read the private word list, which the API never exposes. |
+| `private.is_own_folder(id)` | Helper the folder policies use to check that a parent folder is the caller's. |
+
+The app only ever uses the **publishable** key. `src/lib/env.ts` refuses to
+start with a secret or `service_role` key, so every query is bound by RLS.
+Migrations in `supabase/migrations/` are the source of truth;
+`supabase/schema.sql` is a readable snapshot. Generated types are in
+`src/lib/supabase/database.types.ts`.
+
+## Security layers
+
+A request has to pass each of these independently:
+
+1. **Proxy:** session verified, protected routes gated, nonce CSP.
+2. **Server code:** every layout, page, action and route calls
+   `getCurrentUser()` itself and validates input with zod.
+3. **Postgres:** RLS on every table, `SECURITY INVOKER` RPCs, constraints
+   matching the app's limits.
+4. **AI path:** same-origin and content-type checks, a server-only worker
+   secret, per-user rate limiting, size caps at both ends.
+5. **Headers:** HSTS, `X-Frame-Options: DENY`, `nosniff`, strict referrer,
+   microphone-only `Permissions-Policy`.
+6. **Bots:** optional Cloudflare Turnstile on sign-in and sign-up, verified by
+   Supabase Auth.
+
+## Configuration
+
+| Variable | Read by | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `src/lib/env.ts` (validated at import) | Browser and server. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `src/lib/env.ts` | Optional. |
+| `CRAB_AI_WORKER_URL`, `CRAB_AI_WORKER_SECRET` | `src/server/ai.ts` (validated per call) | Server only. A missing value makes AI requests fail with 503; the build still succeeds. |
+
+The worker reads `CRAB_AI_WORKER_SECRET` from its own secrets and its
+bindings from `workers/ai/wrangler.toml`.
+
+## Source map
+
+```
+src/
+  proxy.ts                     request entry: session, guard, CSP
+  app/
+    layout.tsx                 font, getCurrentUser, AuthProvider
+    (app)/layout.tsx           landing vs. app, loadDashboard, providers
+    (app)/page.tsx             /            → DashboardScreen
+    (app)/r/[id]/              /r/[id]      → page (server read), loading, RecordingDetailScreen
+    (app)/recording/page.tsx   /recording   → RecordingSession
+    (app)/settings/page.tsx    /settings
+    api/ai/chat/route.ts       AI endpoint
+    auth/callback, auth/confirm  OAuth and email-link landing
+    design-system/             dev-only component gallery (404 in production)
+    not-found.tsx, globals.css
+  components/                  UI by feature; ui/ holds the base components
+  context/UserDataContext.tsx  useUserData() contract
+  hooks/useAuth.tsx            useAuth() contract
+  lib/
+    supabase/                  browser, server and proxy clients; DB types
+    recording/                 speech recognition + IndexedDB buffer
+    validation.ts              zod schemas shared by client, actions and route
+    dashboard.ts               RPC schema and display formatting
+    env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
+  server/
+    auth.ts                    getCurrentUser()
+    queries.ts                 loadDashboard(), getRecordingDetail()
+    ai.ts                      askWorker()
+    actions/                   createFolder, createRecording, finalizeRecording
+```

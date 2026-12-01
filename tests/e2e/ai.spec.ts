@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+import { failAi, login, stubAi } from "./support/app";
+import { ids, transcripts } from "./support/data";
+
+// The AI stub is one shared server process, so these run one at a time.
+test.describe.configure({ mode: "serial" });
+
+/**
+ * Opens ava's recording and waits for the real page. The loading state in
+ * between (r/[id]/loading.tsx) shows the same layout with inert AI buttons;
+ * only the real page has the full transcript.
+ */
+async function openRecording(page: Page) {
+  await page.getByRole("main").getByText("Cell Energy").click();
+  // The transcript panel itself (the dashboard card shows the same text as a preview).
+  await expect(page.locator(".whitespace-pre-line")).toContainText(transcripts.ava[0]);
+}
+
+test("AI assistant: quick actions, free text, markdown replies, history persists", async ({ page }) => {
+  const requests = await stubAi("### Summary\nCells make energy.\n\n- **ATP** comes from respiration");
+  await login(page, "ava");
+
+  await openRecording(page);
+  await expect(page.getByText("No conversation yet. Ask a question!")).toBeVisible();
+
+  // Quick action
+  await page.getByRole("button", { name: "Summarize" }).click();
+  await expect(page.getByText("Summarize this transcript")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Summary" })).toBeVisible(); // markdown rendered
+  await expect(page.getByText("AI is thinking...")).toHaveCount(0);
+
+  // What reached the AI backend
+  const first = (await requests())[0];
+  expect(first.message).toBe("Summarize this transcript");
+  expect(first.transcript).toContain(transcripts.ava[0]);
+  expect(first.userId).toMatch(/^[0-9a-f-]{36}$/); // forwarded for rate limiting
+
+  // Free-text question with Enter
+  await page.getByPlaceholder("Ask about this...").fill("What produces ATP?");
+  await page.getByPlaceholder("Ask about this...").press("Enter");
+  await expect(page.getByText("What produces ATP?")).toBeVisible();
+  await expect.poll(async () => (await requests()).length).toBe(2);
+  expect((await requests())[1].history).toHaveLength(3); // user, assistant, user
+
+  // History is saved: leave and come back
+  await page.getByRole("complementary").getByRole("button", { name: "Dashboard" }).click();
+  await openRecording(page);
+  await expect(page.getByText("Summarize this transcript")).toBeVisible();
+  await expect(page.getByText("What produces ATP?")).toBeVisible();
+
+  // ...and across a full reload
+  await page.reload();
+  // (Scoped to <main>: right after a reload React briefly keeps a hidden streamed copy.)
+  await expect(page.getByRole("main").getByText("What produces ATP?")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Summary" })).toHaveCount(2); // both stubbed replies
+});
+
+test("AI assistant shows an error when the backend fails", async ({ page }) => {
+  await failAi(500);
+  await login(page, "ava");
+  await openRecording(page);
+  await page.getByRole("button", { name: "Action Items" }).click();
+  await expect(page.getByText("AI service error: 500")).toBeVisible();
+});
+
+test.describe("AI route security", () => {
+  const body = (recordingId: string) => ({ recordingId, message: "Summarize this transcript" });
+
+  test("rejects logged-out, cross-site, malformed and foreign-recording requests", async ({ page, playwright, baseURL }) => {
+    const requests = await stubAi("should never be used");
+
+    // Logged out
+    const anon = await playwright.request.newContext({ baseURL });
+    const loggedOut = await anon.post("/api/ai/chat", { data: body(ids.ava.recording) });
+    expect(loggedOut.status()).toBe(401);
+    await anon.dispose();
+
+    await login(page, "ava");
+    const api = page.request;
+
+    // Another site posting with the user's cookies
+    const crossSite = await api.post("/api/ai/chat", { data: body(ids.ava.recording), headers: { Origin: "https://evil.example" } });
+    expect(crossSite.status()).toBe(403);
+
+    // Not JSON / bad input
+    expect((await api.post("/api/ai/chat", { form: { recordingId: ids.ava.recording, message: "x" } })).status()).toBe(415);
+    expect((await api.post("/api/ai/chat", { data: { recordingId: "../etc", message: "x" } })).status()).toBe(400);
+    expect((await api.post("/api/ai/chat", { data: { recordingId: ids.ava.recording, message: "x".repeat(2001) } })).status()).toBe(400);
+
+    // Someone else's recording (alice's) reads as not found, and nothing reaches the AI
+    const foreign = await api.post("/api/ai/chat", { data: body(ids.alice.biology) });
+    expect(foreign.status()).toBe(404);
+    expect(await requests()).toHaveLength(0);
+  });
+});

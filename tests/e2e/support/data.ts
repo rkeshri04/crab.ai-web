@@ -1,0 +1,65 @@
+/**
+ * Deterministic test fixtures. Seeded by tests/e2e/global-setup.ts on every run.
+ *
+ * Each user owns its own data so tests can run in parallel:
+ *  - read-only users (alice, erin) back the screenshots and must never be mutated;
+ *  - every mutating flow has a dedicated user.
+ */
+export const PASSWORD = "E2e-Password-123";
+
+export const users = {
+  /** Rich, read-only data set used for screenshots and navigation checks. */
+  alice: { email: "alice@e2e.test", fullName: "Alice Tester" },
+  /** No folders, read-only: the "Create a folder first" state. */
+  erin: { email: "erin@e2e.test", fullName: "Erin Empty" },
+  /** Creates folders. */
+  mia: { email: "mia@e2e.test", fullName: "Mia Maker" },
+  /** Runs the full live-recording flow. */
+  riley: { email: "riley@e2e.test", fullName: "Riley Recorder" },
+  /** Starts (but never saves) a live session for the session screenshot, per viewport. */
+  sessionDesktop: { email: "session-desktop@e2e.test", fullName: "Sam Session" },
+  sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
+  /** Uses the AI assistant. */
+  ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
+  /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
+  otto: { email: "otto@e2e.test", fullName: "Otto Out" },
+  /** Signs in and out while checking for CSP violations (also revokes its sessions). */
+  cleo: { email: "cleo@e2e.test", fullName: "Cleo Csp" },
+  /** Creates a recording and stops at the live session (never saves it). */
+  nina: { email: "nina@e2e.test", fullName: "Nina Starter" },
+} as const;
+
+export type UserKey = keyof typeof users;
+
+export const ids = {
+  alice: {
+    lectures: "a1000000-0000-4000-8000-000000000001",
+    seminars: "a1000000-0000-4000-8000-000000000002",
+    biology: "a2000000-0000-4000-8000-000000000001",
+    cells: "a2000000-0000-4000-8000-000000000002",
+    ethics: "a2000000-0000-4000-8000-000000000003",
+  },
+  riley: { folder: "b1000000-0000-4000-8000-000000000001" },
+  sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
+  sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
+  ava: {
+    folder: "c1000000-0000-4000-8000-000000000001",
+    recording: "c2000000-0000-4000-8000-000000000001",
+  },
+  otto: { folder: "d1000000-0000-4000-8000-000000000001" },
+  nina: { folder: "e1000000-0000-4000-8000-000000000001" },
+} as const;
+
+export const transcripts = {
+  biology: [
+    "Welcome to introduction to biology. Today we cover the scientific method and the characteristics of living things.",
+    "Living organisms share several properties: organization, metabolism, homeostasis, growth, reproduction and response to stimuli.",
+    "For next week, read chapter two on the chemistry of life and complete the practice questions.",
+  ],
+  cells: ["Cells are the basic unit of life. Prokaryotic cells lack a nucleus, while eukaryotic cells have membrane-bound organelles."],
+  ethics: ["This seminar discusses consequentialism versus deontology, with examples from medical ethics."],
+  ava: ["The mitochondria is the powerhouse of the cell. ATP is produced through cellular respiration."],
+};
+
+/** The fixed "now" for every test: 10:00 in New York, so the greeting is "Good morning". */
+export const FIXED_NOW = new Date("2026-01-15T10:00:00-05:00");

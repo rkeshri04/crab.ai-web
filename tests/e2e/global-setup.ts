@@ -1,0 +1,98 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "../../src/lib/supabase/database.types";
+import { resolveSupabase } from "./support/env";
+import { ids, PASSWORD, transcripts, users, type UserKey } from "./support/data";
+
+/**
+ * Resets and seeds the E2E data set. Runs once per `playwright test`.
+ * Uses the LOCAL secret key (bypasses RLS) and is guarded by resolveSupabase(),
+ * so it can't touch production.
+ */
+export default async function globalSetup() {
+  const { url, secretKey } = resolveSupabase();
+  const admin = createClient<Database>(url, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // 1. Delete every previous test user (their rows cascade away).
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    const stale = data.users.filter((u) => u.email?.endsWith("@e2e.test"));
+    for (const u of stale) {
+      const { error: delErr } = await admin.auth.admin.deleteUser(u.id);
+      if (delErr) throw delErr;
+    }
+    if (data.users.length < 200) break;
+  }
+
+  // 2. Create the fixture users (already email-confirmed).
+  const uid = {} as Record<UserKey, string>;
+  for (const [key, u] of Object.entries(users) as [UserKey, (typeof users)[UserKey]][]) {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: u.email,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { full_name: u.fullName },
+    });
+    if (error) throw error;
+    uid[key] = data.user.id;
+  }
+
+  const ok = <T extends { error: unknown }>(res: T) => {
+    if (res.error) throw res.error;
+    return res;
+  };
+
+  // 3. Folders
+  ok(
+    await admin.from("folders").insert([
+      { id: ids.alice.lectures, user_id: uid.alice, name: "Lectures", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.alice.seminars, user_id: uid.alice, name: "Seminars", created_at: "2026-01-11T14:00:00Z" },
+      { id: ids.riley.folder, user_id: uid.riley, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.sessionDesktop.folder, user_id: uid.sessionDesktop, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.sessionMobile.folder, user_id: uid.sessionMobile, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.ava.folder, user_id: uid.ava, name: "Biology", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.otto.folder, user_id: uid.otto, name: "Misc", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.nina.folder, user_id: uid.nina, name: "Drafts", created_at: "2026-01-10T14:00:00Z" },
+    ]),
+  );
+
+  // 4. Recordings
+  ok(
+    await admin.from("recordings").insert([
+      { id: ids.alice.biology, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Intro to Biology", language: "en", status: "ready", duration: 754, created_at: "2026-01-12T19:30:00Z" },
+      { id: ids.alice.cells, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Cell Structure", language: "es", status: "ready", duration: 1260, created_at: "2026-01-13T20:00:00Z" },
+      { id: ids.alice.ethics, user_id: uid.alice, folder_id: ids.alice.seminars, title: "Ethics Seminar", language: "en", status: "ready", duration: 300, created_at: "2026-01-14T21:15:00Z" },
+      { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
+    ]),
+  );
+
+  // 5. Chunks
+  const chunkRows = (recordingId: string, texts: string[]) =>
+    texts.map((t, i) => ({ recording_id: recordingId, chunk_index: i, transcript: t, start_time: i * 30, end_time: i * 30 + 30 }));
+  ok(
+    await admin.from("chunks").insert([
+      ...chunkRows(ids.alice.biology, transcripts.biology),
+      ...chunkRows(ids.alice.cells, transcripts.cells),
+      ...chunkRows(ids.alice.ethics, transcripts.ethics),
+      ...chunkRows(ids.ava.recording, transcripts.ava),
+    ]),
+  );
+
+  // 6. An existing AI conversation (for the "chat history" screenshot)
+  ok(
+    await admin.from("ai_conversations").insert({
+      recording_id: ids.alice.biology,
+      user_id: uid.alice,
+      messages: [
+        { role: "user", message: "Summarize this transcript" },
+        {
+          role: "assistant",
+          message:
+            "### Summary\nAn introduction to biology.\n\n#### Key points\n- The **scientific method**\n- Shared properties of living things\n- Homework: read chapter two",
+        },
+      ],
+    }),
+  );
+}

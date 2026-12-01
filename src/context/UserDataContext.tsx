@@ -1,0 +1,29 @@
+import { createContext, useContext } from "react";
+import type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
+
+export type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
+
+/**
+ * The signed-in user's folders and recordings, shared by the sidebar, the
+ * dashboard and the recording screens. Provided by
+ * src/components/data/UserDataProvider.tsx (seeded by the server).
+ */
+export interface UserDataContextValue {
+  profile: UserProfileData | null;
+  recordings: RecordingData[];
+  folders: Folder[];
+  selectedFolderId: string | null;
+  setSelectedFolderId: (id: string | null) => void;
+  dashboardLoading: boolean;
+  dashboardError: string | null;
+  /** Re-reads folders and recordings (one get_dashboard_data call). */
+  refreshDashboard: () => Promise<void>;
+}
+
+export const UserDataContext = createContext<UserDataContextValue | undefined>(undefined);
+
+export function useUserData() {
+  const ctx = useContext(UserDataContext);
+  if (!ctx) throw new Error("useUserData must be used within a UserDataProvider");
+  return ctx;
+}
