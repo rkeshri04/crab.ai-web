@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(42);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -109,6 +109,38 @@ select lives_ok($$ select public.finalize_recording('10000000-0000-0000-0000-000
                 'finalize is idempotent on retry');
 select is(public.filter_inappropriate_words('Well DARN it a.b axb'), 'Well it axb',
           'filter removes whole words case-insensitively and escapes regex characters');
+
+-- ---------------------------------------------------------------------------
+-- recording_ai: filtered transcript + cached summary
+-- ---------------------------------------------------------------------------
+select is((select clean_transcript from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'),
+          'A private transcript more',
+          'finalize stores the filtered transcript (chunks joined, whitespace collapsed)');
+select throws_ok($$ insert into public.recording_ai (recording_id, clean_transcript)
+                    values ('10000000-0000-0000-0000-00000000000a', 'unfiltered') $$,
+                 '42501', null, 'users cannot write recording_ai directly (no filter bypass)');
+select throws_ok($$ update public.recording_ai set clean_transcript = 'unfiltered' $$,
+                 '42501', null, 'users cannot update recording_ai directly');
+select lives_ok($$ select public.save_recording_summary('10000000-0000-0000-0000-00000000000a', 'S') $$,
+                'owner can cache a summary');
+select is((select summary from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'), 'S',
+          'the summary is stored');
+
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select is_empty($$ select 1 from public.recording_ai $$, 'B cannot read A recording_ai');
+select lives_ok($$ select public.save_recording_summary('10000000-0000-0000-0000-00000000000a', 'pwned') $$,
+                'B saving a summary for A does nothing (no error)');
+reset role;
+select is((select summary from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'), 'S',
+          'B did not change A summary');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
+select lives_ok($$ select public.finalize_recording('10000000-0000-0000-0000-00000000000a', 70,
+                   '[{"chunk_index":1,"transcript":"changed","start_time":30,"end_time":70}]') $$,
+                'owner saves the recording again');
+select is((select summary from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'), null,
+          'saving again clears the old summary');
 
 select * from finish();
 rollback;

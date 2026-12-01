@@ -5,7 +5,8 @@ const { askWorker } = await import("@/server/ai");
 
 const USER = "a1000000-0000-4000-8000-000000000001";
 const SECRET = "k".repeat(40);
-const base = { userId: USER, transcript: "T", history: [{ role: "user" as const, message: "Q" }], message: "Q" };
+const RECORDING = "b2000000-0000-4000-8000-000000000002";
+const base = { userId: USER, recordingId: RECORDING, transcript: "T", history: [{ role: "user" as const, message: "Q" }], message: "Q" };
 
 function respond(status: number, body: unknown) {
   return vi.fn<typeof fetch>(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
@@ -41,8 +42,9 @@ describe("askWorker", () => {
     const sent = JSON.parse(init?.body as string);
     expect(sent.transcript).toHaveLength(600_000);
     expect(sent.stream).toBe(true);
-    expect(sent.history).toHaveLength(20);
-    expect(sent.history[0].message).toBe("m5");
+    expect(sent.history).toHaveLength(10);
+    expect(sent.history[0].message).toBe("m15");
+    expect(sent.recordingId).toBe(RECORDING);
   });
 
   it("reports the worker's status in the error", async () => {

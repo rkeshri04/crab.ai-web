@@ -1,9 +1,11 @@
 "use server";
 
 import "server-only";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { finalizeRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
+import { pregenerateSummary } from "@/server/summary";
 import { SIGNED_OUT, type ActionResult } from "./result";
 
 /**
@@ -68,5 +70,7 @@ export async function finalizeRecording(input: unknown): Promise<ActionResult<nu
     console.error("finalizeRecording failed", error);
     return { error: error.code === "P0002" ? "That recording no longer exists." : "Couldn't save the recording. Try again." };
   }
+  // Summarize in the background so the first click on Summarize is instant.
+  after(() => pregenerateSummary(supabase, user.id, recordingId));
   return { data: null };
 }

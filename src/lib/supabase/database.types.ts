@@ -141,6 +141,35 @@ export type Database = {
         }
         Relationships: []
       }
+      recording_ai: {
+        Row: {
+          clean_transcript: string | null
+          recording_id: string
+          summary: string | null
+          summary_updated_at: string | null
+        }
+        Insert: {
+          clean_transcript?: string | null
+          recording_id: string
+          summary?: string | null
+          summary_updated_at?: string | null
+        }
+        Update: {
+          clean_transcript?: string | null
+          recording_id?: string
+          summary?: string | null
+          summary_updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recording_ai_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: true
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recordings: {
         Row: {
           created_at: string
@@ -198,6 +227,10 @@ export type Database = {
       get_dashboard_data:
         | { Args: never; Returns: Json }
         | { Args: { p_user_id: string }; Returns: Json }
+      save_recording_summary: {
+        Args: { p_recording_id: string; p_summary: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

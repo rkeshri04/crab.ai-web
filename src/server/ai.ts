@@ -15,8 +15,8 @@ import type { ChatMessage } from "@/lib/validation";
  */
 export const WORKER_TRANSCRIPT_CHARS = 600_000;
 /** Most recent turns sent as context (the worker caps it too). */
-export const WORKER_HISTORY_TURNS = 20;
-const WORKER_HISTORY_MESSAGE_CHARS = 12_000;
+export const WORKER_HISTORY_TURNS = 10;
+const WORKER_HISTORY_MESSAGE_CHARS = 8_000;
 /** How long the worker gets to start answering (a huge transcript takes a while to read). The answer itself streams with no total limit. */
 const FIRST_BYTE_TIMEOUT_MS = 120_000;
 
@@ -46,13 +46,17 @@ export type WorkerResult = { stream: ReadableStream<Uint8Array> } | { error: str
 
 export async function askWorker({
   userId,
+  recordingId,
   transcript,
   history,
   message,
   fetchImpl = fetch,
 }: {
   userId: string;
+  /** Keeps a recording's questions on one model instance so its prompt prefix stays cached. */
+  recordingId: string;
   transcript: string;
+  /** The earlier turns, without the new message (that is `message`). */
   history: ChatMessage[];
   message: string;
   fetchImpl?: typeof fetch;
@@ -64,6 +68,7 @@ export async function askWorker({
     transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS),
     history: history.slice(-WORKER_HISTORY_TURNS).map((h) => ({ role: h.role, message: h.message.slice(0, WORKER_HISTORY_MESSAGE_CHARS) })),
     message,
+    recordingId,
     stream: true,
   });
 

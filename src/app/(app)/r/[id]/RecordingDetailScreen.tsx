@@ -19,7 +19,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
 
   // Optimistic: the question shows at once, then the reply. The server reads the
   // transcript and history itself and saves the conversation.
-  async function handleSend(message: string) {
+  async function handleSend(message: string, action?: "summarize") {
     setAiLoading(true);
     setAiError(null);
     const newHistory: ChatMessage[] = [...chatHistory, { role: "user", message }];
@@ -36,7 +36,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recordingId: recording.id, message }),
+        body: JSON.stringify({ recordingId: recording.id, message, action }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {

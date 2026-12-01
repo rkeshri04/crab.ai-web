@@ -77,8 +77,15 @@ export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
 /** POST /api/ai/chat. The server loads the transcript and history itself. */
 export const MAX_AI_MESSAGE_CHARS = 2_000;
 
+/** The Summarize button's question. The server uses this text for action "summarize", so the answer can be cached. */
+export const SUMMARIZE_PROMPT = "Summarize this transcript";
+/** What the assistant says when the model returns nothing (the worker and the route use the same text). */
+export const AI_EMPTY_REPLY = "I'm sorry, I couldn't generate a response.";
+
 export const aiChatRequestSchema = z.object({
   recordingId: idSchema,
+  /** "summarize" returns the cached summary when there is one. */
+  action: z.literal("summarize").optional(),
   message: z
     .string()
     .trim()

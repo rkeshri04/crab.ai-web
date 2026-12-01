@@ -89,7 +89,7 @@ describe("AI worker", () => {
     expect(env.WORKER_AI_BIND.run).not.toHaveBeenCalled();
   });
 
-  it("keeps the prompt shape: whole transcript up to 600k chars, last 20 turns, then the message", async () => {
+  it("keeps the prompt shape: whole transcript up to 600k chars, last 10 turns, then the message", async () => {
     const env = makeEnv();
     const history = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", message: `turn ${i}` }));
     await call(env, { body: { transcript: "a".repeat(600_001), history, message: "Q" } });
@@ -100,9 +100,37 @@ describe("AI worker", () => {
     expect(messages[0].content).toContain("a".repeat(600_000));
     expect(messages[0].content).not.toContain("a".repeat(600_001));
     expect(messages[0].content).toContain("Only the first 600000 of 600001 characters"); // the model is told it was cut
-    expect(messages).toHaveLength(1 + 20 + 1);
-    expect(messages[1]).toEqual({ role: "user", content: "turn 10" });
+    expect(messages).toHaveLength(1 + 10 + 1);
+    expect(messages[1]).toEqual({ role: "user", content: "turn 20" });
     expect(messages.at(-1)).toEqual({ role: "user", content: "Q" });
+  });
+
+  it("sends the recording as session affinity (prompt caching) and uses the AI Gateway when configured", async () => {
+    const RECORDING = "b2000000-0000-4000-8000-000000000002";
+    const env = makeEnv();
+    await call(env, { body: { transcript: "T", message: "Q", recordingId: RECORDING } });
+    expect(env.WORKER_AI_BIND.run.mock.calls[0][2]).toEqual({ extraHeaders: { "x-session-affinity": RECORDING } });
+
+    const noRecording = makeEnv();
+    await call(noRecording, { body: { message: "Q" } });
+    expect(noRecording.WORKER_AI_BIND.run.mock.calls[0][2]).toEqual({ extraHeaders: { "x-session-affinity": USER } });
+
+    const gateway = { ...makeEnv(), AI_GATEWAY_ID: "crabai" };
+    await call(gateway, { body: { message: "Q" } });
+    expect(gateway.WORKER_AI_BIND.run.mock.calls[0][2].gateway).toEqual({ id: "crabai" });
+  });
+
+  it("keeps the transcript at the start of an identical prompt prefix between turns", async () => {
+    const env = makeEnv();
+    await call(env, { body: { transcript: "same", message: "First" } });
+    await call(env, { body: { transcript: "same", message: "Second", history: [{ role: "user", message: "First" }, { role: "assistant", message: "A" }] } });
+    const [a, b] = env.WORKER_AI_BIND.run.mock.calls.map((c) => c[1].messages);
+    expect(a[0]).toEqual(b[0]); // same system prompt, so the cached prefix is reused
+  });
+
+  it("rejects a bad recordingId", async () => {
+    const env = makeEnv();
+    expect((await call(env, { body: { message: "Q", recordingId: "nope" } })).status).toBe(400);
   });
 
   it("strips thinking output and falls back when the model returns nothing", async () => {

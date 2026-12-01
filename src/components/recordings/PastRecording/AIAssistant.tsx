@@ -1,6 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage } from "@/lib/validation";
+import { SUMMARIZE_PROMPT, type ChatMessage } from "@/lib/validation";
 
 interface AIAssistantProps {
   chatHistory: ChatMessage[];
@@ -8,7 +8,7 @@ interface AIAssistantProps {
   aiError: string | null;
   chatInput: string;
   setChatInput: (v: string) => void;
-  handleSend: (msg: string) => void;
+  handleSend: (msg: string, action?: "summarize") => void;
 }
 
 export function AIAssistant({
@@ -84,7 +84,7 @@ export function AIAssistant({
           <Button
             variant="secondary"
             className="flex-1"
-            onClick={() => handleSend("Summarize this transcript")}
+            onClick={() => handleSend(SUMMARIZE_PROMPT, "summarize")}
             disabled={aiLoading}
           >
             Summarize

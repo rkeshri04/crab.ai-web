@@ -265,6 +265,19 @@ sequenceDiagram
   start answering, the client gives up only after 150 s with no new text, and
   the route may run up to 300 s. If something fails after the text has started,
   the stream ends with a marker and a message for the red error line.
+- **Cached transcript and summary.** Saving a recording stores its
+  profanity-filtered transcript in `recording_ai` (inside `finalize_recording`),
+  so a chat message reads one row instead of every chunk plus a filter pass.
+  Users can only read that table, so they can't write unfiltered text into it.
+  The Summarize button sends `action: "summarize"`: the route returns the stored
+  summary with no model call, or generates it once and stores it. A background
+  job (`after()` in `finalizeRecording`) makes the first summary right after
+  saving. Saving the recording again clears it.
+- **Prompt caching.** The worker sends the recording id as `x-session-affinity`
+  and keeps the transcript first in an unchanging system prompt, so follow-up
+  questions reuse the model's cached prompt prefix. History is the last 10
+  turns (the new message is sent once, not twice). Set `AI_GATEWAY_ID` on the
+  worker to route model calls through a Cloudflare AI Gateway for analytics.
 - If the filtered transcript is empty, the route answers with a fixed
   "content removed" message without calling the worker.
 - `src/server/ai.ts` trims what it sends (up to 600,000 transcript characters, about

@@ -12,7 +12,7 @@ export interface RecordingDetailViewProps {
   aiError: string | null;
   chatInput: string;
   setChatInput: (v: string) => void;
-  handleSend: (msg: string) => void;
+  handleSend: (msg: string, action?: "summarize") => void;
 }
 
 /** The recording detail screen: transcript card on the left, AI assistant on the right. */

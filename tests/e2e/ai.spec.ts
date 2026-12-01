@@ -40,7 +40,7 @@ test("AI assistant: quick actions, free text, markdown replies, history persists
   await page.getByPlaceholder("Ask about this...").press("Enter");
   await expect(page.getByText("What produces ATP?")).toBeVisible();
   await expect.poll(async () => (await requests()).length).toBe(2);
-  expect((await requests())[1].history).toHaveLength(3); // user, assistant, user
+  expect((await requests())[1].history).toHaveLength(2); // user, assistant (the new question is `message`)
 
   // History is saved: leave and come back
   await page.getByRole("complementary").getByRole("button", { name: "Dashboard" }).click();

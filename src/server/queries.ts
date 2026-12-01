@@ -78,3 +78,50 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
     messages: parseChatMessages(conversation.data?.messages),
   };
 }
+
+export interface AiContext {
+  /** The transcript with inappropriate words removed ("" when nothing is left). */
+  transcript: string;
+  /** The cached summary, if one was generated. */
+  summary: string | null;
+  /** The stored conversation. */
+  messages: ChatMessage[];
+}
+
+/**
+ * What the AI route needs, or null when the recording doesn't exist or isn't
+ * the caller's. Reads one row of filtered transcript (public.recording_ai,
+ * filled when the recording was saved), not every chunk. Recordings without
+ * that row (still recording, or too long to filter at save time) fall back to
+ * filtering the chunks now.
+ */
+export async function getAiContext(recordingId: string): Promise<AiContext | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const supabase = await createClient();
+
+  const [recording, cache, conversation] = await Promise.all([
+    supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).maybeSingle(),
+    supabase.from("recording_ai").select("clean_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
+    supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
+  if (!recording.data) return null;
+  if (cache.error) throw new Error(`Failed to load the AI cache: ${cache.error.message}`);
+  if (conversation.error) console.error("Failed to load AI conversation", recordingId, conversation.error);
+  const messages = parseChatMessages(conversation.data?.messages);
+
+  if (cache.data?.clean_transcript != null) {
+    return { transcript: cache.data.clean_transcript, summary: cache.data.summary, messages };
+  }
+
+  const chunks = await supabase.from("chunks").select("transcript").eq("recording_id", recordingId).order("chunk_index", { ascending: true });
+  if (chunks.error) throw new Error(`Failed to load transcript chunks: ${chunks.error.message}`);
+  const raw = (chunks.data ?? []).map((c) => c.transcript ?? "").join("\n\n").trim();
+  if (!raw) return { transcript: NO_TRANSCRIPT, summary: null, messages };
+
+  const filtered = await supabase.rpc("filter_inappropriate_words", { p_text: raw });
+  if (filtered.error) throw new Error(`Profanity filter failed: ${filtered.error.message}`);
+  return { transcript: filtered.data ?? "", summary: null, messages };
+}

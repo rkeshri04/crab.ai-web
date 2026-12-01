@@ -7,12 +7,20 @@
  *   Authorization: Bearer <CRAB_AI_WORKER_SECRET>
  *   X-Crab-User-Id: <the signed-in user's id>   (used for rate limiting)
  *   Content-Type: application/json
- *   { "transcript": string, "history": [{ role, message }], "message": string }
+ *   { "transcript": string, "history": [{ role, message }], "message": string,
+ *     "recordingId"?: uuid, "stream"?: boolean }
+ *
+ * recordingId becomes the x-session-affinity header, so follow-up questions about the
+ * same recording land on the same model instance and reuse its cached prompt prefix
+ * (cheaper and faster time to first token). The transcript goes first in the prompt
+ * and never changes between turns, which is what makes the prefix cacheable.
  *
  * Bindings (Worker → Settings → Variables and Secrets / Bindings, or wrangler.toml):
  *   WORKER_AI_BIND           Workers AI binding (required)
  *   CRAB_AI_WORKER_SECRET    secret, at least 32 characters (required; requests fail closed without it)
  *   AI_RATE_LIMITER          Rate Limiting binding, e.g. 20 requests / 60 s per user (recommended)
+ *   AI_GATEWAY_ID            optional variable: route model calls through this AI Gateway
+ *                            (analytics, logs, cost tracking). Leave unset to call Workers AI directly.
  *
  * Add "stream": true to get the answer as a text/plain stream, token by token, instead
  * of one JSON body. 
@@ -27,10 +35,10 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 600_000; // what the model sees
 const MAX_OUTPUT_TOKENS = 8192;
 const MAX_MESSAGE_CHARS = 2000;
-const MAX_HISTORY_TURNS = 20;
-const MAX_HISTORY_MESSAGE_CHARS = 12000;
+const MAX_HISTORY_TURNS = 10;
+const MAX_HISTORY_MESSAGE_CHARS = 8000;
 const MIN_SECRET_LENGTH = 32;
-const USER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SECURITY_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -90,7 +98,10 @@ function parsePayload(raw) {
   }
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
 
-  const { transcript = "", history = [], message, stream = false } = body;
+  const { transcript = "", history = [], message, stream = false, recordingId } = body;
+  if (recordingId !== undefined && (typeof recordingId !== "string" || !UUID_RE.test(recordingId))) {
+    return "recordingId must be a recording id.";
+  }
   if (typeof transcript !== "string") return "transcript must be a string.";
   if (typeof message !== "string" || !message.trim()) return "message is required.";
   if (message.length > MAX_MESSAGE_CHARS) return `message must be at most ${MAX_MESSAGE_CHARS} characters.`;
@@ -103,7 +114,7 @@ function parsePayload(raw) {
     }
     turns.push({ role: h.role, content: h.message.slice(0, MAX_HISTORY_MESSAGE_CHARS) });
   }
-  return { transcript, history: turns, message, stream: stream === true };
+  return { transcript, history: turns, message, stream: stream === true, recordingId };
 }
 
 const THOUGHT_OPEN = "<|channel>";
@@ -205,7 +216,14 @@ function toTextStream(events) {
   );
 }
 
-const EMPTY_REPLY = "I'm sorry, I couldn't generate a response.";
+const EMPTY_REPLY = "I'm sorry, I couldn't generate a response."; // same text as AI_EMPTY_REPLY in src/lib/validation.ts
+
+/** Per-call options: session affinity for prompt caching, and the AI Gateway when one is configured. */
+function modelOptions(env, session) {
+  const options = { extraHeaders: { "x-session-affinity": session } };
+  if (typeof env.AI_GATEWAY_ID === "string" && env.AI_GATEWAY_ID) options.gateway = { id: env.AI_GATEWAY_ID };
+  return options;
+}
 
 const worker = {
   async fetch(request, env) {
@@ -227,7 +245,7 @@ const worker = {
     }
 
     const userId = request.headers.get("X-Crab-User-Id") ?? "";
-    if (!USER_ID_RE.test(userId)) return json({ error: "X-Crab-User-Id must be a user id." }, 400);
+    if (!UUID_RE.test(userId)) return json({ error: "X-Crab-User-Id must be a user id." }, 400);
 
     if (!(request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
       return json({ error: "Content-Type must be application/json." }, 415);
@@ -263,9 +281,11 @@ ${transcriptText ? transcriptText + cutNote : "No transcript provided."}`;
       { role: "user", content: payload.message },
     ];
 
+    const runOptions = modelOptions(env, payload.recordingId ?? userId);
+
     if (payload.stream) {
       try {
-        const events = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS, stream: true });
+        const events = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS, stream: true }, runOptions);
         if (!(events instanceof ReadableStream)) throw new Error("Workers AI did not return a stream.");
         return new Response(toTextStream(events), {
           headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
@@ -278,7 +298,7 @@ ${transcriptText ? transcriptText + cutNote : "No transcript provided."}`;
 
     let aiResponse;
     try {
-      aiResponse = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS });
+      aiResponse = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS }, runOptions);
     } catch (err) {
       console.error("Workers AI error:", err);
       return json({ error: "AI model error" }, 502);
