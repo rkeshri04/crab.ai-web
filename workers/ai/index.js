@@ -14,13 +14,18 @@
  *   CRAB_AI_WORKER_SECRET    secret, at least 32 characters (required; requests fail closed without it)
  *   AI_RATE_LIMITER          Rate Limiting binding, e.g. 20 requests / 60 s per user (recommended)
  *
- * Responses: 200 { response } · 400 bad body · 401 bad secret · 405 · 413 body too
+ * Add "stream": true to get the answer as a text/plain stream, token by token, instead
+ * of one JSON body. 
+ * Responses: 200 { response } (or the text stream) · 400 bad body · 401 bad secret · 405 · 413 body too
  * large · 415 not JSON · 429 rate limited · 500 not configured · 502 model error.
  */
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_TRANSCRIPT_CHARS = 8000; // what the model sees
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+// The model's context is 256k tokens (~4 chars each). ~600k chars of transcript is
+// ~150k tokens, which leaves room for 20 turns of history, the prompt and the reply.
+const MAX_TRANSCRIPT_CHARS = 600_000; // what the model sees
+const MAX_OUTPUT_TOKENS = 8192;
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_HISTORY_TURNS = 20;
 const MAX_HISTORY_MESSAGE_CHARS = 12000;
@@ -85,7 +90,7 @@ function parsePayload(raw) {
   }
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
 
-  const { transcript = "", history = [], message } = body;
+  const { transcript = "", history = [], message, stream = false } = body;
   if (typeof transcript !== "string") return "transcript must be a string.";
   if (typeof message !== "string" || !message.trim()) return "message is required.";
   if (message.length > MAX_MESSAGE_CHARS) return `message must be at most ${MAX_MESSAGE_CHARS} characters.`;
@@ -98,8 +103,109 @@ function parsePayload(raw) {
     }
     turns.push({ role: h.role, content: h.message.slice(0, MAX_HISTORY_MESSAGE_CHARS) });
   }
-  return { transcript, history: turns, message };
+  return { transcript, history: turns, message, stream: stream === true };
 }
+
+const THOUGHT_OPEN = "<|channel>";
+const THOUGHT_CLOSE = "<channel|>";
+
+/** Longest suffix of `text` that is a proper prefix of `tag` (a tag split across chunks). */
+function partialTagLength(text, tag) {
+  for (let n = Math.min(tag.length - 1, text.length); n > 0; n--) {
+    if (text.endsWith(tag.slice(0, n))) return n;
+  }
+  return 0;
+}
+
+/** Removes <|channel>thought ... <channel|> blocks from text that arrives in pieces. */
+function createThoughtFilter() {
+  let buffer = "";
+  let inThought = false;
+  return {
+    push(text) {
+      buffer += text;
+      let out = "";
+      for (;;) {
+        if (inThought) {
+          const end = buffer.indexOf(THOUGHT_CLOSE);
+          if (end === -1) {
+            buffer = buffer.slice(buffer.length - partialTagLength(buffer, THOUGHT_CLOSE));
+            return out;
+          }
+          buffer = buffer.slice(end + THOUGHT_CLOSE.length);
+          inThought = false;
+        } else {
+          const start = buffer.indexOf(THOUGHT_OPEN);
+          if (start === -1) {
+            const keep = partialTagLength(buffer, THOUGHT_OPEN);
+            out += buffer.slice(0, buffer.length - keep);
+            buffer = buffer.slice(buffer.length - keep);
+            return out;
+          }
+          out += buffer.slice(0, start);
+          buffer = buffer.slice(start + THOUGHT_OPEN.length);
+          inThought = true;
+        }
+      }
+    },
+    flush() {
+      const rest = inThought ? "" : buffer;
+      buffer = "";
+      return rest;
+    },
+  };
+}
+
+/** The text in one Workers AI stream event (native or OpenAI-style), or "". */
+function eventText(event) {
+  const choice = event?.choices?.[0];
+  const text = choice?.delta?.content ?? choice?.text ?? event?.response;
+  return typeof text === "string" ? text : "";
+}
+
+/** Turns the Workers AI event stream (SSE) into a plain text stream of the answer. */
+function toTextStream(events) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const filter = createThoughtFilter();
+  let pending = "";
+  let sentAny = false;
+
+  const emit = (controller, text) => {
+    const clean = sentAny ? text : text.replace(/^\s+/, "");
+    if (!clean) return;
+    sentAny = true;
+    controller.enqueue(encoder.encode(clean));
+  };
+  const handleLine = (controller, line) => {
+    if (!line.startsWith("data:")) return;
+    const data = line.slice(5).trim();
+    if (!data || data === "[DONE]") return;
+    try {
+      emit(controller, filter.push(eventText(JSON.parse(data))));
+    } catch {
+      // A malformed event is skipped rather than ending the answer.
+    }
+  };
+
+  return events.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        pending += decoder.decode(chunk, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) handleLine(controller, line.trim());
+      },
+      flush(controller) {
+        handleLine(controller, (pending + decoder.decode()).trim());
+        emit(controller, filter.flush());
+        if (!sentAny) controller.enqueue(encoder.encode(EMPTY_REPLY));
+      },
+    }),
+  );
+}
+
+const EMPTY_REPLY = "I'm sorry, I couldn't generate a response.";
 
 const worker = {
   async fetch(request, env) {
@@ -140,10 +246,16 @@ const worker = {
     const payload = parsePayload(raw);
     if (typeof payload === "string") return json({ error: payload }, 400);
 
+    const transcriptText = payload.transcript.slice(0, MAX_TRANSCRIPT_CHARS);
+    const cutNote =
+      payload.transcript.length > transcriptText.length
+        ? `\n\n[Note: this transcript is very long. Only the first ${transcriptText.length} of ${payload.transcript.length} characters are shown, so the end is missing. Say so if the answer depends on it.]`
+        : "";
+
     const systemPrompt = `You are Crab.ai, an AI assistant for lecture recordings. Use the provided transcript to answer user questions, summarize, extract action items, or clean up the text. If you don't know, say so. Be concise and helpful. When asked to summarize or generate notes, make sure to include key thematic sections, capturing all the specific data points, names, and other information.
 
 Transcript:
-${payload.transcript ? payload.transcript.slice(0, MAX_TRANSCRIPT_CHARS) : "No transcript provided."}`;
+${transcriptText ? transcriptText + cutNote : "No transcript provided."}`;
 
     const messages = [
       { role: "system", content: systemPrompt },
@@ -151,9 +263,22 @@ ${payload.transcript ? payload.transcript.slice(0, MAX_TRANSCRIPT_CHARS) : "No t
       { role: "user", content: payload.message },
     ];
 
+    if (payload.stream) {
+      try {
+        const events = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS, stream: true });
+        if (!(events instanceof ReadableStream)) throw new Error("Workers AI did not return a stream.");
+        return new Response(toTextStream(events), {
+          headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+        });
+      } catch (err) {
+        console.error("Workers AI error:", err);
+        return json({ error: "AI model error" }, 502);
+      }
+    }
+
     let aiResponse;
     try {
-      aiResponse = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: 2048 });
+      aiResponse = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS });
     } catch (err) {
       console.error("Workers AI error:", err);
       return json({ error: "AI model error" }, 502);
@@ -172,7 +297,7 @@ ${payload.transcript ? payload.transcript.slice(0, MAX_TRANSCRIPT_CHARS) : "No t
     }
 
     if (!responseText) {
-      responseText = "I'm sorry, I couldn't generate a response.";
+      responseText = EMPTY_REPLY;
     }
 
     return json({ response: responseText });

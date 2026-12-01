@@ -8,7 +8,12 @@ const SECRET = "k".repeat(40);
 const base = { userId: USER, transcript: "T", history: [{ role: "user" as const, message: "Q" }], message: "Q" };
 
 function respond(status: number, body: unknown) {
-  return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
+  return vi.fn<typeof fetch>(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
+}
+
+async function readAll(result: Awaited<ReturnType<typeof askWorker>>) {
+  if (!("stream" in result)) throw new Error("expected a stream");
+  return new Response(result.stream).text();
 }
 
 describe("askWorker", () => {
@@ -23,9 +28,10 @@ describe("askWorker", () => {
   });
 
   it("sends the secret, the user id and the capped payload", async () => {
-    const fetchImpl = respond(200, { response: "Hi" });
+    const fetchImpl = respond(200, "Hi");
     const history = Array.from({ length: 25 }, (_, i) => ({ role: "user" as const, message: `m${i}` }));
-    expect(await askWorker({ ...base, transcript: "x".repeat(9000), history, fetchImpl })).toEqual({ response: "Hi" });
+    const result = await askWorker({ ...base, transcript: "x".repeat(700_000), history, fetchImpl });
+    expect(await readAll(result)).toBe("Hi");
 
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("https://crabai.example.workers.dev");
@@ -33,7 +39,8 @@ describe("askWorker", () => {
     expect(headers.Authorization).toBe(`Bearer ${SECRET}`);
     expect(headers["X-Crab-User-Id"]).toBe(USER);
     const sent = JSON.parse(init?.body as string);
-    expect(sent.transcript).toHaveLength(8000);
+    expect(sent.transcript).toHaveLength(600_000);
+    expect(sent.stream).toBe(true);
     expect(sent.history).toHaveLength(20);
     expect(sent.history[0].message).toBe("m5");
   });
@@ -53,8 +60,32 @@ describe("askWorker", () => {
     expect(await askWorker({ ...base, fetchImpl })).toEqual({ error: "AI request timed out. Please try again.", status: 504 });
   });
 
-  it("rejects an unexpected reply body", async () => {
-    expect(await askWorker({ ...base, fetchImpl: respond(200, { nope: 1 }) })).toMatchObject({ status: 502 });
+  it("streams the answer through in pieces", async () => {
+    const encoder = new TextEncoder();
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(encoder.encode("Hel"));
+              c.enqueue(encoder.encode("lo"));
+              c.close();
+            },
+          }),
+        ),
+    );
+    expect(await readAll(await askWorker({ ...base, fetchImpl }))).toBe("Hello");
+  });
+
+  it("doesn't time out an answer that is still streaming", async () => {
+    vi.useFakeTimers();
+    try {
+      const result = await askWorker({ ...base, fetchImpl: respond(200, "Hi") });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(await readAll(result)).toBe("Hi");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([

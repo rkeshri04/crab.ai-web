@@ -82,23 +82,24 @@ describe("AI worker", () => {
     ["an empty message", { body: { message: " " } }, 400],
     ["a message over 2000 characters", { body: { message: "x".repeat(2001) } }, 400],
     ["a bad history entry", { body: { message: "m", history: [{ role: "system", message: "x" }] } }, 400],
-    ["a body over 1 MiB", { raw: JSON.stringify({ message: "m", transcript: "x".repeat(1024 * 1024) }) }, 413],
+    ["a body over 2 MiB", { raw: JSON.stringify({ message: "m", transcript: "x".repeat(2 * 1024 * 1024) }) }, 413],
   ])("rejects %s", async (_, opts, status) => {
     const env = makeEnv();
     expect((await call(env, opts)).status).toBe(status);
     expect(env.WORKER_AI_BIND.run).not.toHaveBeenCalled();
   });
 
-  it("keeps the prompt shape: transcript capped at 8000 chars, last 20 turns, then the message", async () => {
+  it("keeps the prompt shape: whole transcript up to 600k chars, last 20 turns, then the message", async () => {
     const env = makeEnv();
     const history = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", message: `turn ${i}` }));
-    await call(env, { body: { transcript: "a".repeat(9000), history, message: "Q" } });
+    await call(env, { body: { transcript: "a".repeat(600_001), history, message: "Q" } });
     const [model, { messages, max_tokens }] = env.WORKER_AI_BIND.run.mock.calls[0];
     expect(model).toBe("@cf/google/gemma-4-26b-a4b-it");
-    expect(max_tokens).toBe(2048);
+    expect(max_tokens).toBe(8192);
     expect(messages[0].role).toBe("system");
-    expect(messages[0].content).toContain("a".repeat(8000));
-    expect(messages[0].content).not.toContain("a".repeat(8001));
+    expect(messages[0].content).toContain("a".repeat(600_000));
+    expect(messages[0].content).not.toContain("a".repeat(600_001));
+    expect(messages[0].content).toContain("Only the first 600000 of 600001 characters"); // the model is told it was cut
     expect(messages).toHaveLength(1 + 20 + 1);
     expect(messages[1]).toEqual({ role: "user", content: "turn 10" });
     expect(messages.at(-1)).toEqual({ role: "user", content: "Q" });
@@ -115,5 +116,50 @@ describe("AI worker", () => {
     const env = makeEnv();
     env.WORKER_AI_BIND.run.mockRejectedValueOnce(new Error("boom"));
     expect((await call(env)).status).toBe(502);
+  });
+
+  describe("streaming", () => {
+    const sse = (...events) =>
+      new ReadableStream({
+        start(c) {
+          const enc = new TextEncoder();
+          for (const e of events) c.enqueue(enc.encode(e));
+          c.close();
+        },
+      });
+    const data = (o) => `data: ${JSON.stringify(o)}\n\n`;
+
+    it("streams plain text, from native and OpenAI-style events, with thinking removed", async () => {
+      const env = makeEnv({
+        reply: sse(
+          data({ response: "<|chan" }),
+          data({ choices: [{ delta: { content: "nel>thought hmm<channel|> An" } }] }),
+          "data: [DONE]\n\n",
+          data({ response: "swer" }),
+        ),
+      });
+      const res = await call(env, { body: { transcript: "T", message: "Q", stream: true } });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toContain("text/plain");
+      expect(await res.text()).toBe("Answer");
+      expect(env.WORKER_AI_BIND.run.mock.calls[0][1].stream).toBe(true);
+    });
+
+    it("handles events split across network chunks", async () => {
+      const line = data({ response: "Hi" });
+      const env = makeEnv({ reply: sse(line.slice(0, 7), line.slice(7)) });
+      expect(await (await call(env, { body: { message: "Q", stream: true } })).text()).toBe("Hi");
+    });
+
+    it("says so when the model streams nothing", async () => {
+      const env = makeEnv({ reply: sse("data: [DONE]\n\n") });
+      expect(await (await call(env, { body: { message: "Q", stream: true } })).text()).toBe("I'm sorry, I couldn't generate a response.");
+    });
+
+    it("returns 502 when the model can't start streaming", async () => {
+      const env = makeEnv();
+      env.WORKER_AI_BIND.run.mockRejectedValueOnce(new Error("boom"));
+      expect((await call(env, { body: { message: "Q", stream: true } })).status).toBe(502);
+    });
   });
 });

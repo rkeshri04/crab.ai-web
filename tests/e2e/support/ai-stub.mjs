@@ -48,6 +48,13 @@ createServer(async (req, res) => {
     const body = await readJson(req);
     requests.push({ userId: req.headers["x-crab-user-id"], ...body });
     if (config.status !== 200) return send(res, config.status, { error: "stubbed failure" });
+    if (body?.stream) {
+      // Like the real worker: the answer as a text stream, in a few pieces.
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      const mid = Math.ceil(config.reply.length / 2);
+      res.write(config.reply.slice(0, mid));
+      return setTimeout(() => res.end(config.reply.slice(mid)), 20);
+    }
     return send(res, 200, { response: config.reply });
   } catch (e) {
     return send(res, 500, { error: String(e) });

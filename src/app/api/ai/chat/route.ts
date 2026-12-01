@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { aiChatRequestSchema, type AiChatResponse, type ChatMessage } from "@/lib/validation";
+import { AI_STREAM_ERROR_MARKER, aiChatRequestSchema, type AiChatError, type ChatMessage } from "@/lib/validation";
 import { askWorker } from "@/server/ai";
 import { getCurrentUser } from "@/server/auth";
 import { getRecordingDetail } from "@/server/queries";
@@ -9,14 +9,18 @@ import { getRecordingDetail } from "@/server/queries";
 const CONTENT_REMOVED = "[Content removed due to inappropriate language.]";
 const MAX_BODY_BYTES = 16 * 1024;
 
-export const maxDuration = 60;
+// Answers stream, so a long one can take minutes; the limit is for the whole response.
+export const maxDuration = 300;
 
-function reply(body: AiChatResponse, status = 200) {
+const EMPTY_REPLY = "I'm sorry, I couldn't generate a response.";
+const STREAM_HEADERS = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+function reply(body: AiChatError, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 /**
- * POST /api/ai/chat  { recordingId, message } → { response } | { error }
+ * POST /api/ai/chat  { recordingId, message } → the answer as a text stream | { error }
  *
  * The AI assistant's only entry point. The browser sends just the recording id
  * and the new message; the transcript and the stored conversation are read
@@ -69,26 +73,57 @@ export async function POST(request: Request) {
 
   const history: ChatMessage[] = [...detail.messages, { role: "user", message }];
 
-  let assistant: string;
-  if (!(cleanTranscript ?? "").trim()) {
-    assistant = CONTENT_REMOVED;
-  } else {
-    // The history already ends with the new message.
-    const result = await askWorker({ userId: user.id, transcript: cleanTranscript ?? "", history, message });
-    if ("error" in result) return reply({ error: result.error }, result.status);
-    assistant = result.response;
-  }
-
-  const messages: ChatMessage[] = [...history, { role: "assistant", message: assistant }];
+  const userId = user.id;
   // No explicit conflict target: PostgREST upserts on the table's primary key.
-  const { error: saveError } = await supabase
-    .from("ai_conversations")
-    .upsert({ recording_id: recordingId, user_id: user.id, messages });
-  if (saveError) {
-    // The reply is still shown with the save failure in the error line.
-    console.error("AI chat: failed to save the conversation", saveError);
-    return reply({ response: assistant, error: "Couldn't save this conversation." });
+  async function save(assistant: string) {
+    const messages: ChatMessage[] = [...history, { role: "assistant", message: assistant }];
+    const { error } = await supabase
+      .from("ai_conversations")
+      .upsert({ recording_id: recordingId, user_id: userId, messages });
+    if (error) console.error("AI chat: failed to save the conversation", error);
+    return !error;
+  }
+  const encoder = new TextEncoder();
+
+  if (!(cleanTranscript ?? "").trim()) {
+    const saved = await save(CONTENT_REMOVED);
+    return new Response(CONTENT_REMOVED + (saved ? "" : AI_STREAM_ERROR_MARKER + "Couldn't save this conversation."), { headers: STREAM_HEADERS });
   }
 
-  return reply({ response: assistant });
+  // The history already ends with the new message.
+  const result = await askWorker({ userId: user.id, transcript: cleanTranscript ?? "", history, message });
+  if ("error" in result) return reply({ error: result.error }, result.status);
+
+  // Pass the answer through as it arrives, keep a copy, and save the whole
+  // conversation once it is complete.
+  const reader = result.stream.getReader();
+  const decoder = new TextDecoder();
+  let assistant = "";
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (!done) {
+          assistant += decoder.decode(value, { stream: true });
+          controller.enqueue(value);
+          return;
+        }
+        assistant += decoder.decode();
+        if (!assistant.trim()) {
+          assistant = EMPTY_REPLY;
+          controller.enqueue(encoder.encode(EMPTY_REPLY));
+        }
+        if (!(await save(assistant))) controller.enqueue(encoder.encode(AI_STREAM_ERROR_MARKER + "Couldn't save this conversation."));
+        controller.close();
+      } catch (error) {
+        console.error("AI chat: the answer stream failed", error);
+        controller.enqueue(encoder.encode(AI_STREAM_ERROR_MARKER + "The answer was interrupted. Please try again."));
+        controller.close();
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, { headers: STREAM_HEADERS });
 }

@@ -253,18 +253,23 @@ sequenceDiagram
   M-->>W: text
   W-->>RH: { response }
   RH->>DB: upsert ai_conversations (history + reply)
-  RH-->>UI: { response } or { error }
+  RH-->>UI: answer streamed as text, or { error }
 ```
 
 - The browser sends only the recording id and the new message. The server
   reads the transcript and the stored history itself, so the client can't
   inject a fake transcript or history.
 - The question appears in the chat immediately; the reply (or an error line)
-  follows. The client gives up after 65 s; the server gives the worker 30 s.
+  streams in token by token. Streaming keeps the connection alive, so long
+  answers don't hit a request timeout: the server gives the worker 120 s to
+  start answering, the client gives up only after 150 s with no new text, and
+  the route may run up to 300 s. If something fails after the text has started,
+  the stream ends with a marker and a message for the red error line.
 - If the filtered transcript is empty, the route answers with a fixed
   "content removed" message without calling the worker.
-- `src/server/ai.ts` trims what it sends (8,000 transcript characters, last 20
-  turns) and maps worker failures to clear messages: timeout → 504, 429 → "too
+- `src/server/ai.ts` trims what it sends (up to 600,000 transcript characters, about
+  150k of the model's 256k tokens, and the last 20 turns; the model is told if
+  the transcript was cut) and maps worker failures to clear messages: timeout → 504, 429 → "too
   many requests", other failures → 502.
 - The worker (`workers/ai/index.js`) accepts only `POST` with the shared
   secret (compared in constant time), checks the user id format, rate-limits

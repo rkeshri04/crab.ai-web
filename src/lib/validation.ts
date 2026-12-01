@@ -86,5 +86,12 @@ export const aiChatRequestSchema = z.object({
     .max(MAX_AI_MESSAGE_CHARS, `Messages must be at most ${MAX_AI_MESSAGE_CHARS} characters.`),
 });
 
-/** The route's JSON reply: the assistant's text, or an error for the red line. */
-export type AiChatResponse = { response: string; error?: string } | { error: string };
+/**
+ * The route answers with the assistant's text as a stream (text/plain). If
+ * something goes wrong after the text has started, the stream ends with this
+ * marker followed by the message for the red error line. Failures before the
+ * stream starts are a JSON `{ error }` with an error status instead.
+ */
+export const AI_STREAM_ERROR_MARKER = "\u001e";
+
+export type AiChatError = { error: string };
