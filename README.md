@@ -24,43 +24,25 @@ lets you ask an AI assistant about each transcript.
 
 ## Project structure
 
-For how the pieces connect (request, auth, recording and AI lifecycles), see
-[docs/architecture.md](docs/architecture.md).
-
 ```
 src/
-  app/                    Routes (App Router)
-    (app)/                Signed-in app: dashboard (/), folder (/f/[id]), recording (/r/[id]),
-                          live session (/recording), Trash (/trash), settings
-    api/ai/chat/          POST /api/ai/chat, the AI assistant's only entry point
-    auth/                 OAuth callback and email-confirmation routes
-    design-system/        Dev-only page showing every token and UI component
-    globals.css           Design tokens and Tailwind layers
-  components/             UI, grouped by feature (dashboard, recordings, layout, ...)
-    ui/                   Base components (shadcn/ui style)
-  server/                 Server-only code
-    actions/              Server Actions (all writes)
-    queries.ts            Server-side reads
-    ai.ts                 Client for the AI worker
-    auth.ts               Current user from verified JWT claims
-  lib/                    Shared code: validation schemas, env, CSP, helpers
-    supabase/             Supabase clients (browser, server, proxy) and generated types
-    recording/            Live transcription and local IndexedDB storage
-  proxy.ts                Session refresh, route protection, Content-Security-Policy
-supabase/
-  migrations/             Database schema (source of truth)
-  schema.sql              Read-only snapshot of the full schema
-  templates/              Auth email templates
-  config.toml             Local Supabase config
-workers/ai/               Cloudflare AI worker (index.js, wrangler.toml)
-tests/
-  unit/                   Vitest: schemas, dashboard transform, AI client, worker
-  e2e/                    Playwright specs, fixtures and screenshot baselines
-  database/               pgTAP tests for RLS
-  vitest.config.ts, playwright.config.ts
-docs/
-  architecture.md         How everything fits together
+  app/            Routes (App Router), including POST /api/ai/chat and auth callbacks
+  components/     UI, grouped by feature
+  server/         Server-only code: reads, Server Actions (all writes), AI client
+  lib/            Shared code: validation, Supabase clients, recording engine
+  proxy.ts        Session refresh, route protection, Content-Security-Policy
+supabase/         Migrations (source of truth), schema snapshot, email templates
+workers/ai/       Cloudflare AI worker
+tests/            Unit (Vitest), end-to-end and visual (Playwright), database (pgTAP)
+docs/             Architecture overview and implementation plans
 ```
+
+## How it works
+
+Transcripts are saved on the device and uploaded while recording, so an
+interrupted recording can be resumed or finished later. All data is protected by
+Row Level Security, and only the server can call the AI worker. See
+[docs/architecture.md](docs/architecture.md) for the diagrams and details.
 
 ## Getting started
 
@@ -97,54 +79,6 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
 | `pnpm e2e:report` | Open the last E2E report |
 | `pnpm e2e:baseline` | Re-capture the screenshot baselines after an intended UI change |
 | `pnpm test:db` | pgTAP database tests (local Supabase) |
-
-## How it works
-
-### Auth
-- Supabase cookie sessions via `@supabase/ssr`. `src/proxy.ts` refreshes the
-  session on every request, sends logged-out visitors from `/f/*`, `/r/*`,
-  `/recording` and `/settings` to the landing page, and sets a per-request nonce
-  Content-Security-Policy.
-- The server identifies the user from verified JWT claims (`getClaims()`), never
-  from data the browser sends.
-- Sign-in with email and password or Google. Email confirmation and OAuth land on
-  `/auth/confirm` and `/auth/callback`.
-
-### Data
-- **Reads** run on the server (`src/server/queries.ts`): the `(app)` layout loads
-  folders and recordings once per page load, and `/r/[id]` loads the transcript
-  and AI conversation. An unknown recording, or someone else's, shows the 404 page.
-- **Writes** go through Server Actions (`src/server/actions/`). Each one checks
-  the session, validates its input with zod (`src/lib/validation.ts`) and queries
-  as the user, so RLS applies.
-- **Recording:** every 5 seconds, and when the page is hidden, new text is saved
-  to IndexedDB and uploaded (`appendChunks`). Stop & Save calls
-  `finalizeRecording`, which stores whatever is left (including words the
-  recognizer delivers while stopping) and marks the recording ready in one
-  transaction (`finalize_recording` RPC). The local copy is cleared only after
-  that succeeds. Closing, reloading or going Back asks first.
-- **Problems are shown:** a failed save, a browser that can't keep a local copy,
-  and speech recognition errors (blocked microphone, no network, ...) appear on
-  the recording screen with what to do.
-- **Staying awake:** a screen wake lock keeps the computer from sleeping while
-  the recording tab is visible. If it sleeps anyway, recognition restarts and the
-  missing stretch is shown.
-- **Recovery:** on the next load, leftover text is uploaded, and the dashboard
-  offers to resume or finish any recording that wasn't saved. One that is still
-  live in another tab or on another device is left alone.
-
-### AI assistant
-- The browser sends `POST /api/ai/chat` with only `{ recordingId, message }`.
-  The route checks the origin, the session and the input, reads the transcript
-  and history under RLS, runs the profanity filter in the database, calls the
-  worker, and saves the conversation.
-- Only the server holds the worker's secret. The worker has no CORS, so browsers
-  can't call it.
-
-### Security headers
-Strict-Transport-Security, X-Frame-Options `DENY`, `nosniff`, a strict
-Referrer-Policy and a Permissions-Policy that allows only the microphone
-(`next.config.ts`), plus the nonce-based CSP from `src/proxy.ts`.
 
 ## Supabase
 
