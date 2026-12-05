@@ -2,29 +2,13 @@ import { useState } from "react";
 import { ChevronRight, FileText, Folder as FolderIcon } from "lucide-react";
 import { ItemMenu } from "@/components/folder/ItemMenu";
 import type { SidebarView } from "@/components/layout/Sidebar";
+import { rowButtonClass, rowClass, rowMenuClass } from "@/components/layout/sidebar-rows";
 import type { Folder, RecordingData } from "@/lib/dashboard";
 import { groupByFolder, pathTo, type FolderTree } from "@/lib/folder-tree";
 import { cn } from "@/lib/utils";
 
 /** Levels that are indented further than the one above; deeper ones line up, to leave room for names. */
 const INDENTED_LEVELS = 6;
-
-const rowClass = (active: boolean) =>
-  cn(
-    "group flex items-center rounded-md text-sm",
-    active
-      ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-  );
-
-const rowButtonClass = "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-
-/**
- * With a mouse, a row's dots show while it is hovered, has keyboard focus or has
- * its menu open. Touch screens have no hover, so there they always show.
- */
-const rowMenuClass =
-  "h-9 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100";
 
 /**
  * Which folders are open. Top-level ones start open and deeper ones closed.
@@ -85,7 +69,7 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
             <FileText aria-hidden className="w-4 h-4 shrink-0" />
             <span className="truncate">{recording.title}</span>
           </button>
-          <ItemMenu kind="recording" id={recording.id} name={recording.title} onChoose={onItemAction} className={rowMenuClass} />
+          <ItemMenu kind="recording" id={recording.id} name={recording.title} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
         </div>
       </li>
     );
@@ -124,7 +108,7 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
             <FolderIcon aria-hidden className="w-4 h-4 shrink-0" />
             <span className="truncate">{folder.name}</span>
           </button>
-          <ItemMenu kind="folder" id={folder.id} name={folder.name} onChoose={onItemAction} className={rowMenuClass} />
+          <ItemMenu kind="folder" id={folder.id} name={folder.name} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
         </div>
         {expanded && (
           <ul className={cn("space-y-1 pt-1", level < INDENTED_LEVELS && "ml-3")}>

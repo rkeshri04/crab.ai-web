@@ -12,6 +12,8 @@ lets you ask an AI assistant about each transcript.
   restored.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
+- **Chat** across all recordings: saved conversations in the sidebar, answers
+  that stream in and can be stopped or retried, and a daily limit.
 
 ## Stack
 
@@ -26,7 +28,7 @@ lets you ask an AI assistant about each transcript.
 
 ```
 src/
-  app/            Routes (App Router), including POST /api/ai/chat and auth callbacks
+  app/            Routes (App Router), including the two AI routes and auth callbacks
   components/     UI, grouped by feature
   server/         Server-only code: reads, Server Actions (all writes), AI client
   lib/            Shared code: validation, Supabase clients, recording engine

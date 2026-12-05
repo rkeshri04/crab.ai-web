@@ -3,12 +3,15 @@
 import { useEffect, useOptimistic, useTransition, type ReactNode } from "react";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
+import { ChatActionsProvider } from "@/components/chat/ChatActionsProvider";
 import { FolderActionsProvider } from "@/components/folder/FolderActionsProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
-import { folderHref, folderIdFromPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
+import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, NEW_CHAT_HREF, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 function hrefFor(view: SidebarView, id?: string): Route {
+  if (view === "chat") return NEW_CHAT_HREF;
+  if (view === "savedChat" && id) return chatHref(id);
   if (view === "folder" && id) return folderHref(id);
   if (view === "recording" && id) return recordingHref(id);
   if (view === "trash") return "/trash";
@@ -17,6 +20,9 @@ function hrefFor(view: SidebarView, id?: string): Route {
 }
 
 function viewFor(pathname: string): { view: SidebarView; id?: string } {
+  if (pathname === NEW_CHAT_HREF) return { view: "chat" };
+  const chatId = chatIdFromPath(pathname);
+  if (chatId) return { view: "savedChat", id: chatId };
   const folderId = folderIdFromPath(pathname);
   if (folderId) return { view: "folder", id: folderId };
   const recordingId = recordingIdFromPath(pathname);
@@ -28,7 +34,7 @@ function viewFor(pathname: string): { view: SidebarView; id?: string } {
 
 /**
  * The sidebar shell. It lives in the (app) layout, so it stays mounted across
- * /, /f/[id], /r/[id], /trash and /settings, and the sidebar's expand/collapse state survives
+ * /, /chat, /c/[id], /f/[id], /r/[id], /trash and /settings, and the sidebar's expand/collapse state survives
  * navigation. The live session (/recording) is full screen, without it.
  */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -43,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // links, so warm the fixed pages.
   useEffect(() => {
     router.prefetch("/");
+    router.prefetch(NEW_CHAT_HREF);
     router.prefetch("/trash");
     router.prefetch("/settings");
   }, [router]);
@@ -60,11 +67,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    // Above the sidebar and the page, which both have menus that open its dialogs.
+    // Above the sidebar and the page, which both have menus that open their dialogs.
     <FolderActionsProvider>
-      <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
-        {children}
-      </AppLayout>
+      <ChatActionsProvider>
+        <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
+          {children}
+        </AppLayout>
+      </ChatActionsProvider>
     </FolderActionsProvider>
   );
 }

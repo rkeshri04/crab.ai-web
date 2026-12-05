@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderHref, folderIdFromPath, isDashboardPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
+import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, isDashboardPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 const id = "a1000000-0000-4000-8000-000000000001";
 
@@ -15,6 +15,12 @@ describe("routes", () => {
     expect(folderIdFromPath(`/f/${id}/`)).toBe(id);
     expect(recordingIdFromPath(`/r/${id}`)).toBe(id);
     for (const path of ["/", "/f", "/f/", `/r/${id}`, `/f/${id}/more`, "/settings"]) expect(folderIdFromPath(path)).toBeNull();
+  });
+
+  it("links to saved chats and reads their ids back", () => {
+    expect(chatHref(id)).toBe(`/c/${id}`);
+    expect(chatIdFromPath(`/c/${id}`)).toBe(id);
+    for (const path of ["/chat", "/c", `/r/${id}`]) expect(chatIdFromPath(path)).toBeNull();
   });
 
   it("knows which pages show the dashboard", () => {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type { DialogControl } from "@/components/folder/ActionDialog";
 import { DeleteFolderDialog } from "@/components/folder/DeleteFolderDialog";
 import { DeleteRecordingDialog } from "@/components/folder/DeleteRecordingDialog";
@@ -13,6 +13,7 @@ import { useUserData } from "@/context/UserDataContext";
 import type { Folder, RecordingData } from "@/lib/dashboard";
 import { blockedDestinations, folderOfRecording } from "@/lib/folder-tree";
 import { routeAfterTrashing } from "@/lib/trash";
+import { useAfterNavigation } from "@/lib/use-after-navigation";
 import { moveFolder, renameFolder } from "@/server/actions/folders";
 import { moveRecording } from "@/server/actions/recordings";
 import type { ActionResult } from "@/server/actions/result";
@@ -22,20 +23,6 @@ import { trashFolder, trashRecording } from "@/server/actions/trash";
 type Request =
   | { kind: "folder"; action: "rename" | "move" | "delete"; folder: Folder }
   | { kind: "recording"; action: "move" | "delete"; recording: RecordingData };
-
-/** Returns a function that has `task` run once the next page has been reached. */
-function useAfterNavigation(task: () => Promise<void>) {
-  const pathname = usePathname();
-  const expected = useRef(false);
-  useEffect(() => {
-    if (!expected.current) return;
-    expected.current = false;
-    void task();
-  }, [pathname, task]);
-  return useCallback(() => {
-    expected.current = true;
-  }, []);
-}
 
 /**
  * Owns the dialogs for renaming, moving and deleting, calls the Server Actions

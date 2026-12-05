@@ -1,4 +1,4 @@
-import ReactMarkdown from "react-markdown";
+import { AiMarkdown } from "@/components/chat/AiMarkdown";
 import { Button } from "@/components/ui/button";
 import { SUMMARIZE_PROMPT, type ChatMessage } from "@/lib/validation";
 
@@ -50,7 +50,7 @@ export function AIAssistant({
                 </div>
               ) : (
                 <div className="inline-block bg-muted text-foreground rounded-lg px-4 py-3 text-sm leading-relaxed space-y-2 [&_h3]:text-base [&_h3]:font-bold [&_h4]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_strong]:font-semibold">
-                  <ReactMarkdown>{msg.message}</ReactMarkdown>
+                  <AiMarkdown>{msg.message}</AiMarkdown>
                 </div>
               )}
             </div>

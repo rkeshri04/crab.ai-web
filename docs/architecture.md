@@ -138,6 +138,12 @@ The browser never sends the transcript or history, so they can't be faked.
 Inappropriate words are removed in the database before the model sees the text.
 Summaries are generated once per saved recording and then reused.
 
+The chat across all recordings works the same way, with its own route: the
+browser saves a question, then sends only the chat's id. The server claims the
+question, picks as much lecture text as fits a budget and streams the answer.
+Answers are shown without images or raw HTML. Design notes:
+[chat plan](plans/global-chat-implementation.md).
+
 ## Data model
 
 ```
@@ -151,9 +157,8 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 
 - Every table has Row Level Security: users reach only their own rows.
 - Folders nest up to 10 levels.
-- Chats across all recordings have their tables and server side, but no screen
-  yet. Users can't write messages or usage directly; database functions do, and
-  cap the answers per day. Design notes: [chat plan](plans/global-chat-implementation.md).
+- Users can't write chat messages or usage directly; database functions do, and
+  cap the answers per day.
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.
   A daily database job removes older ones. Design notes:
   [nested folders plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash).

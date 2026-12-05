@@ -31,6 +31,8 @@ export const users = {
   /** Starts (but never saves) a live session for the session screenshot, per viewport. */
   sessionDesktop: { email: "session-desktop@e2e.test", fullName: "Sam Session" },
   sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
+  /** Asks questions across recordings (chat.spec.ts, and on a phone). */
+  chet: { email: "chet@e2e.test", fullName: "Chet Chatter" },
   /** Uses the AI assistant. */
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
@@ -76,6 +78,7 @@ export const ids = {
   remy: { folder: "f3000000-0000-4000-8000-000000000001" },
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
+  chet: { recording: "ce000000-0000-4000-8000-000000000001" },
   ava: {
     folder: "c1000000-0000-4000-8000-000000000001",
     recording: "c2000000-0000-4000-8000-000000000001",
@@ -92,6 +95,7 @@ export const transcripts = {
   ],
   cells: ["Cells are the basic unit of life. Prokaryotic cells lack a nucleus, while eukaryotic cells have membrane-bound organelles."],
   ethics: ["This seminar discusses consequentialism versus deontology, with examples from medical ethics."],
+  chet: ["Photosynthesis turns light into chemical energy inside the chloroplast."],
   ava: ["The mitochondria is the powerhouse of the cell. ATP is produced through cellular respiration."],
 };
 

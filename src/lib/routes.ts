@@ -7,7 +7,12 @@ export const folderHref = (folderId: string | null) => (folderId === null ? "/" 
 
 export const recordingHref = (recordingId: string) => `/r/${encodeURIComponent(recordingId)}` as Route;
 
-const idAfter = (prefix: "f" | "r", pathname: string) => {
+/** Where a new chat starts, and where every chat is listed. */
+export const NEW_CHAT_HREF = "/chat" as Route;
+
+export const chatHref = (chatId: string) => `/c/${encodeURIComponent(chatId)}` as Route;
+
+const idAfter = (prefix: "c" | "f" | "r", pathname: string) => {
   const match = new RegExp(`^/${prefix}/([^/]+)/?$`).exec(pathname);
   return match ? decodeURIComponent(match[1]) : null;
 };
@@ -17,6 +22,9 @@ export const folderIdFromPath = (pathname: string) => idAfter("f", pathname);
 
 /** The recording id in "/r/[id]", or null for any other path. */
 export const recordingIdFromPath = (pathname: string) => idAfter("r", pathname);
+
+/** The chat id in "/c/[id]", or null for any other path. */
+export const chatIdFromPath = (pathname: string) => idAfter("c", pathname);
 
 /** The pages that show the dashboard: "/" and every folder. */
 export const isDashboardPath = (pathname: string) => pathname === "/" || folderIdFromPath(pathname) !== null;

@@ -3,6 +3,11 @@
 // X-Crab-User-Id). Tests control it over HTTP (see stubAi in app.ts):
 //   POST /__stub/config  { status, reply }   sets the next answers, clears the log
 //   GET  /__stub/requests                    what the server sent so far
+// Questions across recordings (a body with `sources`) are configured and logged
+// apart, under /__stub/chat/, so that specs running side by side don't mix:
+//   POST /__stub/chat/config  { status, reply, hold }  with `hold`, only half the answer is sent
+//   GET  /__stub/chat/requests
+//   POST /__stub/chat/release                          sends the rest of held answers
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
 
@@ -10,8 +15,16 @@ const port = Number(process.argv[2] ?? 5180);
 const secret = process.env.E2E_AI_STUB_SECRET;
 if (!secret) throw new Error("E2E_AI_STUB_SECRET is required");
 
-let config = { status: 200, reply: "Stub reply" };
-let requests = [];
+const channel = () => ({ config: { status: 200, reply: "Stub reply" }, requests: [] });
+const recording = channel();
+const chat = channel();
+/** Ends the answers being held back. */
+let held = [];
+
+function release() {
+  for (const end of held) end();
+  held = [];
+}
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -35,17 +48,27 @@ function send(res, status, body) {
 createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/__stub/health") return send(res, 200, { ok: true });
-    if (req.method === "POST" && req.url === "/__stub/config") {
-      config = { status: 200, reply: "Stub reply", ...(await readJson(req)) };
-      requests = [];
-      return send(res, 200, config);
+    const control = /^\/__stub\/(chat\/)?(config|requests|release)$/.exec(req.url ?? "");
+    if (control) {
+      const target = control[1] ? chat : recording;
+      if (req.method === "GET" && control[2] === "requests") return send(res, 200, target.requests);
+      if (req.method === "POST" && control[2] === "release") {
+        release();
+        return send(res, 200, {});
+      }
+      if (req.method === "POST" && control[2] === "config") {
+        if (target === chat) release();
+        target.config = { status: 200, reply: "Stub reply", ...(await readJson(req)) };
+        target.requests = [];
+        return send(res, 200, target.config);
+      }
     }
-    if (req.method === "GET" && req.url === "/__stub/requests") return send(res, 200, requests);
 
     if (req.method !== "POST" || req.url !== "/") return send(res, 404, { error: "Not found" });
     if (req.headers.authorization !== `Bearer ${secret}`) return send(res, 401, { error: "Unauthorized" });
 
     const body = await readJson(req);
+    const { config, requests } = Array.isArray(body?.sources) ? chat : recording;
     requests.push({ userId: req.headers["x-crab-user-id"], ...body });
     if (config.status !== 200) return send(res, config.status, { error: "stubbed failure" });
     if (body?.stream) {
@@ -53,7 +76,8 @@ createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
       const mid = Math.ceil(config.reply.length / 2);
       res.write(config.reply.slice(0, mid));
-      return setTimeout(() => res.end(config.reply.slice(mid)), 20);
+      const end = () => res.end(config.reply.slice(mid));
+      return config.hold ? held.push(end) : setTimeout(end, 20);
     }
     return send(res, 200, { response: config.reply });
   } catch (e) {

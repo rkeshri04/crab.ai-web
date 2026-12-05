@@ -1,0 +1,88 @@
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { AiMarkdown } from "@/components/chat/AiMarkdown";
+import type { ChatThreadMessage } from "@/lib/chats";
+
+/** This close to the end counts as being at the bottom. */
+const BOTTOM_SLACK = 40;
+
+const answerClass =
+  "space-y-3 text-sm leading-relaxed [overflow-wrap:anywhere] [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-base [&_h3]:font-bold [&_h4]:font-semibold [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:p-0 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3";
+
+function Answer({ text, note }: { text: string; note?: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+      <span className="sr-only">Answer:</span>
+      <div className={answerClass}>
+        <AiMarkdown>{text}</AiMarkdown>
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+interface ChatMessagesProps {
+  messages: ChatThreadMessage[];
+  /** An answer that isn't finished, or never was. */
+  draft: string;
+  answering: boolean;
+  /** Shown after the last message. */
+  children?: ReactNode;
+}
+
+/**
+ * A chat's messages, scrolling above the composer. The view follows new text
+ * only while it is already at the bottom, so reading further up isn't disturbed.
+ */
+export function ChatMessages({ messages, draft, answering, children }: ChatMessagesProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const count = useRef(messages.length);
+
+  useLayoutEffect(() => {
+    // A question just asked is always brought into view.
+    if (messages.length > count.current && messages.at(-1)?.role === "user") following.current = true;
+    count.current = messages.length;
+    const box = scroller.current;
+    if (box && following.current) box.scrollTop = box.scrollHeight;
+  });
+
+  return (
+    <div
+      ref={scroller}
+      data-chat-scroll
+      // Focusable, so that the keyboard can scroll it.
+      tabIndex={0}
+      role="region"
+      aria-label="Messages"
+      className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onScroll={(event) => {
+        const box = event.currentTarget;
+        following.current = box.scrollHeight - box.scrollTop - box.clientHeight < BOTTOM_SLACK;
+      }}
+    >
+      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4 md:px-8">
+        {/* Screen readers announce what is added here: an answer once it is whole, not word by word. */}
+        <div role="log" aria-label="Conversation" className="space-y-4">
+          {messages.map((message, i) =>
+            // By position: messages are only ever added, and a re-read must not announce them again.
+            message.role === "user" ? (
+              <div key={i} className="flex justify-end">
+                <div className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground [overflow-wrap:anywhere]">
+                  <span className="sr-only">You: </span>
+                  {message.content}
+                </div>
+              </div>
+            ) : (
+              <Answer key={i} text={message.content} note={message.stopped ? "Stopped before the end." : undefined} />
+            ),
+          )}
+        </div>
+        {draft && <Answer text={draft} />}
+        <p role="status" className="text-sm text-muted-foreground">
+          {answering ? (draft ? <span className="sr-only">Writing an answer…</span> : "Thinking…") : null}
+        </p>
+        {children}
+      </div>
+    </div>
+  );
+}

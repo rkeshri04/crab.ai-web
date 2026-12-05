@@ -1,0 +1,107 @@
+import { useRef, type ReactNode } from "react";
+import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
+import { ChatMessages } from "@/components/chat/ChatMessages";
+import { Button } from "@/components/ui/button";
+import type { LiveThread } from "@/lib/chat-thread";
+
+interface ChatConversationProps {
+  title: string;
+  /** What acts on the whole chat. */
+  menu?: ReactNode;
+  thread: LiveThread;
+  /** The server saw an answer being written, which this tab knows nothing about. */
+  pendingElsewhere?: boolean;
+  /** Set while the page is still loading: nothing can be asked yet. */
+  loading?: boolean;
+  autoFocus?: boolean;
+  onSend: (message: string) => Promise<string | null>;
+  onStop: () => void;
+  onRetry?: () => void;
+  onCheckAgain?: () => void;
+  checking?: boolean;
+}
+
+/** A saved chat: its title, its messages and the composer under them. */
+export function ChatConversation({
+  title,
+  menu,
+  thread,
+  pendingElsewhere,
+  loading,
+  autoFocus,
+  onSend,
+  onStop,
+  onRetry,
+  onCheckAgain,
+  checking,
+}: ChatConversationProps) {
+  const composer = useRef<ChatComposerHandle>(null);
+  const { messages, phase, draft, error } = thread;
+  const answering = phase !== "settled";
+  const unanswered = !answering && messages.at(-1)?.role === "user";
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="shrink-0 border-b border-border bg-background/90">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 md:px-8 md:py-4">
+          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold md:text-xl" title={title}>
+            {title}
+          </h1>
+          {menu}
+        </div>
+      </header>
+
+      <ChatMessages messages={messages} draft={draft} answering={answering}>
+        {unanswered && (
+          <div className="space-y-2 text-sm">
+            {error !== null ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                {pendingElsewhere
+                  ? "An answer was still being written. If it was interrupted, you can retry after a few minutes."
+                  : "This question has no answer yet."}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading}
+                onClick={() => {
+                  // The button goes away while the answer is written.
+                  composer.current?.focus();
+                  onRetry?.();
+                }}
+              >
+                Retry
+              </Button>
+              {pendingElsewhere && (
+                <Button variant="ghost" size="sm" disabled={checking} onClick={onCheckAgain}>
+                  Check again
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </ChatMessages>
+
+      <div className="shrink-0">
+        <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2 md:px-8">
+          <ChatComposer
+            ref={composer}
+            placeholder="Ask a follow-up…"
+            onSend={onSend}
+            answering={answering}
+            stopping={phase === "stopping"}
+            onStop={onStop}
+            disabled={loading}
+            autoFocus={autoFocus}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -82,6 +82,7 @@ export default async function globalSetup() {
       { id: ids.alice.safety, user_id: uid.alice, folder_id: ids.alice.day1, title: "Lab Safety", language: "en", status: "ready", duration: 200, created_at: "2026-01-11T19:30:00Z" },
       { id: ids.dana.unfiled, user_id: uid.dana, folder_id: null, title: "Unfiled Note", language: "en", status: "ready", duration: 30, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.uma.longRecording, user_id: uid.uma, folder_id: ids.uma.folder, title: "Very Long Lecture", language: "en", status: "ready", duration: 6000, created_at: "2026-01-12T19:30:00Z" },
+      { id: ids.chet.recording, user_id: uid.chet, folder_id: null, title: "Photosynthesis", language: "en", status: "ready", duration: 120, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
     ]),
   );
@@ -110,6 +111,7 @@ export default async function globalSetup() {
       ...chunkRows(ids.alice.cells, transcripts.cells),
       ...chunkRows(ids.alice.ethics, transcripts.ethics),
       ...chunkRows(ids.ava.recording, transcripts.ava),
+      ...chunkRows(ids.chet.recording, transcripts.chet),
       // More chunks than one API page returns.
       ...chunkRows(ids.uma.longRecording, Array.from({ length: LONG_RECORDING_CHUNKS }, (_, i) => `part-${i}.`)),
     ]),

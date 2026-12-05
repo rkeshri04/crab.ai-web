@@ -1,18 +1,20 @@
 import { Home, Settings, ChevronDown, LogOut, Trash2 } from "lucide-react";
 import { Brand } from "@/components/layout/Brand";
+import { SidebarChats } from "@/components/layout/SidebarChats";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, getUserName, getUserInitials, getUserAvatar } from "@/lib/utils";
 import { useState, useMemo } from "react";
+import { useChatList } from "@/context/ChatListContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
 
-export type SidebarView = "dashboard" | "folder" | "recording" | "trash" | "settings";
+export type SidebarView = "dashboard" | "chat" | "savedChat" | "folder" | "recording" | "trash" | "settings";
 
 export interface SidebarProps {
   activeView: SidebarView;
-  /** The open folder or recording, for those views. */
+  /** The open chat, folder or recording, for those views. */
   activeId?: string;
   /** Navigates to the view's route. Wired to the router by AppShell. */
   onNavigate: (view: SidebarView, id?: string) => void;
@@ -22,9 +24,11 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ activeView, activeId, onNavigate, onItemAction, className }: SidebarProps) {
+  const [chatsExpanded, setChatsExpanded] = useState(true);
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
   const { user, signOut } = useAuth();
   const { profile, folderTree, recordings } = useUserData();
+  const { chats, error: chatsError } = useChatList();
   const activeFolderId = activeView === "folder" ? activeId : undefined;
   const activeRecordingId = activeView === "recording" ? activeId : undefined;
   // Held here, not in the tree, so it survives collapsing the whole section.
@@ -49,6 +53,17 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
           <Home className="w-4 h-4 mr-3" />
           Dashboard
         </Button>
+
+        <SidebarChats
+          chats={chats}
+          error={chatsError}
+          expanded={chatsExpanded}
+          onToggle={() => setChatsExpanded(!chatsExpanded)}
+          active={activeView === "chat"}
+          activeChatId={activeView === "savedChat" ? activeId : undefined}
+          onNavigate={onNavigate}
+          onItemAction={onItemAction}
+        />
 
         <div className="pt-4">
           <button

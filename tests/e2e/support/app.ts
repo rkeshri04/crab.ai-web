@@ -227,6 +227,28 @@ export const stubAi = (reply: string) => setAi(200, reply);
 /** The AI backend fails with `status`. */
 export const failAi = (status: number) => setAi(status, "");
 
+export interface ChatAiRequest {
+  sources: { ref: number; title: string; text: string }[];
+  history: { role: string; message: string }[];
+  message: string;
+}
+
+/**
+ * The same for questions across recordings: the AI backend answers `status` (and
+ * `reply` on success). With `hold`, it sends half the reply and waits for release().
+ */
+export async function stubChatAi({ reply = "", status = 200, hold = false }) {
+  const post = async (action: string, body?: unknown) => {
+    const res = await fetch(`${AI_STUB}/__stub/chat/${action}`, { method: "POST", body: JSON.stringify(body ?? {}) });
+    if (!res.ok) throw new Error(`AI stub ${action} failed: ${res.status}`);
+  };
+  await post("config", { reply, status, hold });
+  return {
+    requests: async () => (await (await fetch(`${AI_STUB}/__stub/chat/requests`)).json()) as ChatAiRequest[],
+    release: () => post("release"),
+  };
+}
+
 /**
  * Full-page screenshot compared against tests/e2e/__baseline__/<project>/<name>.png.
  * Waits for enter animations and resets scroll first so captures are deterministic.

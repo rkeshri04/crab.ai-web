@@ -1,0 +1,86 @@
+import { ChevronDown, MessageSquare } from "lucide-react";
+import { ChatMenu } from "@/components/chat/ChatMenu";
+import { rowButtonClass, rowClass, rowMenuClass } from "@/components/layout/sidebar-rows";
+import type { SidebarView } from "@/components/layout/Sidebar";
+import { CHAT_PAGE_SIZE, type ChatListItem } from "@/lib/chats";
+import { cn } from "@/lib/utils";
+
+interface SidebarChatsProps {
+  chats: readonly ChatListItem[];
+  error: string | null;
+  expanded: boolean;
+  onToggle: () => void;
+  /** /chat itself is open. */
+  active: boolean;
+  activeChatId?: string;
+  onNavigate: (view: SidebarView, id?: string) => void;
+  onItemAction?: () => void;
+}
+
+/** The Chat section: its name opens /chat, and the arrow beside it shows or hides the recent chats. */
+export function SidebarChats({ chats, error, expanded, onToggle, active, activeChatId, onNavigate, onItemAction }: SidebarChatsProps) {
+  return (
+    <div className="pt-4">
+      <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <button
+          type="button"
+          className={cn(
+            "flex-1 rounded-md px-4 py-2 text-left uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            active && "bg-sidebar-accent text-sidebar-accent-foreground",
+          )}
+          aria-current={active ? "page" : undefined}
+          onClick={() => onNavigate("chat")}
+        >
+          Chat
+        </button>
+        <button
+          type="button"
+          className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          aria-expanded={expanded}
+          aria-label={expanded ? "Collapse chats" : "Expand chats"}
+          onClick={onToggle}
+        >
+          <ChevronDown aria-hidden className={cn("w-4 h-4 transition-transform", expanded && "rotate-180")} />
+        </button>
+      </div>
+
+      {expanded && (
+        <ul className="mt-1 space-y-1">
+          {chats.slice(0, CHAT_PAGE_SIZE).map((chat) => {
+            const current = activeChatId === chat.id;
+            return (
+              <li key={chat.id}>
+                <div className={cn(rowClass(current), !current && "font-medium")}>
+                  <button
+                    type="button"
+                    className={cn(rowButtonClass, "pl-4 pr-1")}
+                    aria-current={current ? "page" : undefined}
+                    title={chat.title}
+                    onClick={() => onNavigate("savedChat", chat.id)}
+                  >
+                    <MessageSquare aria-hidden className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{chat.title}</span>
+                  </button>
+                  <ChatMenu id={chat.id} title={chat.title} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
+                </div>
+              </li>
+            );
+          })}
+          <li>
+            {error !== null && chats.length === 0 ? (
+              <p className="px-4 py-2 text-sm text-destructive">{error}</p>
+            ) : chats.length === 0 ? (
+              <p className="px-4 py-2 text-sm text-muted-foreground">No chats yet</p>
+            ) : (
+              <div className={rowClass(false)}>
+                <button type="button" className={cn(rowButtonClass, "px-4")} onClick={() => onNavigate("chat")}>
+                  All chats
+                </button>
+              </div>
+            )}
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}

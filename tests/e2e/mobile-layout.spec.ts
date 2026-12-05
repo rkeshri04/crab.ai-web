@@ -100,6 +100,40 @@ async function expectBottomSheet(dialog: Locator) {
     .toEqual({ x: 0, width: 390, bottom: 844 });
 }
 
+test("the chat pages fit the screen, and the menu leads to them", async ({ page }) => {
+  const data = await arrange(ids.chet.recording, "recordings");
+  const title = data.named("Unbrokenchattitlethatcannotwrapanywhereonitsownatallhoweverlong");
+  const id = await data.chat(title, ["Averyveryveryveryveryveryveryveryveryveryveryveryveryveryverylongword", `\`${"x".repeat(200)}\` https://example.com/${"y".repeat(200)}`]);
+  await login(page, "chet");
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  const main = page.getByRole("main");
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await menu.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page).toHaveURL("/chat");
+  for (const control of [main.getByRole("textbox", { name: "Message" }), main.getByRole("button", { name: "Send" })]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  await expect(main.getByRole("link", { name: title })).toBeVisible();
+  expect(await width()).toBe(390);
+
+  await main.getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(`/c/${id}`);
+  await expect(main.getByRole("log")).toBeVisible();
+  for (const control of [main.getByRole("textbox", { name: "Message" }), main.locator("header").getByRole("button", { name: `Actions for ${title}` })]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  expect(await width()).toBe(390);
+  expect(await main.locator("[data-chat-scroll]").evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+
+  await main.locator("header").getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expectBottomSheet(page.getByRole("dialog", { name: `Delete ${title}?` }));
+  expect(await width()).toBe(390);
+});
+
 test("dialogs are bottom sheets", async ({ page }) => {
   await login(page, "uma");
 

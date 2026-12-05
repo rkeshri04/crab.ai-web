@@ -1,11 +1,14 @@
 import "server-only";
+import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
-import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatAnswerContext, type ChatMessage, type StoredMention } from "@/lib/validation";
+import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
 import { loadChunks } from "./chunks";
+
+export { CHAT_PAGE_SIZE };
 
 /**
  * Server-side reads. Every query runs as the signed-in user, so Row Level
@@ -161,47 +164,17 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
   return { transcript: filtered.data ?? "", summary: null, messages };
 }
 
-export const CHAT_PAGE_SIZE = 20;
-
-export interface ChatListItem {
-  id: string;
-  title: string;
-  /** When the chat was last used. */
-  updatedAt: string;
-}
-
 /** A page of the caller's chats, most recently used first, starting after the first `offset`. */
-export async function loadChats(offset = 0): Promise<{ data: { chats: ChatListItem[]; hasMore: boolean } | null; error: string | null }> {
+export async function loadChats(offset = 0): Promise<{ data: ChatPage | null; error: string | null }> {
   const failed = { data: null, error: "Failed to load your chats" };
   const user = await getCurrentUser();
   if (!user) return failed;
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("chats")
-    .select("id, title, updated_at")
-    .eq("user_id", user.id)
-    .order("updated_at", { ascending: false })
-    .order("id")
-    // One more than a page, to know whether another follows.
-    .range(offset, offset + CHAT_PAGE_SIZE);
+  const { data, error } = await readChats(await createClient(), user.id, offset, CHAT_PAGE_SIZE);
   if (error) {
     console.error("Failed to load chats", error);
     return failed;
   }
-  const chats = data.slice(0, CHAT_PAGE_SIZE).map((c) => ({ id: c.id, title: c.title, updatedAt: c.updated_at }));
-  return { data: { chats, hasMore: data.length > CHAT_PAGE_SIZE }, error: null };
-}
-
-export type ChatThreadMessage =
-  | { id: string; role: "user"; content: string; mentions: StoredMention[] }
-  | { id: string; role: "assistant"; content: string; stopped: boolean; context: ChatAnswerContext | null };
-
-export interface ChatDetail {
-  id: string;
-  title: string;
-  /** When the answer now being written was asked for; null when none is. It may have been abandoned. */
-  answerStartedAt: string | null;
-  messages: ChatThreadMessage[];
+  return { data, error: null };
 }
 
 /** One chat with all its messages, in order, or null when it doesn't exist or isn't the caller's. */

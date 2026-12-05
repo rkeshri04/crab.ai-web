@@ -25,10 +25,10 @@ export async function remove(scope: Locator, name: string) {
   await expect(dialog).toHaveCount(0);
 }
 
-/** Arranges folders and recordings for the owner of `anchorFolderId`, with names no other test uses. */
-export async function arrange(anchorFolderId: string) {
+/** Arranges data for the owner of the folder or recording `anchorId`, with names no other test uses. */
+export async function arrange(anchorId: string, anchorTable: "folders" | "recordings" = "folders") {
   const admin = adminClient();
-  const anchor = await admin.from("folders").select("user_id").eq("id", anchorFolderId).single().throwOnError();
+  const anchor = await admin.from(anchorTable).select("user_id").eq("id", anchorId).single().throwOnError();
   const user_id = anchor.data!.user_id;
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   return {
@@ -44,6 +44,15 @@ export async function arrange(anchorFolderId: string) {
         .select("id")
         .single()
         .throwOnError();
+      return data!.id;
+    },
+    /** A saved chat holding `messages`, in order, starting with a question. */
+    async chat(title: string, messages: string[] = []) {
+      const { data } = await admin.from("chats").insert({ user_id, title }).select("id").single().throwOnError();
+      if (messages.length) {
+        const rows = messages.map((content, i) => ({ chat_id: data!.id, seq: i + 1, role: i % 2 ? "assistant" : "user", content }));
+        await admin.from("chat_messages").insert(rows).throwOnError();
+      }
       return data!.id;
     },
     /** Marks one item as deleted, as an entry of its own. */
