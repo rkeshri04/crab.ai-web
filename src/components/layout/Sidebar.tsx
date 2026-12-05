@@ -35,7 +35,7 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
   const userAvatar = useMemo(() => getUserAvatar(user, profile), [user, profile]);
 
   return (
-    <aside className={cn("w-72 h-screen bg-sidebar border-r border-sidebar-border flex flex-col", className)}>
+    <aside className={cn("w-72 h-full bg-sidebar border-r border-sidebar-border flex flex-col", className)}>
       <div className="p-6">
         <Brand />
       </div>

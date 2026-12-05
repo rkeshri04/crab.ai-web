@@ -243,5 +243,11 @@ export async function shot(page: Page, name: string, mask = [] as ReturnType<Pag
   // Opening a dialog focuses its input, which can scroll the short mobile
   // viewport and shift fixed overlays in a full-page capture.
   await page.evaluate(() => window.scrollTo(0, 0));
+  // The signed-in app scrolls inside itself, which a full-page capture can't
+  // see: let the document grow instead, so everything on the page is compared.
+  const unlocked = await page.addStyleTag({
+    content: "[data-app-shell] { height: auto !important; min-height: 100vh; overflow: visible !important; }",
+  });
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, mask });
+  await unlocked.evaluate((style) => (style as Element).remove());
 }

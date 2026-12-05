@@ -148,6 +148,10 @@ no sidebar and no FolderActionsProvider.
 - **`AppShell`** maps the URL to the sidebar's active item, highlights the
   clicked item optimistically (`useOptimistic`) and prefetches `/`, `/trash`
   and `/settings`.
+- **Scrolling.** `AppLayout` is exactly as tall as the screen, so the sidebar
+  and the phone's top bar never move; a long page scrolls inside `<main>`. The
+  dashboard, folders and Trash use `PageFrame`: their header stays put and only
+  what is under it scrolls (on screens under 32rem tall, both scroll).
 - Below 768 px every `DialogContent` (`components/ui/dialog.tsx`) is a sheet on
   the bottom edge; from there up it's a centered box.
 - Screen components in `src/app/(app)` (`DashboardScreen`,

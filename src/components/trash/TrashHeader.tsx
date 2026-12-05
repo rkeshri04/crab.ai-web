@@ -10,7 +10,7 @@ interface TrashHeaderProps {
 
 export function TrashHeader({ headingRef, action }: TrashHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-4">
       <div>
         <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-bold text-foreground mb-2 focus:outline-none">
           Trash

@@ -4,6 +4,7 @@ import { FolderBreadcrumbs } from "@/components/folder/FolderBreadcrumbs";
 import { FolderCard } from "@/components/folder/FolderCard";
 import { ItemMenu } from "@/components/folder/ItemMenu";
 import { NewFolderModal } from "@/components/folder/NewFolderModal";
+import { PageFrame } from "@/components/layout/PageFrame";
 import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -78,46 +79,51 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
   };
 
   return (
-    <div className="p-4 md:p-8 max-w-6xl mx-auto">
-      {folder && <FolderBreadcrumbs key={folder.id} path={path} className="mb-4" />}
+    <PageFrame
+      className="max-w-6xl"
+      header={
+        <>
+          {folder && <FolderBreadcrumbs key={folder.id} path={path} className="mb-4" />}
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-8">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-foreground mb-2 [overflow-wrap:anywhere]">
-            {/* The greeting uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}
-            {folder ? folder.name : isClient ? `${getGreeting()}, ${getUserFirstName()}` : "\u00a0"}
-          </h1>
-          {!folder && <p className="text-muted-foreground">Manage your voice notes and transcripts.</p>}
-        </div>
-        <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-          <div className="flex flex-wrap items-center gap-2">
-            {folder && (
-              <ItemMenu kind="folder" id={folder.id} name={folder.name} disabled={pending} className="h-10 w-10 rounded-lg border border-input bg-background" />
-            )}
-            <Button
-              variant="outline"
-              onClick={() => setIsNewFolderOpen(true)}
-              disabled={pending || atMaxDepth}
-              className={cn(headerButtonClass)}
-              aria-describedby={newFolderHint ? "new-folder-hint" : undefined}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              New Folder
-            </Button>
-            {/* A recording is saved in a folder. With none at all, the alert below explains. */}
-            <Button size="lg" onClick={onNewRecording} disabled={pending || !hasFolders} className={cn(headerButtonClass)}>
-              <Plus className="w-5 h-5 mr-2" />
-              New Recording
-            </Button>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
+            <div className="min-w-0">
+              <h1 className="text-3xl font-bold text-foreground mb-2 [overflow-wrap:anywhere]">
+                {/* The greeting uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}
+                {folder ? folder.name : isClient ? `${getGreeting()}, ${getUserFirstName()}` : "\u00a0"}
+              </h1>
+              {!folder && <p className="text-muted-foreground">Manage your voice notes and transcripts.</p>}
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+              <div className="flex flex-wrap items-center gap-2">
+                {folder && (
+                  <ItemMenu kind="folder" id={folder.id} name={folder.name} disabled={pending} className="h-10 w-10 rounded-lg border border-input bg-background" />
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => setIsNewFolderOpen(true)}
+                  disabled={pending || atMaxDepth}
+                  className={cn(headerButtonClass)}
+                  aria-describedby={newFolderHint ? "new-folder-hint" : undefined}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Folder
+                </Button>
+                {/* A recording is saved in a folder. With none at all, the alert below explains. */}
+                <Button size="lg" onClick={onNewRecording} disabled={pending || !hasFolders} className={cn(headerButtonClass)}>
+                  <Plus className="w-5 h-5 mr-2" />
+                  New Recording
+                </Button>
+              </div>
+              {newFolderHint && (
+                <p id="new-folder-hint" className="text-xs text-muted-foreground">
+                  {newFolderHint}
+                </p>
+              )}
+            </div>
           </div>
-          {newFolderHint && (
-            <p id="new-folder-hint" className="text-xs text-muted-foreground">
-              {newFolderHint}
-            </p>
-          )}
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {dashboardError && (
         <Alert className="mb-4" variant="destructive">
           <AlertTitle>Something went wrong</AlertTitle>
@@ -178,6 +184,6 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
       )}
 
       <NewFolderModal open={isNewFolderOpen} onClose={() => setIsNewFolderOpen(false)} location={pathLabel(path)} onCreate={onCreateFolder} />
-    </div>
+    </PageFrame>
   );
 }

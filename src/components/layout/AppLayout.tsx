@@ -24,8 +24,9 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 py-2 md:hidden">
+    // As tall as the screen, so the sidebar never moves: pages scroll inside <main>.
+    <div data-app-shell className="flex h-dvh flex-col overflow-hidden md:flex-row">
+      <header className="flex shrink-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 py-2 md:hidden">
         <Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <Menu className="w-5 h-5" />
         </Button>
@@ -46,7 +47,7 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
           />
         </DrawerContent>
       </Dialog>
-      <main className="flex-1 min-w-0 bg-background dotted-background overflow-auto">{children}</main>
+      <main className="relative flex-1 min-h-0 min-w-0 bg-background dotted-background overflow-auto">{children}</main>
     </div>
   );
 }

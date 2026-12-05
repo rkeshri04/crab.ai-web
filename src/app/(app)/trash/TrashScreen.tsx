@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { PageFrame } from "@/components/layout/PageFrame";
 import { DeleteForeverDialog, type DeleteForeverTarget } from "@/components/trash/DeleteForeverDialog";
 import { TrashHeader } from "@/components/trash/TrashHeader";
 import { TrashList } from "@/components/trash/TrashList";
@@ -72,18 +73,22 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
   const busy = restoring.isSubmitting || isReading;
 
   return (
-    <div className="p-4 md:p-8 max-w-4xl mx-auto">
-      <TrashHeader
-        headingRef={heading}
-        action={
-          entries &&
-          entries.length > 0 && (
-            <Button variant="outline" disabled={busy} onClick={(event) => ask({ all: entries }, event.currentTarget)}>
-              Empty Trash
-            </Button>
-          )
-        }
-      />
+    <PageFrame
+      className="max-w-4xl"
+      header={
+        <TrashHeader
+          headingRef={heading}
+          action={
+            entries &&
+            entries.length > 0 && (
+              <Button variant="outline" disabled={busy} onClick={(event) => ask({ all: entries }, event.currentTarget)}>
+                Empty Trash
+              </Button>
+            )
+          }
+        />
+      }
+    >
 
       {/* Always there, so that screen readers announce what appears in it. */}
       <div role="status">
@@ -122,6 +127,6 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
           }}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }
