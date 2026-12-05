@@ -1,12 +1,11 @@
 # Plan: Chat across all recordings
 
-Status: **agreed**. [Phase 1](#phase-1-database) and
-[Phase 2](#phase-2-server-shared-logic-and-worker) are
-completed. [Phase 3](#phase-3-screens-and-sidebar) and
-[Phase 4](#phase-4--mentions-and-citations) are completed, the app not yet
-deployed; the visual baselines are still those from before the sidebar's Chat
-section (Phase 5). The database migration and the worker are deployed. Phase 5
-is not started.
+Status: **implemented**. [Phase 1](#phase-1-database),
+[Phase 2](#phase-2-server-shared-logic-and-worker),
+[Phase 3](#phase-3-screens-and-sidebar),
+[Phase 4](#phase-4--mentions-and-citations) and
+[Phase 5](#phase-5-finish) are completed. The database migration and the worker
+are deployed, the app is not. The checks under [To verify](#to-verify) are open.
 
 Goal: a **Chat** in the sidebar that answers questions about all of a user's
 lectures. Typing `@` narrows a question to chosen folders and recordings.

@@ -62,6 +62,9 @@ export const ids = {
     scraps: "a1000000-0000-4000-8000-000000000007",
     outline: "a2000000-0000-4000-8000-000000000005",
     practice: "a2000000-0000-4000-8000-000000000006",
+    /** Saved chats: one holding a conversation, and an older one. */
+    comparedChat: "a3000000-0000-4000-8000-000000000001",
+    topicsChat: "a3000000-0000-4000-8000-000000000002",
   },
   dana: {
     /** One folder inside the next, from level 1 to level 10. */

@@ -14,7 +14,8 @@ lets you ask an AI assistant about each transcript.
   with the conversation saved.
 - **Chat** across all recordings, or only the folders and recordings chosen
   with `@`: saved conversations in the sidebar, answers that stream in, cite
-  their lectures and can be stopped or retried, and a daily limit.
+  their lectures and can be stopped or retried, and a limit of 50 answers per
+  user per day.
 
 ## Stack
 
@@ -109,8 +110,11 @@ insert into private.inappropriate_words (word) values ('word1'), ('word2') on co
 Source: `workers/ai/index.js`, configured by `workers/ai/wrangler.toml`.
 
 - Accepts only `POST` with `Authorization: Bearer <CRAB_AI_WORKER_SECRET>` and
-  an `X-Crab-User-Id` header. It caps the body, message, history and transcript
-  sizes, and calls `@cf/google/gemma-4-26b-a4b-it`.
+  an `X-Crab-User-Id` header. It takes a question about one recording or about
+  many, caps the size of the body and of each field, and calls
+  `@cf/google/gemma-4-26b-a4b-it`.
+- Optional variable `AI_GATEWAY_ID` routes calls through a Cloudflare AI
+  Gateway. Turn that gateway's logging off: prompts contain transcripts.
 - Bindings: `WORKER_AI_BIND` (Workers AI) and `AI_RATE_LIMITER` (Rate Limiting,
   20 requests per 60 s per user). Without the rate limiter, the worker logs a
   warning and doesn't limit.

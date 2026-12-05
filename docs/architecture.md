@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts` | Verifies and refreshes the session, guards signed-in pages, sets the Content-Security-Policy. |
 | Pages | `src/app/` | Server Components read data and render. |
-| Server Actions | `src/server/actions/` | Every change to folders and recordings. |
+| Server Actions | `src/server/actions/` | Changes to folders, recordings and chats. |
 | UI | `src/components/` | The interface. |
 | Recording engine | `src/lib/recording/` | Speech recognition, local queue, upload and recovery. |
 | Database | `supabase/` | Auth, tables, Row Level Security and SQL functions. |
@@ -173,7 +173,8 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 3. **Database:** Row Level Security and constraints matching the app's limits.
    The app only ever uses the publishable key.
 4. **AI path:** same-origin check, a server-only worker secret, per-user rate
-   limiting and size limits.
+   limiting, a daily limit on answers across recordings and size limits. The
+   model has no tools, and its answers are shown as untrusted text.
 5. **Headers:** HSTS, no framing, `nosniff`, strict referrer, microphone-only
    permissions.
 6. **Bots:** optional Cloudflare Turnstile on sign-in and sign-up.

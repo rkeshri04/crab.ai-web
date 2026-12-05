@@ -132,4 +132,33 @@ export default async function globalSetup() {
       ],
     }),
   );
+
+  // 7. Alice's chats across recordings. Dated before FIXED_NOW, so the list reads the same on every run.
+  ok(
+    await admin.from("chats").insert([
+      { id: ids.alice.comparedChat, user_id: uid.alice, title: "Cells and living things compared", updated_at: "2026-01-13T15:00:00Z" },
+      { id: ids.alice.topicsChat, user_id: uid.alice, title: "Likely exam topics", updated_at: "2026-01-07T15:00:00Z" },
+    ]),
+  );
+  ok(
+    await admin.from("chat_messages").insert([
+      {
+        chat_id: ids.alice.comparedChat,
+        seq: 1,
+        role: "user",
+        content: "How do these lectures describe cells and living things?",
+        mentions: [{ type: "folder", id: ids.alice.lectures, name: "Lectures" }],
+      },
+      {
+        chat_id: ids.alice.comparedChat,
+        seq: 2,
+        role: "assistant",
+        // Rows inserted together need the same columns.
+        mentions: [],
+        content:
+          "### In short\nBoth lectures start from the cell.\n\n- **Living things** share organization, metabolism and growth [2].\n- **Cells** are the basic unit of life; only eukaryotic ones have a nucleus [3].\n\nThe lectures don't cover how cells divide, so this is general knowledge: most body cells divide by mitosis.",
+        context: { used: 3, shortened: 1, leftOut: 0, sources: { "1": ids.alice.safety, "2": ids.alice.biology, "3": ids.alice.cells } },
+      },
+    ]),
+  );
 }

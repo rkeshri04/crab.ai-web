@@ -18,7 +18,7 @@ const SECTIONS: LegalSection[] = [
     body: [
       [
         "Account information: your email address and, if you sign in with Google, your name and profile picture.",
-        "Content: audio recordings, transcripts, notes, folders, and messages you send to the AI assistant.",
+        "Content:transcripts, notes, folders, and messages you send to the AI assistant.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
       ],
     ],
@@ -34,6 +34,20 @@ const SECTIONS: LegalSection[] = [
         "To understand how the Service is used and improve it.",
       ],
       "We do not sell your personal information.",
+    ],
+  },
+  {
+    id: "ai-features",
+    title: "AI features",
+    body: [
+      "When you ask the AI assistant something, our server sends what it needs to answer to our AI processing provider, Cloudflare. Transcripts are first passed through a filter that removes inappropriate words.",
+      [
+        "A question inside a recording sends that recording's transcript, your question and recent messages of that conversation.",
+        "A question in Chat covers all your recordings that are not in Trash, or only the folders and recordings you mention with \"@\", so one question can send text from many recordings. Long transcripts may be sent only in part or as a summary.",
+        "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
+        "A summary of a recording may be generated from its transcript after you save it.",
+      ],
+      "Your questions and the answers are saved to your account. Deleting a chat removes it permanently. Deleting a recording does not change answers already saved in a chat, which may still quote or describe it. AI answers can be wrong, so check anything important against your transcript.",
     ],
   },
   {
@@ -85,7 +99,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       summary="Your lectures and notes are yours. Here's what we collect, why, and how you stay in control."
-      lastUpdated="December 1, 2026"
+      lastUpdated="December 5, 2026"
       sections={SECTIONS}
       related={{ href: "/terms", label: "Terms of Service" }}
     />

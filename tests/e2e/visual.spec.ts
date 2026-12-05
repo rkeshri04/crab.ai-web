@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { login, openFolder, prepare, say, shot } from "./support/app";
-import { transcripts } from "./support/data";
+import { ids, transcripts } from "./support/data";
 
 /**
  * Visual regression tests. Every screen is compared against the committed
@@ -86,6 +86,33 @@ test.describe("logged in", () => {
     await shot(page, "recording-detail-empty-chat");
   });
 
+  test("chat: a new question, with the recent chats", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto("/chat");
+    await expect(page.getByRole("region", { name: "Recent chats" }).getByText("last week")).toBeVisible();
+    await shot(page, "chat-home", { asShown: true });
+  });
+
+  test("chat: a saved conversation", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto(`/c/${ids.alice.comparedChat}`);
+    await expect(page.getByRole("link", { name: "Source 2: Intro to Biology" })).toBeVisible();
+    await expect(page.getByText("Used 3 recordings · 1 shortened")).toBeVisible();
+    await shot(page, "chat-conversation", { asShown: true });
+  });
+
+  test("chat: the mention menu, with one mention chosen", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto("/chat");
+    const composer = page.getByRole("textbox", { name: "Message" });
+    // By keyboard, so that no pointer is left over an option.
+    await composer.pressSequentially("@Seminars");
+    await composer.press("Enter");
+    await composer.pressSequentially("Compare with @");
+    await expect(page.getByRole("option", { name: "Lectures Home", exact: true })).toBeVisible();
+    await shot(page, "chat-mention-menu", { asShown: true });
+  });
+
   test("settings", async ({ page, viewport }) => {
     await login(page, "alice");
     if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
@@ -97,7 +124,7 @@ test.describe("logged in", () => {
   test("empty Trash", async ({ page }) => {
     await login(page, "erin");
     await page.goto("/trash");
-    await expect(page.getByText("Trash is empty.")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Trash is empty.")).toBeVisible();
     await shot(page, "trash-empty");
   });
 
@@ -129,14 +156,14 @@ test.describe("logged in", () => {
 
     // The timer and the randomized waveform bars change constantly, so they're masked.
     const volatile = [page.getByText(/^\d\d:\d\d$/), page.locator("div:has(> .animate-waveform)")];
-    await shot(page, "session-listening", volatile);
+    await shot(page, "session-listening", { mask: volatile });
 
     await say(page, "Today we will talk about photosynthesis and how plants make energy from light.");
     await expect(page.getByText("photosynthesis")).toBeVisible();
-    await shot(page, "session-transcribing", volatile);
+    await shot(page, "session-transcribing", { mask: volatile });
 
     await page.getByRole("button", { name: "Stop & Save" }).click();
     await expect(page.getByRole("dialog", { name: "Stop recording?" })).toBeVisible();
-    await shot(page, "session-stop-dialog", volatile);
+    await shot(page, "session-stop-dialog", { mask: volatile });
   });
 });

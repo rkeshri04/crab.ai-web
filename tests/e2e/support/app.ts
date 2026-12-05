@@ -253,8 +253,10 @@ export async function stubChatAi({ reply = "", status = 200, hold = false }) {
 /**
  * Full-page screenshot compared against tests/e2e/__baseline__/<project>/<name>.png.
  * Waits for enter animations and resets scroll first so captures are deterministic.
+ * `asShown` keeps the app as tall as the screen, for pages laid out against that
+ * height (the chat), which growing the document would rearrange.
  */
-export async function shot(page: Page, name: string, mask = [] as ReturnType<Page["locator"]>[]) {
+export async function shot(page: Page, name: string, { mask = [] as ReturnType<Page["locator"]>[], asShown = false } = {}) {
   // Let enter animations (dialogs sliding/fading in) finish first; infinite
   // ones (waveform, recording pulse) never finish and are excluded.
   await page.waitForFunction(() =>
@@ -268,9 +270,13 @@ export async function shot(page: Page, name: string, mask = [] as ReturnType<Pag
   await page.evaluate(() => window.scrollTo(0, 0));
   // The signed-in app scrolls inside itself, which a full-page capture can't
   // see: let the document grow instead, so everything on the page is compared.
-  const unlocked = await page.addStyleTag({
-    content: "[data-app-shell] { height: auto !important; min-height: 100vh; overflow: visible !important; }",
-  });
+  const unlocked = asShown
+    ? null
+    : await page.addStyleTag({
+        // The sidebar's own height is dropped too, so that it stretches with the page.
+        content:
+          "[data-app-shell] { height: auto !important; min-height: 100vh; overflow: visible !important; } [data-app-shell] > aside { height: auto !important; }",
+      });
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, mask });
-  await unlocked.evaluate((style) => (style as Element).remove());
+  await unlocked?.evaluate((style) => (style as Element).remove());
 }
