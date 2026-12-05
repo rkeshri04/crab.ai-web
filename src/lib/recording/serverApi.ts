@@ -4,10 +4,11 @@ import type { FinalChunk, FinalizeRecordingInput } from "@/lib/validation";
 import { appendChunks, finalizeRecording } from "@/server/actions/recordings";
 import type { ActionResult } from "@/server/actions/result";
 import { claimRecording, heartbeatRecording, listRecoverableRecordings } from "@/server/actions/recovery";
+import { ActionError } from "./actionError";
 
 async function unwrap<T>(pending: Promise<ActionResult<T>>): Promise<T> {
   const result = await pending;
-  if (result.error !== undefined) throw new Error(result.error);
+  if (result.error !== undefined) throw new ActionError(result.error);
   return result.data;
 }
 

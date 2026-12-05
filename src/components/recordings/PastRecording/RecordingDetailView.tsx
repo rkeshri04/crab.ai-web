@@ -18,7 +18,7 @@ export interface RecordingDetailViewProps {
 /** The recording detail screen: transcript card on the left, AI assistant on the right. */
 export function RecordingDetailView({ recording, transcript, loading, ...chat }: RecordingDetailViewProps) {
   return (
-    <div className="p-8 max-w-6xl mx-auto">
+    <div className="p-4 md:p-8 max-w-6xl mx-auto">
       <div className="flex flex-col md:flex-row gap-8">
         <div className="flex-1 min-w-0">
           <div className="bg-card rounded-xl border border-border shadow-sm h-full flex flex-col min-h-[90vh] max-h-[90vh]">

@@ -78,8 +78,10 @@ async function transact<T>(mode: IDBTransactionMode, body: (store: IDBObjectStor
 const keysOf = (recordingId: string) => IDBKeyRange.bound([recordingId, 0], [recordingId, Number.MAX_SAFE_INTEGER]);
 
 export interface LocalChunkStore extends ChunkStore {
-  /** Saves new text as the recording's next chunk. */
-  append(segment: TranscriptSegment): Promise<void>;
+  /** Saves new text as the recording's next chunk, at `minIndex` or later, and resolves with its index. */
+  append(segment: TranscriptSegment, minIndex?: number): Promise<number>;
+  /** Saves a chunk that already has its index. */
+  put(chunk: FinalChunk): Promise<void>;
   /** Deletes the recording's local data. Only after the server has all of it. */
   clear(): Promise<void>;
 }
@@ -92,19 +94,34 @@ export function localRecordingIds(): Promise<string[]> {
   });
 }
 
-/** `firstIndex` is the lowest index a new chunk may get (above 0 when a recording is resumed). */
-export function localChunkStore(recordingId: string, firstIndex = 0): LocalChunkStore {
+const toStored = (recordingId: string, chunkIndex: number, { text, startTime, endTime }: TranscriptSegment): StoredChunk => ({
+  recordingId,
+  chunkIndex,
+  text,
+  startTime,
+  endTime,
+  status: "pending",
+});
+
+export function localChunkStore(recordingId: string): LocalChunkStore {
   return {
-    append(segment) {
-      return transact<void>("readwrite", (store) => {
+    append(segment, minIndex = 0) {
+      return transact<number>("readwrite", (store, done) => {
         // The next index is read in the same transaction as the write, so two
         // writers can't claim the same one.
         const last = store.openKeyCursor(keysOf(recordingId), "prev");
         last.onsuccess = () => {
           const key = last.result?.primaryKey as [string, number] | undefined;
-          const chunk: StoredChunk = { recordingId, chunkIndex: Math.max(firstIndex, key ? key[1] + 1 : 0), ...segment, status: "pending" };
-          store.add(chunk);
+          const index = Math.max(minIndex, key ? key[1] + 1 : 0);
+          store.add(toStored(recordingId, index, segment));
+          done(index);
         };
+      });
+    },
+
+    put({ chunk_index, transcript, start_time, end_time }) {
+      return transact<void>("readwrite", (store) => {
+        store.put(toStored(recordingId, chunk_index, { text: transcript, startTime: start_time, endTime: end_time }));
       });
     },
 

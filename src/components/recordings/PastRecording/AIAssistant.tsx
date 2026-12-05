@@ -80,7 +80,7 @@ export function AIAssistant({
           }}
           disabled={aiLoading}
         />
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-md:flex-wrap">
           <Button
             variant="secondary"
             className="flex-1"

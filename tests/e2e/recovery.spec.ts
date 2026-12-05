@@ -96,3 +96,14 @@ test("a recording left with the Back button is offered for resuming at once", as
   await expect(page).toHaveURL("/");
   await expect(entry(page, title).getByRole("button", { name: "Resume" })).toBeEnabled();
 });
+
+test("the dashboard card shows the last words of a recording that was just left", async ({ page }) => {
+  await login(page, "remy");
+  const title = await startRecording(page, "Fresh card");
+  // Left before the periodic flush, so the text is only uploaded on the way out.
+  await say(page, "said just before leaving");
+  await page.goBack();
+  await page.getByRole("dialog", { name: "Leave this recording?" }).getByRole("button", { name: "Leave" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("main").locator(".cursor-pointer", { hasText: title })).toContainText("said just before leaving");
+});

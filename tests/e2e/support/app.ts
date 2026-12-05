@@ -8,7 +8,8 @@ import { AI_STUB_PORT } from "./env";
  * Makes a page deterministic before it loads:
  *  - Date is frozen at FIXED_NOW (timers keep running), so the greeting and dates are stable;
  *  - Math.random is seeded (the Waveform uses it while rendering);
- *  - the Web Speech API is replaced by a controllable mock (see `say`).
+ *  - the Web Speech API is replaced by a controllable mock (see `say`);
+ *  - so is the Screen Wake Lock API (see `wakeLocks`).
  */
 export async function prepare(page: Page) {
   await page.clock.setFixedTime(FIXED_NOW);
@@ -39,8 +40,14 @@ export async function prepare(page: Page) {
       }
       stop() {
         const s = (window as unknown as { __speech: { active: MockRecognition | null } }).__speech;
-        if (s.active === this) s.active = null;
-        setTimeout(() => this.onend?.(), 0);
+        setTimeout(() => {
+          if (speech.lastWords && s.active === this) {
+            speech.say(speech.lastWords);
+            speech.lastWords = null;
+          }
+          if (s.active === this) s.active = null;
+          this.onend?.();
+        }, 50);
       }
       abort() {
         this.stop();
@@ -49,14 +56,48 @@ export async function prepare(page: Page) {
     const speech = {
       active: null as MockRecognition | null,
       langs: [] as string[],
+      /** Delivered, as final, while the recognizer is stopping (see `lastWords`). */
+      lastWords: null as string | null,
+      fail(error: string) {
+        const rec = speech.active;
+        if (!rec) throw new Error("No active speech recognizer");
+        speech.active = null;
+        rec.onerror?.({ error });
+        rec.onend?.();
+      },
       say(text: string, isFinal = true) {
         const rec = speech.active;
         if (!rec) throw new Error("No active speech recognizer");
+        if (rec.results.at(-1)?.isFinal === false) rec.results.pop(); // the final version replaces the interim one
         rec.results.push({ 0: { transcript: text, confidence: 1 }, length: 1, isFinal });
         rec.onresult?.({ results: rec.results, resultIndex: rec.results.length - 1 });
       },
     };
     Object.assign(window, { __speech: speech, SpeechRecognition: MockRecognition, webkitSpeechRecognition: MockRecognition });
+
+    // Screen Wake Lock mock. A test sets window.__wakeMode ("deny" or "missing") before the page loads.
+    class MockSentinel extends EventTarget {
+      released = false;
+      async release() {
+        if (this.released) return;
+        this.released = true;
+        wake.held.delete(this);
+        this.dispatchEvent(new Event("release"));
+      }
+    }
+    const wake = { requests: 0, held: new Set<MockSentinel>() };
+    const mode = () => (window as unknown as { __wakeMode?: "deny" | "missing" }).__wakeMode;
+    const api = {
+      async request() {
+        wake.requests++;
+        if (mode() === "deny") throw new DOMException("denied", "NotAllowedError");
+        const sentinel = new MockSentinel();
+        wake.held.add(sentinel);
+        return sentinel;
+      },
+    };
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, get: () => (mode() === "missing" ? undefined : api) });
+    Object.assign(window, { __wake: wake });
   });
 }
 
@@ -64,6 +105,40 @@ export async function prepare(page: Page) {
 export async function say(page: Page, text: string, isFinal = true) {
   await page.waitForFunction(() => (window as unknown as { __speech: { active: unknown } }).__speech.active !== null);
   await page.evaluate(([t, f]) => (window as unknown as { __speech: { say: (t: string, f: boolean) => void } }).__speech.say(t as string, f as boolean), [text, isFinal] as const);
+}
+
+/** Words the recognizer only delivers once it is asked to stop. */
+export function lastWords(page: Page, text: string) {
+  return page.evaluate((t) => void ((window as unknown as { __speech: { lastWords: string } }).__speech.lastWords = t), text);
+}
+
+/** The recognizer reports an error and ends, as browsers do. */
+export async function failSpeech(page: Page, error: string) {
+  await page.waitForFunction(() => (window as unknown as { __speech: { active: unknown } }).__speech.active !== null);
+  await page.evaluate((e) => (window as unknown as { __speech: { fail: (e: string) => void } }).__speech.fail(e), error);
+}
+
+/** How many recognizers the page has started. */
+export const recognizers = (page: Page) => page.evaluate(() => (window as unknown as { __speech: { langs: string[] } }).__speech.langs.length);
+
+/** How many wake locks the page asked for, and how many it holds now. */
+export function wakeLocks(page: Page) {
+  return page.evaluate(() => {
+    const wake = (window as unknown as { __wake: { requests: number; held: Set<unknown> } }).__wake;
+    return { requests: wake.requests, held: wake.held.size };
+  });
+}
+
+/** Hides or shows the page as the browser would; hiding drops its wake locks. */
+export async function setPageVisibility(page: Page, state: "visible" | "hidden") {
+  await page.evaluate(async (next) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => next });
+    if (next === "hidden") {
+      const wake = (window as unknown as { __wake: { held: Set<{ release(): Promise<void> }> } }).__wake;
+      for (const lock of [...wake.held]) await lock.release();
+    }
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
 }
 
 const greeting = (user: UserKey) => `Good morning, ${users[user].fullName.split(" ")[0]}`;

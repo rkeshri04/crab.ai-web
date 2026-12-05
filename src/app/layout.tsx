@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { getCurrentUser } from "@/server/auth";
@@ -18,6 +18,9 @@ export const metadata: Metadata = {
   title: "Crab.ai",
   description: "A single AI workflow for lecture transcription, note-taking, and study sessions.",
 };
+
+// The on-screen keyboard shrinks the page, so bottom sheets stay above it.
+export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 // Every page is rendered per request: the CSP nonce (src/proxy.ts) and the
 // session cookie are both per request.

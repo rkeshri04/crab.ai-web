@@ -1,5 +1,6 @@
 // Live transcription with the Web Speech API. Final text is saved in small timed
-// segments every few seconds.
+// segments every few seconds. A recognizer that ends is replaced; one that fails
+// is reported, and retried unless only the user can fix it.
 
 import { createTranscriptBuffer, type TranscriptSegment } from "./transcriptBuffer";
 
@@ -7,6 +8,38 @@ export type LiveLanguage = "en" | "es" | "fr" | "de" | "ja";
 
 /** How much speech can be lost if the tab dies without warning. */
 const FLUSH_INTERVAL_MS = 5_000;
+/** How long stopping waits for the recognizer to deliver its last words. */
+export const LAST_WORDS_TIMEOUT_MS = 3_000;
+/** The pause before replacing a recognizer that ended normally. */
+const RESTART_DELAY_MS = 100;
+/** Retries after a failure wait this long, then twice as long each time, up to the maximum. */
+const FIRST_RETRY_MS = 1_000;
+export const MAX_RETRY_MS = 30_000;
+/** A recognizer that has run this long without an error is working again. */
+export const WORKING_AFTER_MS = 5_000;
+
+const SPEECH_LOCALES: Record<LiveLanguage, string> = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE", ja: "ja-JP" };
+
+/** Why speech isn't being transcribed. */
+export type SpeechProblem =
+  /** The microphone, or speech recognition itself, isn't allowed. */
+  | "mic-blocked"
+  | "no-microphone"
+  | "network"
+  /** The browser can't transcribe the chosen language. */
+  | "language"
+  | "failed";
+
+const PROBLEMS: Record<string, SpeechProblem> = {
+  "not-allowed": "mic-blocked",
+  "service-not-allowed": "mic-blocked",
+  "audio-capture": "no-microphone",
+  network: "network",
+  "language-not-supported": "language",
+};
+
+/** Retrying can't help until the user changes something. */
+const needsUser = (problem: SpeechProblem) => problem === "mic-blocked" || problem === "language";
 
 /** The parts of the Web Speech API result event this module reads (not in every TS DOM lib). */
 interface SpeechResultEvent {
@@ -23,14 +56,23 @@ export interface LiveTranscribeOptions {
   onFlush: () => void;
   /** The transcript so far, final and interim text together. */
   onTextUpdate: (text: string) => void;
+  /** Speech stopped being transcribed for this reason, or (null) is working again. */
+  onProblem: (problem: SpeechProblem | null) => void;
 }
 
 export interface LiveTranscribeSession {
-  /** Saves any unsaved final text, then stops listening. */
+  /** Stops listening, waiting for the last words, and saves all unsaved text. */
   stop: () => Promise<void>;
   changeLanguage: (lang: LiveLanguage) => Promise<void>;
   /** Saves any unsaved final text now. */
   flush: () => Promise<void>;
+  /** Starts listening now if no recognizer is running, without waiting for the next retry. */
+  retry: () => void;
+  /**
+   * Replaces the recognizer, which may be dead after the computer slept. Words
+   * it hadn't finalized are kept, as heard at `heardUntilMs`.
+   */
+  restart: (heardUntilMs: number) => void;
 }
 
 /** The parts of the Web Speech API's SpeechRecognition this module uses (not in TypeScript's DOM types). */
@@ -38,16 +80,19 @@ interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  onaudiostart: (() => void) | null;
   onresult: ((event: SpeechResultEvent) => void) | null;
   onerror: ((event: { error: string; message?: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
+/** Starts listening, or returns null when the browser has no speech recognition. */
 export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTranscribeSession | null {
-  const { saveSegment, onFlush, onTextUpdate } = options;
+  const { saveSegment, onFlush, onTextUpdate, onProblem } = options;
 
   const speechWindow = window as unknown as {
     SpeechRecognition?: SpeechRecognitionConstructor;
@@ -61,125 +106,167 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   }
 
   let currentLanguage: LiveLanguage = options.language;
-  let recognition: SpeechRecognitionLike | null = null;
-  let recognizing = false;
   let interimTranscript = "";
-  let lastProcessedResultIndex = 0;
-
   let accumulatedTranscript = options.earlier?.transcript ?? "";
   // Segment times continue from where the earlier part ended.
   const unsaved = createTranscriptBuffer(Date.now() - (options.earlier?.seconds ?? 0) * 1000);
   let flushing: Promise<void> = Promise.resolve();
 
-  let isRecording = true;
-  let stopRequested = false;
-  let restartingRecognition = false;
-  let changingLanguage = false; // flag to prevent auto-restart during language change
+  /** The running recognizer, if any. */
+  let recognition: SpeechRecognitionLike | null = null;
+  /** Set while stop() waits for the running recognizer to end. */
+  let onEnded: (() => void) | null = null;
+  let nextStart: ReturnType<typeof setTimeout> | undefined;
+  let workingCheck: ReturnType<typeof setTimeout> | undefined;
+  let problem: SpeechProblem | null = null;
+  let failures = 0;
+  /** A stop or language change is in progress, so nothing else may start a recognizer. */
+  let held = false;
+  let stopped = false;
 
-  function buildRecognition(): SpeechRecognitionLike {
+  function keepFinal(text: string, atMs: number) {
+    unsaved.addFinal(text, atMs);
+    accumulatedTranscript = (accumulatedTranscript + " " + text).trim();
+  }
+
+  /** Words a recognizer never finalized would be lost with it. */
+  function keepInterim(heardUntilMs: number) {
+    if (interimTranscript.trim()) keepFinal(interimTranscript.trim(), heardUntilMs);
+    interimTranscript = "";
+    showTranscript();
+  }
+
+  function showTranscript() {
+    onTextUpdate([accumulatedTranscript, interimTranscript].filter(Boolean).join(" ").trim());
+  }
+
+  function setProblem(next: SpeechProblem | null) {
+    if (next === problem) return;
+    problem = next;
+    onProblem(next);
+  }
+
+  function working() {
+    failures = 0;
+    setProblem(null);
+  }
+
+  function scheduleStart(delayMs: number) {
+    clearTimeout(nextStart);
+    nextStart = setTimeout(start, delayMs);
+  }
+
+  const retryLater = () => scheduleStart(Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures++));
+
+  /** Lets go of the running recognizer; its late events are ignored. */
+  function detach() {
+    clearTimeout(workingCheck);
+    const old = recognition;
+    recognition = null;
+    if (old) old.onaudiostart = old.onresult = old.onerror = old.onend = null;
+    return old;
+  }
+
+  function start() {
+    clearTimeout(nextStart);
     const rec = new AnySpeechRecognition!();
-
-    switch (currentLanguage) {
-      case "es":
-        rec.lang = "es-ES";
-        break;
-      case "fr":
-        rec.lang = "fr-FR";
-        break;
-      case "de":
-        rec.lang = "de-DE";
-        break;
-      case "ja":
-        rec.lang = "ja-JP";
-        break;
-      case "en":
-      default:
-        rec.lang = "en-US";
-        break;
-    }
-
+    rec.lang = SPEECH_LOCALES[currentLanguage] ?? SPEECH_LOCALES.en;
     rec.continuous = true;
     rec.interimResults = true;
 
-    rec.onresult = (event: SpeechResultEvent) => {
+    let processed = 0; // results of this recognizer already kept as final
+    let failure: SpeechProblem | null = null;
+
+    rec.onaudiostart = () => {
+      if (problem === "mic-blocked" || problem === "no-microphone") working();
+    };
+
+    rec.onresult = (event) => {
       let newFinalText = "";
       interimTranscript = "";
 
-      for (let i = lastProcessedResultIndex; i < event.results.length; i++) {
+      for (let i = processed; i < event.results.length; i++) {
         const res = event.results[i];
         const text = res[0]?.transcript ?? "";
         if (res.isFinal) {
           newFinalText += text + " ";
-          lastProcessedResultIndex = i + 1;
+          processed = i + 1;
         } else {
           interimTranscript += text + " ";
         }
       }
 
+      working();
       if (newFinalText.trim() || interimTranscript.trim()) unsaved.heard(Date.now());
-      if (newFinalText.trim()) {
-        unsaved.addFinal(newFinalText, Date.now());
-        accumulatedTranscript = (accumulatedTranscript + " " + newFinalText).trim();
-      }
+      if (newFinalText.trim()) keepFinal(newFinalText, Date.now());
 
-      const combined = [accumulatedTranscript, interimTranscript]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-
-      onTextUpdate(combined);
+      showTranscript();
     };
 
     rec.onerror = (event) => {
       if (event.error === "aborted") return;
-      console.warn("Speech recognition error", event.error, event.message ?? "", event);
+      // Silence: recognition itself is fine.
+      if (event.error === "no-speech") return working();
+      console.warn("Speech recognition error", event.error, event.message ?? "");
+      failure = PROBLEMS[event.error] ?? "failed";
+      setProblem(failure);
     };
 
     rec.onend = () => {
-      recognizing = false;
-      interimTranscript = "";
-      // Don't auto-restart if we're changing language, stopping, or already restarting
-      if (!stopRequested && isRecording && !restartingRecognition && !changingLanguage) {
-        restartingRecognition = true;
-        setTimeout(() => {
-          restartingRecognition = false;
-          startRecognition();
-        }, 100);
-      } else {
-        setTimeout(() => {
-          stopRequested = false;
-        }, 100);
-      }
+      detach();
+      keepInterim(Date.now());
+      if (onEnded) return onEnded();
+      if (!failure) scheduleStart(RESTART_DELAY_MS);
+      else if (!needsUser(failure)) retryLater();
     };
 
-    return rec;
-  }
-
-  function startRecognition() {
-    if (recognizing || restartingRecognition) return;
-    stopRequested = false;
-    lastProcessedResultIndex = 0;
-    interimTranscript = "";
-
-    recognition = buildRecognition();
-
     try {
-      recognition.start();
-      recognizing = true;
+      rec.start();
     } catch (e) {
       console.warn("Could not start recognition", e);
+      setProblem("failed");
+      retryLater();
+      return;
     }
+    recognition = rec;
+    if (problem) workingCheck = setTimeout(working, WORKING_AFTER_MS);
   }
 
-  function stopRecognition() {
-    if (!recognition) return;
+  /** Drops the running recognizer at once. */
+  function abort(heardUntilMs: number) {
+    const old = detach();
     try {
-      stopRequested = true;
-      recognition.stop();
+      old?.abort();
     } catch (e) {
-      console.warn("Error stopping recognition", e);
+      console.warn("Error aborting recognition", e);
     }
-    recognizing = false;
+    keepInterim(heardUntilMs);
+  }
+
+  /** Stops the running recognizer and resolves once it has delivered its last words. */
+  function finishRecognition(): Promise<void> {
+    clearTimeout(nextStart);
+    const rec = recognition;
+    if (!rec) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timeout);
+        onEnded = null;
+        resolve();
+      };
+      const giveUp = () => {
+        abort(Date.now());
+        done();
+      };
+      const timeout = setTimeout(giveUp, LAST_WORDS_TIMEOUT_MS);
+      onEnded = done;
+      try {
+        rec.stop();
+      } catch (e) {
+        console.warn("Error stopping recognition", e);
+        giveUp();
+      }
+    });
   }
 
   // Flushes run one at a time, so segments are saved in the order they were spoken.
@@ -191,7 +278,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
           await saveSegment(segment);
         } catch (e) {
           unsaved.putBack(segment);
-          console.warn("Failed to save the transcript locally", e);
+          console.warn("Failed to save the transcript", e);
         }
       }
       onFlush();
@@ -199,37 +286,53 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     return flushing;
   }
 
-  const stop = async () => {
-    if (!isRecording) return;
-    clearInterval(flushIntervalId);
-    await flush();
-    stopRecognition();
-    isRecording = false;
+  // Stopping and changing language take a moment each; they happen one after another.
+  let transitions: Promise<void> = Promise.resolve();
+  function transition(change: () => Promise<void>): Promise<void> {
+    transitions = transitions.then(change).catch((e: unknown) => console.warn("Speech recognition didn't change cleanly", e));
+    return transitions;
+  }
+
+  let stopping: Promise<void> | null = null;
+  const stop = () =>
+    (stopping ??= transition(async () => {
+      clearInterval(flushIntervalId);
+      void flush(); // what is final already, without waiting for the recognizer
+      held = true;
+      await finishRecognition();
+      stopped = true;
+      await flush();
+    }));
+
+  const changeLanguage = (lang: LiveLanguage) =>
+    transition(async () => {
+      if (stopped) return;
+      held = true;
+      // The last words belong to the previous language.
+      await finishRecognition();
+      await flush();
+      currentLanguage = lang;
+      working();
+      held = false;
+      start();
+    });
+
+  const retry = () => {
+    if (held || stopped || recognition) return;
+    failures = 0;
+    start();
   };
 
-  const changeLanguage = async (lang: LiveLanguage) => {
-    // Save what was said in the previous language before switching.
-    await flush();
-    if (!isRecording) return;
-
-    // Set flag to prevent auto-restart during language change
-    changingLanguage = true;
-    currentLanguage = lang;
-
-    if (recognizing) {
-      stopRecognition();
-      setTimeout(() => {
-        changingLanguage = false;
-        if (isRecording) startRecognition();
-      }, 200);
-    } else {
-      changingLanguage = false;
-    }
+  const restart = (heardUntilMs: number) => {
+    if (held || stopped) return;
+    abort(heardUntilMs);
+    failures = 0;
+    start();
   };
 
   // boot the recognition + periodic flusher immediately
-  startRecognition();
+  start();
   const flushIntervalId = window.setInterval(() => void flush(), FLUSH_INTERVAL_MS);
 
-  return { stop, changeLanguage, flush };
+  return { stop, changeLanguage, flush, retry, restart };
 }

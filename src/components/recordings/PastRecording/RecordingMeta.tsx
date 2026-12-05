@@ -18,7 +18,7 @@ export function RecordingMeta({ title, language, date, time, duration }: Recordi
           {language}
         </Badge>
       </div>
-      <div className="flex items-center gap-6 text-sm text-muted-foreground flex-shrink-0">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted-foreground md:flex-shrink-0">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4" />
           <span>Transcript generated on {date}, {time}</span>

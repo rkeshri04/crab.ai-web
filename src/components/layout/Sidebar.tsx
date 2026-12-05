@@ -1,6 +1,5 @@
-import Image from "next/image";
-import { Home, FileText, Settings, ChevronDown, Mic, LogOut, Folder as FolderIcon, ChevronRight } from "lucide-react";
-import appIcon from "@/app/icon.svg";
+import { Home, FileText, Settings, ChevronDown, LogOut, Folder as FolderIcon, ChevronRight } from "lucide-react";
+import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, getUserName, getUserInitials, getUserAvatar } from "@/lib/utils";
@@ -21,9 +20,10 @@ interface SidebarProps {
   activeRecordingId?: string;
   /** Navigates to the view's route. Wired to the router by AppShell. */
   onNavigate: (view: SidebarView, recordingId?: string) => void;
+  className?: string;
 }
 
-export function Sidebar({ activeView, activeRecordingId, onNavigate }: SidebarProps) {
+export function Sidebar({ activeView, activeRecordingId, onNavigate, className }: SidebarProps) {
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
   const [folderExpandedState, setFolderExpandedState] = useState<Record<string, boolean>>({});
   const { user, signOut } = useAuth();
@@ -45,16 +45,12 @@ export function Sidebar({ activeView, activeRecordingId, onNavigate }: SidebarPr
   }, [contextFolders, contextRecordings, folderExpandedState]);
 
   return (
-    <aside className="w-72 h-screen bg-sidebar border-r border-sidebar-border flex flex-col">
-      <div className="p-6 flex items-center gap-2">
-        <div className="relative w-10 h-10 flex items-center justify-center">
-          <Image src={appIcon} alt="" fill priority className="object-contain" />
-          <Mic className="relative w-5 h-5 text-white/100" />
-        </div>
-        <span className="text-xl font-bold text-foreground">Crab.ai</span>
+    <aside className={cn("w-72 h-screen bg-sidebar border-r border-sidebar-border flex flex-col", className)}>
+      <div className="p-6">
+        <Brand />
       </div>
 
-      <nav className="flex-1 px-4 space-y-1">
+      <nav className="flex-1 min-h-0 overflow-y-auto px-4 space-y-1">
         <Button
           variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"}
           className="w-full"

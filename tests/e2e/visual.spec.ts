@@ -43,7 +43,7 @@ test.describe("logged in", () => {
 
   test("dashboard with folders and recordings", async ({ page }) => {
     await login(page, "alice");
-    await expect(page.getByText("Intro to Biology").first()).toBeVisible();
+    await expect(page.getByRole("main").getByText("Intro to Biology")).toBeVisible();
     await shot(page, "dashboard");
   });
 
@@ -63,28 +63,35 @@ test.describe("logged in", () => {
 
   test("recording detail with chat history", async ({ page }) => {
     await login(page, "alice");
-    await page.getByText("Intro to Biology").first().click();
-    // toBeAttached, not toBeVisible: at 390px the current layout squeezes this
-    // view to ~0 width (fixed 288px sidebar). The screenshot records that as-is.
-    await expect(page.getByText("For next week, read chapter two")).toBeAttached();
-    await expect(page.getByRole("heading", { name: "Key points" })).toBeAttached();
+    await page.getByRole("main").getByText("Intro to Biology").click();
+    await expect(page.getByText("For next week, read chapter two")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
     await shot(page, "recording-detail-chat");
   });
 
   test("recording detail without chat", async ({ page }) => {
     await login(page, "alice");
-    await page.getByText("Cell Structure").first().click();
+    await page.getByRole("main").getByText("Cell Structure").click();
     // Wait for the transcript too: "No conversation yet" also shows while it loads.
-    await expect(page.getByText(transcripts.cells[0])).toBeAttached();
-    await expect(page.getByText("No conversation yet. Ask a question!")).toBeAttached();
+    await expect(page.getByText(transcripts.cells[0])).toBeVisible();
+    await expect(page.getByText("No conversation yet. Ask a question!")).toBeVisible();
     await shot(page, "recording-detail-empty-chat");
   });
 
-  test("settings", async ({ page }) => {
+  test("settings", async ({ page, viewport }) => {
     await login(page, "alice");
+    if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByText("Settings page coming soon...")).toBeVisible();
     await shot(page, "settings");
+  });
+
+  test("menu on small screens", async ({ page, viewport }) => {
+    test.skip(viewport!.width >= 768, "wide screens always show the sidebar");
+    await login(page, "alice");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+    await shot(page, "menu");
   });
 
   test("live session and stop dialog", async ({ page }, testInfo) => {

@@ -90,8 +90,8 @@ export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCre
   };
 
   return (
-    <div className="p-8 max-w-6xl mx-auto">
-      <div className="flex items-start justify-between mb-8">
+    <div className="p-4 md:p-8 max-w-6xl mx-auto">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-foreground mb-2">
             {/* Uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}

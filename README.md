@@ -116,9 +116,16 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
   as the user, so RLS applies.
 - **Recording:** every 5 seconds, and when the page is hidden, new text is saved
   to IndexedDB and uploaded (`appendChunks`). Stop & Save calls
-  `finalizeRecording`, which stores whatever is left and marks the recording
-  ready in one transaction (`finalize_recording` RPC). The local copy is cleared
-  only after that succeeds. Closing, reloading or going Back asks first.
+  `finalizeRecording`, which stores whatever is left (including words the
+  recognizer delivers while stopping) and marks the recording ready in one
+  transaction (`finalize_recording` RPC). The local copy is cleared only after
+  that succeeds. Closing, reloading or going Back asks first.
+- **Problems are shown:** a failed save, a browser that can't keep a local copy,
+  and speech recognition errors (blocked microphone, no network, ...) appear on
+  the recording screen with what to do.
+- **Staying awake:** a screen wake lock keeps the computer from sleeping while
+  the recording tab is visible. If it sleeps anyway, recognition restarts and the
+  missing stretch is shown.
 - **Recovery:** on the next load, leftover text is uploaded, and the dashboard
   offers to resume or finish any recording that wasn't saved. One that is still
   live in another tab or on another device is left alone.

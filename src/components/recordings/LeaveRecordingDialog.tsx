@@ -3,11 +3,13 @@ import { Button } from "@/components/ui/button";
 
 interface LeaveRecordingDialogProps {
   open: boolean;
+  /** Text isn't being kept on this device. */
+  noLocalCopy: boolean;
   onStay: () => void;
   onLeave: () => void;
 }
 
-export function LeaveRecordingDialog({ open, onStay, onLeave }: LeaveRecordingDialogProps) {
+export function LeaveRecordingDialog({ open, noLocalCopy, onStay, onLeave }: LeaveRecordingDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onStay()}>
       <DialogContent>
@@ -15,6 +17,7 @@ export function LeaveRecordingDialog({ open, onStay, onLeave }: LeaveRecordingDi
           <DialogTitle>Leave this recording?</DialogTitle>
           <DialogDescription>
             Recording will stop without being saved. You can resume or finish it later from the dashboard.
+            {noLocalCopy && " This device isn't keeping a copy, so text that hasn't been uploaded could be lost."}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="mt-4">

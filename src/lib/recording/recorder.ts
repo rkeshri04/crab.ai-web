@@ -1,11 +1,16 @@
-// A live recording: speech recognition, the local queue and the upload to the server.
+// A live recording: speech recognition, the local queue, the upload to the
+// server, and keeping the computer awake.
 
 import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
-import { handleLiveTranscribe, type LiveLanguage } from "./handleLiveTranscribe";
+import { handleLiveTranscribe, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
 import { localChunkStore } from "./indexedDb";
 import { holdRecordingLock } from "./recordingLock";
+import { createRecordingStore } from "./recordingStore";
+import { keepScreenAwake, type ScreenAwakeStatus } from "./screenWakeLock";
+import { watchForSleep } from "./sleepWatch";
+import { elapsedSeconds } from "./transcriptBuffer";
 
 /** How often a live recording tells the server it's still going, spoken or silent. */
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -19,6 +24,13 @@ export interface ResumePoint {
   transcript: string;
 }
 
+/** A stretch in which nothing was transcribed because the page wasn't running. */
+export interface RecordingGap {
+  /** Seconds into the recording where it began. */
+  atSeconds: number;
+  durationSeconds: number;
+}
+
 export interface RecorderOptions {
   /** The recording's id in Supabase. */
   recordingId: string;
@@ -29,23 +41,36 @@ export interface RecorderOptions {
   heartbeat: () => Promise<string>;
   /** The transcript so far, including words the recognizer may still change. */
   onTextUpdate: (text: string) => void;
+  /** Whether the screen is being kept awake. */
+  onScreenAwake: (status: ScreenAwakeStatus) => void;
+  /** The computer slept or the page was frozen; recording has carried on since. */
+  onGap: (gap: RecordingGap) => void;
+  /** Speech isn't being transcribed, for this reason, or (null) is again. */
+  onSpeechProblem: (problem: SpeechProblem | "unsupported" | null) => void;
+  /** Whether the text is also being kept on this device. */
+  onLocalCopy: (kept: boolean) => void;
 }
 
 export interface Recorder {
   changeLanguage(language: LiveLanguage): Promise<void>;
+  /** Tries to listen again after a speech problem. */
+  retryListening(): void;
   /** Stops listening and lets go of the recording. Text not yet on the server stays queued locally. */
   stop(): Promise<void>;
   /**
    * Stop & Save: stops listening, then hands `finalize` whatever the server
-   * doesn't have yet. Local data is deleted only after `finalize` succeeds; if
-   * it throws, everything is kept and save() can be called again.
+   * doesn't have yet, and the recording's length. Local data is deleted only
+   * after `finalize` succeeds; if it throws, everything is kept and save() can
+   * be called again.
    */
-  save(finalize: (unsynced: FinalChunk[]) => Promise<void>): Promise<void>;
+  save(finalize: (unsynced: FinalChunk[], seconds: number) => Promise<void>): Promise<void>;
 }
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
-export function startRecorder({ recordingId, language, resume, upload, heartbeat, onTextUpdate }: RecorderOptions): Recorder | null {
-  const store = localChunkStore(recordingId, resume?.firstChunkIndex);
+export function startRecorder(options: RecorderOptions): Recorder | null {
+  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onLocalCopy } = options;
+  const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
+  const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
   const syncInBackground = () =>
     sync().catch((error: unknown) => console.warn("Couldn't upload the transcript yet; will retry.", error));
@@ -57,8 +82,12 @@ export function startRecorder({ recordingId, language, resume, upload, heartbeat
     // Runs after every periodic flush, so a failed upload is retried then.
     onFlush: () => void syncInBackground(),
     onTextUpdate,
+    onProblem: onSpeechProblem,
   });
-  if (!transcription) return null;
+  if (!transcription) {
+    onSpeechProblem("unsupported");
+    return null;
+  }
 
   // Other tabs and devices leave the recording alone while these are held up.
   const releaseLock = holdRecordingLock(recordingId);
@@ -72,17 +101,37 @@ export function startRecorder({ recordingId, language, resume, upload, heartbeat
   beat();
   const heartbeatId = window.setInterval(beat, HEARTBEAT_INTERVAL_MS);
 
+  const releaseScreen = keepScreenAwake(onScreenAwake);
+  const stopWatching = watchForSleep((fromMs, toMs) => {
+    transcription.restart(fromMs);
+    void transcription.flush();
+    beat(); // tell other devices at once that this recording is still going
+    onGap({ atSeconds: elapsedSeconds(startMs, fromMs), durationSeconds: Math.round((toMs - fromMs) / 1000) });
+  });
+
   // A hidden page may be closed or frozen without further warning.
   const flushIfHidden = () => {
     if (document.visibilityState === "hidden") void transcription.flush();
   };
   const flushNow = () => void transcription.flush();
+  const reconnected = () => {
+    transcription.retry();
+    void syncInBackground();
+  };
   document.addEventListener("visibilitychange", flushIfHidden);
   window.addEventListener("pagehide", flushNow);
+  window.addEventListener("online", reconnected);
+
+  /** The recording's length, fixed when it stops. */
+  let stoppedSeconds: number | null = null;
 
   async function stopListening() {
+    stopWatching();
+    releaseScreen();
     document.removeEventListener("visibilitychange", flushIfHidden);
     window.removeEventListener("pagehide", flushNow);
+    window.removeEventListener("online", reconnected);
+    stoppedSeconds ??= elapsedSeconds(startMs, Date.now());
     await transcription!.stop();
   }
 
@@ -96,6 +145,7 @@ export function startRecorder({ recordingId, language, resume, upload, heartbeat
 
   return {
     changeLanguage: transcription.changeLanguage,
+    retryListening: transcription.retry,
     async stop() {
       if (released) return;
       await stopListening();
@@ -104,11 +154,10 @@ export function startRecorder({ recordingId, language, resume, upload, heartbeat
     },
     async save(finalize) {
       await stopListening();
-      await transcription.flush(); // text that arrived while stopping, or failed to save before
       // Upload in batches first, so little is left to send with `finalize`.
       // If this fails, `finalize` sends whatever is still pending.
       await sync().catch((error: unknown) => console.warn("Couldn't upload the transcript before saving.", error));
-      await finalize(await store.pending());
+      await finalize(await store.pending(), stoppedSeconds!);
       // The recording is saved; leftover local data must not turn that into a failure.
       await store.clear().catch((error: unknown) => console.warn("Couldn't clear the local transcript.", error));
       activityLog.remove(recordingId);

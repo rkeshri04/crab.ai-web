@@ -1,8 +1,10 @@
 # Plan: reliable recording
 
-Status: **partly implemented.** Done: all of Part 1 (items 1–3 of the suggested
-order; see [architecture.md](architecture.md#recovery)). Not started: the other
-loss paths and Part 2 (wake lock).
+Status: **implemented**, all five items of the suggested order; see
+[Recording lifecycle](../architecture.md#recording-lifecycle) and
+[Recovery](../architecture.md#recovery). The wake lock, and speech recognition's
+last words and errors, still need checking in a real browser (see
+[To verify](#to-verify)).
 
 Two goals:
 
@@ -10,7 +12,7 @@ Two goals:
    something else goes wrong mid-recording.
 2. The computer doesn't fall asleep while a recording is running.
 
-See [architecture.md](architecture.md) for how recording works today. The
+See [architecture.md](../architecture.md) for how recording works today. The
 sections below up to Part 1 describe the starting point.
 
 ## Behaviour before this plan
@@ -129,6 +131,8 @@ web page, such as a desktop app or browser extension. That's out of scope here.
 - Record offline, then reconnect: queued chunks upload once, with no
   duplicates.
 - Stop right after speaking: the last phrase is saved.
+- Block the microphone, or go offline, mid-recording: the screen says so, and
+  recording picks up again once fixed.
 - Leave the Mac idle past its sleep timeout while recording with the tab
   visible: it stays awake.
 - Switch tabs and back: the wake lock is acquired again.

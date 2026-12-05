@@ -1,3 +1,5 @@
+import { MAX_RECORDING_SECONDS } from "@/lib/validation";
+
 // Final speech that hasn't been written to IndexedDB yet, with the time it was spoken.
 
 /** A piece of transcript; times are whole seconds from the start of the recording. */
@@ -18,11 +20,16 @@ export interface TranscriptBuffer {
   putBack(segment: TranscriptSegment): void;
 }
 
+/** Whole seconds from the start of the recording, within what the server accepts. */
+export function elapsedSeconds(startMs: number, nowMs: number) {
+  return Math.min(MAX_RECORDING_SECONDS, Math.max(0, Math.floor((nowMs - startMs) / 1000)));
+}
+
 export function createTranscriptBuffer(recordingStartMs: number): TranscriptBuffer {
   let pending: TranscriptSegment | null = null;
   let heardSince: number | null = null;
 
-  const secondsAt = (nowMs: number) => Math.max(0, Math.floor((nowMs - recordingStartMs) / 1000));
+  const secondsAt = (nowMs: number) => elapsedSeconds(recordingStartMs, nowMs);
   const join = (first: TranscriptSegment, second: TranscriptSegment): TranscriptSegment => ({
     text: `${first.text} ${second.text}`,
     startTime: first.startTime,

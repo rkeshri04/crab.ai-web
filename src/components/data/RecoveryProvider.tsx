@@ -73,14 +73,20 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (live) return;
-    const run = () => void check();
-    window.addEventListener("online", run);
-    window.addEventListener(RECORDING_RELEASED_EVENT, run);
-    return () => {
-      window.removeEventListener("online", run);
-      window.removeEventListener(RECORDING_RELEASED_EVENT, run);
+    const reconnected = () => void check();
+    // A recording that was just left has now sent its last text, so what the
+    // dashboard read on the way here may be out of date.
+    const released = () => {
+      void check();
+      void refreshDashboard();
     };
-  }, [live, check]);
+    window.addEventListener("online", reconnected);
+    window.addEventListener(RECORDING_RELEASED_EVENT, released);
+    return () => {
+      window.removeEventListener("online", reconnected);
+      window.removeEventListener(RECORDING_RELEASED_EVENT, released);
+    };
+  }, [live, check, refreshDashboard]);
 
   const anyBusy = unfinished.some((r) => r.busy);
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { UserDataContext, type UserDataContextValue } from "@/context/UserDataContext";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardDataSchema, type DashboardData, profileFromUser, toRecordingItem } from "@/lib/dashboard";
@@ -38,21 +38,26 @@ export function UserDataProvider({
   const recordings = useMemo(() => rows.map((rec) => toRecordingItem(rec, isClient)), [rows, isClient]);
   const profile = useMemo(() => (user ? profileFromUser(user) : null), [user]);
 
-  // One RPC call from the browser, as the signed-in user (RLS).
+  // One RPC call from the browser, as the signed-in user (RLS). Refreshes can
+  // overlap, so only the newest one is applied: an older answer may arrive last.
+  const latestRefresh = useRef(0);
   const refreshDashboard = useCallback(async () => {
+    const refresh = ++latestRefresh.current;
     setDashboardLoading(true);
     setDashboardError(null);
     try {
       const { data, error } = await supabase.rpc("get_dashboard_data");
       if (error) throw new Error(error.message);
       const parsed = dashboardDataSchema.parse(data);
+      if (refresh !== latestRefresh.current) return;
       setFolders(parsed.folders);
       setRows(parsed.recordings);
     } catch (err) {
       console.error("Failed to refresh dashboard data", err);
+      if (refresh !== latestRefresh.current) return;
       setDashboardError(err instanceof Error ? err.message : "Failed to refresh dashboard data");
     } finally {
-      setDashboardLoading(false);
+      if (refresh === latestRefresh.current) setDashboardLoading(false);
     }
   }, [supabase]);
 

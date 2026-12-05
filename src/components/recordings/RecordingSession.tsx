@@ -1,13 +1,18 @@
 import { useState, useEffect, useRef } from "react";
-import type { LiveLanguage } from "@/lib/recording/handleLiveTranscribe";
-import { startRecorder, type Recorder, type ResumePoint } from "@/lib/recording/recorder";
+import { ActionError } from "@/lib/recording/actionError";
+import type { LiveLanguage, SpeechProblem } from "@/lib/recording/handleLiveTranscribe";
+import { startRecorder, type Recorder, type RecordingGap, type ResumePoint } from "@/lib/recording/recorder";
+import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
+import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
 import type { FinalChunk } from "@/lib/validation";
 import { Waveform } from "@/components/recordings/Waveform";
-import { RecordingHeader } from "@/components/recordings/RecordingHeader";
+import { RecordingHeader, type RecordingState } from "@/components/recordings/RecordingHeader";
+import { RecordingProblems } from "@/components/recordings/RecordingProblems";
 import { TranscriptArea } from "@/components/recordings/TranscriptArea";
 import { StopRecordingDialog } from "@/components/recordings/StopRecordingDialog";
 import { LeaveRecordingDialog } from "@/components/recordings/LeaveRecordingDialog";
+import { RecordingStatus } from "@/components/recordings/RecordingStatus";
 
 interface RecordingSessionProps {
   title: string;
@@ -23,25 +28,36 @@ interface RecordingSessionProps {
   onHeartbeat: (recordingId: string) => Promise<string>;
   /**
    * Saves the recording on Stop & Save (the finalizeRecording Server Action).
-   * Throws on failure, which re-enables the button.
+   * Throws on failure; the user can then retry.
    */
   onSave: (input: { recordingId: string; seconds: number; chunks: FinalChunk[] }) => Promise<void>;
 }
 
+/** Where Stop & Save stands. */
+type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error: string };
+
 export function RecordingSession({ title, language, recordingId, resume, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
   const [transcript, setTranscript] = useState(resume?.transcript ?? "");
-  const [isStopping, setIsStopping] = useState(false);
+  const [saving, setSaving] = useState<Saving>({ phase: "no" });
   const [showConfirm, setShowConfirm] = useState(false);
   const [currentLanguage, setCurrentLanguage] = useState<LiveLanguage>(language as LiveLanguage);
+  const [screenAwake, setScreenAwake] = useState<ScreenAwakeStatus>("pending");
+  const [gaps, setGaps] = useState<RecordingGap[]>([]);
+  const [speechProblem, setSpeechProblem] = useState<SpeechProblem | "unsupported" | null>(null);
+  const [noLocalCopy, setNoLocalCopy] = useState(false);
   const leaveGuard = useLeaveGuard();
 
+  // Read from the clock, not counted: timers pause during sleep and slow down in
+  // hidden tabs, and transcript times follow the clock too.
+  const [startMs] = useState(() => Date.now() - (resume?.seconds ?? 0) * 1000);
+  const stopped = saving.phase !== "no";
+  const idle = stopped || speechProblem === "unsupported"; // nothing is being recorded
   useEffect(() => {
-    const interval = setInterval(() => {
-      setSeconds((s) => s + 1);
-    }, 1000);
+    if (idle) return;
+    const interval = setInterval(() => setSeconds(elapsedSeconds(startMs, Date.now())), 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [startMs, idle]);
 
   // Starts the recorder once; a language change reuses it. React Strict Mode
   // (dev) unmounts and remounts once on start, so the stop is deferred a tick and
@@ -61,6 +77,10 @@ export function RecordingSession({ title, language, recordingId, resume, onExit,
         upload: (chunks) => onUpload(recordingId, chunks),
         heartbeat: () => onHeartbeat(recordingId),
         onTextUpdate: setTranscript,
+        onScreenAwake: setScreenAwake,
+        onGap: (gap) => setGaps((earlier) => [...earlier, gap]),
+        onSpeechProblem: setSpeechProblem,
+        onLocalCopy: (kept) => setNoLocalCopy(!kept),
       });
     }
 
@@ -77,18 +97,21 @@ export function RecordingSession({ title, language, recordingId, resume, onExit,
   async function save() {
     const recorder = recorderRef.current;
     if (!recorder) return;
-    setIsStopping(true);
+    setSaving({ phase: "running" });
     try {
-      await recorder.save((chunks) => onSave({ recordingId, seconds, chunks }));
+      await recorder.save((chunks, duration) => onSave({ recordingId, seconds: duration, chunks }));
       onExit();
     } catch (err) {
       console.error("Failed to save the recording", err);
-      setIsStopping(false);
+      const error = err instanceof ActionError ? err.message : "Couldn't reach the server. Check your connection.";
+      setSaving({ phase: "failed", error });
     }
   }
 
+  // Stopping for good is confirmed once; retrying a failed save isn't.
   const handleStopClick = () => {
-    setShowConfirm(true);
+    if (stopped) void save();
+    else setShowConfirm(true);
   };
 
   const handleConfirmStop = async () => {
@@ -106,21 +129,41 @@ export function RecordingSession({ title, language, recordingId, resume, onExit,
     await recorderRef.current?.changeLanguage(casted);
   };
 
+  const state: RecordingState =
+    saving.phase === "running"
+      ? "saving"
+      : saving.phase === "failed"
+        ? "unsaved"
+        : speechProblem === "unsupported"
+          ? "unsupported"
+          : speechProblem
+            ? "not-listening"
+            : "recording";
+
   return (
-    <div className="h-screen flex flex-col">
+    <div className="h-dvh flex flex-col">
       <RecordingHeader
         title={title}
         language={currentLanguage}
         seconds={seconds}
-        isStopping={isStopping}
+        state={state}
         onStopClick={handleStopClick}
         onLanguageChange={handleLanguageChange}
       />
-      <div className="flex-1 flex flex-col dotted-background">
+      <div className="flex-1 min-h-0 flex flex-col dotted-background">
+        <RecordingStatus screen={idle ? null : screenAwake} gaps={gaps} onDismissGaps={() => setGaps([])}>
+          <RecordingProblems
+            speech={stopped ? null : speechProblem}
+            noLocalCopy={noLocalCopy}
+            saveError={saving.phase === "failed" ? saving.error : null}
+            onRetryListening={() => recorderRef.current?.retryListening()}
+            onExit={onExit}
+          />
+        </RecordingStatus>
         <TranscriptArea transcript={transcript} />
-        <div className="pb-12 flex justify-center">
+        <div className="pb-6 md:pb-12 flex justify-center">
           <div className="bg-card rounded-full px-8 py-4 shadow-lg border border-border">
-            <Waveform isActive={true} />
+            <Waveform isActive={state === "recording"} />
           </div>
         </div>
         <StopRecordingDialog
@@ -128,9 +171,9 @@ export function RecordingSession({ title, language, recordingId, resume, onExit,
           onOpenChange={setShowConfirm}
           onCancel={handleCancelStop}
           onConfirm={handleConfirmStop}
-          isStopping={isStopping}
+          isStopping={saving.phase === "running"}
         />
-        <LeaveRecordingDialog open={leaveGuard.leaveRequested} onStay={leaveGuard.stay} onLeave={onExit} />
+        <LeaveRecordingDialog open={leaveGuard.leaveRequested} noLocalCopy={noLocalCopy} onStay={leaveGuard.stay} onLeave={onExit} />
       </div>
     </div>
   );

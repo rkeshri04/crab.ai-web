@@ -39,3 +39,6 @@ next-env.d.ts
 
 # Legacy codebase
 /legacy/
+
+# Internal docs
+docs/internal/

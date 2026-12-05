@@ -81,12 +81,18 @@ test("a failed save keeps the text, and saving again succeeds", async ({ page })
   await say(page, "keep me");
   await page.getByRole("button", { name: "Stop & Save" }).click();
   await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
-  await expect(page.getByRole("button", { name: "Stop & Save" })).toBeEnabled();
-  expect(failures).toBeGreaterThan(0);
-  await expect(page).toHaveURL("/recording");
 
+  // The failure is on screen, which no longer claims to be recording.
+  const problem = page.getByRole("alert").filter({ hasText: "isn't saved yet" });
+  await expect(problem).toContainText("Check your connection");
+  await expect(page.getByText("NOT SAVED", { exact: true })).toBeVisible();
+  await expect(page.getByText("keep me")).toBeVisible();
+  expect(failures).toBeGreaterThan(0);
+
+  // Retrying needs no second confirmation.
   await page.unroute("**/recording");
-  await stopAndSave(page);
+  await page.getByRole("button", { name: "Retry save" }).click();
+  await expect(page).toHaveURL("/");
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:keep me"] });
 });
 
@@ -156,7 +162,8 @@ test("the Back button asks before leaving the recording", async ({ page }) => {
 test("a transcript longer than one page of chunks is shown in full", async ({ page }) => {
   await login(page, "uma");
   await page.goto(`/r/${ids.uma.longRecording}`);
-  const transcript = page.locator(".whitespace-pre-line");
+  // Scoped to <main>: while the page streams in, a second copy sits hidden outside it.
+  const transcript = page.getByRole("main").locator(".whitespace-pre-line");
   await expect(transcript).toContainText(`part-${LONG_RECORDING_CHUNKS - 1}.`);
   await expect(transcript).toContainText("part-0.");
 });

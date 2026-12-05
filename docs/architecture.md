@@ -46,7 +46,7 @@ flowchart LR
 | Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
 | Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
 | Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
-| Recording engine | `src/lib/recording/` | Web Speech API wrapper, IndexedDB queue, upload, leave warning and recovery of unsaved recordings. |
+| Recording engine | `src/lib/recording/` | Web Speech API wrapper, IndexedDB queue, upload, screen wake lock, leave warning and recovery of unsaved recordings. |
 | Supabase | `supabase/migrations/` | Auth, tables, RLS policies and the RPCs. |
 | AI worker | `workers/ai/` | Holds the model call. Only the Next.js server can call it. |
 
@@ -117,7 +117,7 @@ uses `getSession()`, which trusts the cookie without verifying it.
    └─ UserDataProvider                   folders, recordings      (client, seeded by server)
       └─ RecoveryProvider                unsaved recordings       (client)
          └─ AppShell                     sidebar + routing glue   (client)
-            ├─ Sidebar                   hidden on /recording
+            ├─ Sidebar                   hidden on /recording; a menu below 768 px
             └─ page
                ├─ /            DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
                ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
@@ -140,6 +140,8 @@ uses `getSession()`, which trusts the cookie without verifying it.
 - **`AppShell`** maps the URL to the sidebar's active item, highlights the
   clicked item optimistically (`useOptimistic`) and prefetches `/` and
   `/settings`.
+- Below 768 px every `DialogContent` (`components/ui/dialog.tsx`) is a sheet on
+  the bottom edge; from there up it's a centered box.
 - Screen components in `src/app/(app)` (`DashboardScreen`,
   `RecordingDetailScreen`) wire the router, Server Actions and fetch calls to
   the presentational components in `src/components`.
@@ -234,21 +236,45 @@ sequenceDiagram
 - **Recorder.** `src/lib/recording/recorder.ts` ties the pieces below together;
   the screen only calls it.
 - **Transcription.** `handleLiveTranscribe.ts` wraps the browser's
-  `SpeechRecognition`, restarts it when the browser ends it, and switches
-  language without losing text (it flushes first, then restarts the
-  recognizer). Every 5 s it turns new final text into a chunk with the times it
-  was spoken (`transcriptBuffer.ts`).
+  `SpeechRecognition` and replaces it when the browser ends it. Every 5 s it
+  turns new final text into a chunk with the times it was spoken
+  (`transcriptBuffer.ts`).
+- **Last words.** Stop & Save, leaving and changing language stop the recognizer
+  and wait up to 3 s for its final result before saving. Words it never
+  finalizes are kept as they were heard, also when it ends or fails on its own.
+- **Speech problems.** A blocked or missing microphone, no network, an
+  unsupported language or browser: the screen stops saying it's recording and
+  explains what to do. Failures are retried after 1 s, doubling up to 30 s, and
+  as soon as the browser is back online. A blocked microphone or unsupported
+  language waits for the user.
 - **Local queue.** `indexedDb.ts` stores chunks in the `crab_lecture_db`
   database under `(recordingId, chunkIndex)`. The index is fixed when the chunk
   is written, and is the same key the database uses.
+- **When local storage fails.** The recorder writes through
+  `recordingStore.ts`, which also holds unsent chunks in memory. If IndexedDB
+  can't be written or read, they're still uploaded and saved, and the screen
+  warns that this device has no copy.
 - **Upload.** `chunkSync.ts` sends pending chunks in batches, one run at a
   time. A failed upload stays pending and is retried on the next flush. Retries
   are safe because chunks are upserted by index.
-- **Saving.** If `finalizeRecording` fails, the button re-enables and the local
-  chunks stay, so the user can retry.
+- **Saving.** The recording's length is fixed when it stops. If
+  `finalizeRecording` fails, the screen says why, the text is kept and **Retry
+  save** tries again.
 - **Leaving.** `useLeaveGuard.ts` makes the browser prompt before the tab is
   closed or reloaded, and asks before the Back button leaves the screen. A
   recording left that way stays in `recording` until it is recovered.
+- **Staying awake.** While recording, `screenWakeLock.ts` holds a
+  [Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API).
+  Browsers drop it when the page is hidden, so it's requested again when the page
+  is shown. Stop & Save and leaving the screen release it. If it's unsupported or
+  refused, recording carries on and the screen says so. No page can keep the lock
+  while hidden, or prevent sleep from a closed lid, the Sleep command or a flat
+  battery.
+- **After sleep.** `sleepWatch.ts` notices a timer firing far too late (over
+  15 s for a visible page, 75 s for a hidden one, whose timers browsers slow
+  down). The recorder then replaces the recognizer, keeping words it hadn't
+  finalized, and the screen shows what's missing. The timer and chunk times
+  follow the clock, so they include the gap.
 - **Reading it back.** Chunks are read page by page (`src/server/chunks.ts`) and
   grouped into paragraphs of about 30 s (`src/lib/transcript.ts`).
 
