@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { NewRecordingModal } from "@/components/recordings/NewRecordingModal";
+import { UnfinishedRecordings } from "@/components/recordings/UnfinishedRecordings";
+import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
 import { Dashboard } from "@/components/dashboard/Dashboard";
@@ -14,6 +16,7 @@ import { createRecording } from "@/server/actions/recordings";
 export function DashboardScreen() {
   const router = useRouter();
   const { recordings, selectedFolderId, refreshDashboard } = useUserData();
+  const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
   const [isCreatingRecording, setIsCreatingRecording] = useState(false);
 
@@ -48,6 +51,15 @@ export function DashboardScreen() {
         onNewRecording={() => setIsNewRecordingOpen(true)}
         onSelectRecording={(id) => router.push(`/r/${encodeURIComponent(id)}` as Route)}
         onCreateFolder={handleCreateFolder}
+        notice={
+          <UnfinishedRecordings
+            recordings={recovery.unfinished}
+            pendingId={recovery.pendingId}
+            error={recovery.error}
+            onResume={recovery.resume}
+            onFinish={recovery.finish}
+          />
+        }
       />
       <NewRecordingModal
         open={isNewRecordingOpen}

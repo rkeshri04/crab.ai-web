@@ -14,7 +14,7 @@ export function LeaveRecordingDialog({ open, onStay, onLeave }: LeaveRecordingDi
         <DialogHeader>
           <DialogTitle>Leave this recording?</DialogTitle>
           <DialogDescription>
-            Recording will stop and you won&apos;t be able to resume it. To finish it properly, stay and use Stop &amp; Save.
+            Recording will stop without being saved. You can resume or finish it later from the dashboard.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="mt-4">

@@ -119,6 +119,9 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
   `finalizeRecording`, which stores whatever is left and marks the recording
   ready in one transaction (`finalize_recording` RPC). The local copy is cleared
   only after that succeeds. Closing, reloading or going Back asks first.
+- **Recovery:** on the next load, leftover text is uploaded, and the dashboard
+  offers to resume or finish any recording that wasn't saved. One that is still
+  live in another tab or on another device is left alone.
 
 ### AI assistant
 - The browser sends `POST /api/ai/chat` with only `{ recordingId, message }`.

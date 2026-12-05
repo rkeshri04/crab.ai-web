@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { LiveLanguage } from "@/lib/recording/handleLiveTranscribe";
-import { startRecorder, type Recorder } from "@/lib/recording/recorder";
+import { startRecorder, type Recorder, type ResumePoint } from "@/lib/recording/recorder";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
 import type { FinalChunk } from "@/lib/validation";
 import { Waveform } from "@/components/recordings/Waveform";
@@ -13,10 +13,14 @@ interface RecordingSessionProps {
   title: string;
   language: string;
   recordingId: string;
+  /** Set when continuing an unfinished recording. */
+  resume?: ResumePoint;
   /** Leaves the screen: after a successful save, or when the user abandons the recording. */
   onExit: () => void;
   /** Stores chunks during the recording (the appendChunks Server Action). Must be a stable function. */
   onUpload: (recordingId: string, chunks: FinalChunk[]) => Promise<void>;
+  /** Marks the recording as active (the heartbeatRecording Server Action). Must be a stable function. */
+  onHeartbeat: (recordingId: string) => Promise<string>;
   /**
    * Saves the recording on Stop & Save (the finalizeRecording Server Action).
    * Throws on failure, which re-enables the button.
@@ -24,9 +28,9 @@ interface RecordingSessionProps {
   onSave: (input: { recordingId: string; seconds: number; chunks: FinalChunk[] }) => Promise<void>;
 }
 
-export function RecordingSession({ title, language, recordingId, onExit, onUpload, onSave }: RecordingSessionProps) {
-  const [seconds, setSeconds] = useState(0);
-  const [transcript, setTranscript] = useState("");
+export function RecordingSession({ title, language, recordingId, resume, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
+  const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
+  const [transcript, setTranscript] = useState(resume?.transcript ?? "");
   const [isStopping, setIsStopping] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [currentLanguage, setCurrentLanguage] = useState<LiveLanguage>(language as LiveLanguage);
@@ -53,7 +57,9 @@ export function RecordingSession({ title, language, recordingId, onExit, onUploa
       recorderRef.current = startRecorder({
         recordingId,
         language: language as LiveLanguage,
+        resume,
         upload: (chunks) => onUpload(recordingId, chunks),
+        heartbeat: () => onHeartbeat(recordingId),
         onTextUpdate: setTranscript,
       });
     }
@@ -66,7 +72,7 @@ export function RecordingSession({ title, language, recordingId, onExit, onUploa
         void recorder?.stop();
       }, 0);
     };
-  }, [recordingId, language, onUpload]);
+  }, [recordingId, language, resume, onUpload, onHeartbeat]);
 
   async function save() {
     const recorder = recorderRef.current;

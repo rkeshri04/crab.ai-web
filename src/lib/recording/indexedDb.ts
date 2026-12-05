@@ -84,7 +84,16 @@ export interface LocalChunkStore extends ChunkStore {
   clear(): Promise<void>;
 }
 
-export function localChunkStore(recordingId: string): LocalChunkStore {
+/** Ids of the recordings that have chunks stored in this browser. */
+export function localRecordingIds(): Promise<string[]> {
+  return transact<string[]>("readonly", (store, done) => {
+    const keys = store.getAllKeys();
+    keys.onsuccess = () => done([...new Set((keys.result as [string, number][]).map(([recordingId]) => recordingId))]);
+  });
+}
+
+/** `firstIndex` is the lowest index a new chunk may get (above 0 when a recording is resumed). */
+export function localChunkStore(recordingId: string, firstIndex = 0): LocalChunkStore {
   return {
     append(segment) {
       return transact<void>("readwrite", (store) => {
@@ -93,7 +102,7 @@ export function localChunkStore(recordingId: string): LocalChunkStore {
         const last = store.openKeyCursor(keysOf(recordingId), "prev");
         last.onsuccess = () => {
           const key = last.result?.primaryKey as [string, number] | undefined;
-          const chunk: StoredChunk = { recordingId, chunkIndex: key ? key[1] + 1 : 0, ...segment, status: "pending" };
+          const chunk: StoredChunk = { recordingId, chunkIndex: Math.max(firstIndex, key ? key[1] + 1 : 0), ...segment, status: "pending" };
           store.add(chunk);
         };
       });

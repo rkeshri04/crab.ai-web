@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261201000000_ai_cache.sql
+-- Last synced with: 20261204000000_preview_first_chunk.sql
 -- =============================================================================
 
 
@@ -357,7 +357,8 @@ BEGIN
   FROM public.recordings r
   LEFT JOIN LATERAL (
     SELECT ch.transcript FROM public.chunks ch
-    WHERE ch.recording_id = r.id AND ch.chunk_index = 0
+    WHERE ch.recording_id = r.id
+    ORDER BY ch.chunk_index
     LIMIT 1
   ) c ON true
   WHERE r.user_id = v_uid;

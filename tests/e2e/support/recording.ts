@@ -1,0 +1,45 @@
+import { createClient } from "@supabase/supabase-js";
+import { expect, type Page, type Route } from "@playwright/test";
+import type { Database } from "../../../src/lib/supabase/database.types";
+import { resolveSupabase } from "./env";
+
+/** Helpers for specs that follow a recording from the live session to the database. */
+
+/** Bypasses RLS, to check and arrange what the database holds. */
+export function adminClient() {
+  const { url, secretKey } = resolveSupabase();
+  return createClient<Database>(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** What the database holds for a recording. */
+export async function stored(title: string) {
+  const { data, error } = await adminClient()
+    .from("recordings")
+    .select("status, chunks(chunk_index, transcript)")
+    .eq("title", title)
+    .order("chunk_index", { referencedTable: "chunks" })
+    .single();
+  if (error) throw error;
+  return { status: data.status, chunks: data.chunks.map((c) => `${c.chunk_index}:${c.transcript}`) };
+}
+
+export async function startRecording(page: Page, name: string) {
+  const title = `${name} ${Date.now()}`;
+  await page.getByRole("button", { name: "New Recording" }).click();
+  await page.getByLabel("Recording Title").fill(title);
+  await page.getByRole("button", { name: "Start Transcribing" }).click();
+  await expect(page.getByText("Listening...")).toBeVisible();
+  return title;
+}
+
+/** Server Actions called from the live session. "uploads" are the ones that send chunks during the recording. */
+export async function interceptActions(page: Page, which: "all" | "uploads", handle: (route: Route) => Promise<void> | void) {
+  await page.route("**/recording", async (route) => {
+    const request = route.request();
+    const isAction = request.method() === "POST" && "next-action" in request.headers();
+    const body = request.postData() ?? "";
+    const isUpload = body.includes('"chunks"') && !body.includes('"seconds"');
+    if (!isAction || (which === "uploads" && !isUpload)) return route.fallback();
+    await handle(route);
+  });
+}

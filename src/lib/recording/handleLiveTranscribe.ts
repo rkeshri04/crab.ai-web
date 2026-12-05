@@ -15,6 +15,8 @@ interface SpeechResultEvent {
 
 export interface LiveTranscribeOptions {
   language: LiveLanguage;
+  /** What was recorded before, when resuming: its length and text. */
+  earlier?: { seconds: number; transcript: string };
   /** Stores a segment of final text. If it throws, the text is offered again on the next flush. */
   saveSegment: (segment: TranscriptSegment) => Promise<void>;
   /** Called after each flush, whether or not there was new text. */
@@ -64,8 +66,9 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   let interimTranscript = "";
   let lastProcessedResultIndex = 0;
 
-  let accumulatedTranscript = "";
-  const unsaved = createTranscriptBuffer(Date.now());
+  let accumulatedTranscript = options.earlier?.transcript ?? "";
+  // Segment times continue from where the earlier part ended.
+  const unsaved = createTranscriptBuffer(Date.now() - (options.earlier?.seconds ?? 0) * 1000);
   let flushing: Promise<void> = Promise.resolve();
 
   let isRecording = true;

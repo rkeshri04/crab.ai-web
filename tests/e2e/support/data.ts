@@ -18,6 +18,8 @@ export const users = {
   riley: { email: "riley@e2e.test", fullName: "Riley Recorder" },
   /** Exercises what protects a recording in progress (reliability.spec.ts). */
   uma: { email: "uma@e2e.test", fullName: "Uma Uploader" },
+  /** Recovers unfinished recordings (recovery.spec.ts). */
+  remy: { email: "remy@e2e.test", fullName: "Remy Recovery" },
   /** Starts (but never saves) a live session for the session screenshot, per viewport. */
   sessionDesktop: { email: "session-desktop@e2e.test", fullName: "Sam Session" },
   sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
@@ -43,6 +45,7 @@ export const ids = {
   },
   riley: { folder: "b1000000-0000-4000-8000-000000000001" },
   uma: { folder: "f1000000-0000-4000-8000-000000000001", longRecording: "f2000000-0000-4000-8000-000000000001" },
+  remy: { folder: "f3000000-0000-4000-8000-000000000001" },
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
   ava: {

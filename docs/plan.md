@@ -1,8 +1,8 @@
 # Plan: reliable recording
 
-Status: **partly implemented.** Done: Part 1 steps 1–3 and 5 (items 1 and 2 of
-the suggested order). Not started: step 4 (recovery), the other loss paths and
-Part 2 (wake lock).
+Status: **partly implemented.** Done: all of Part 1 (items 1–3 of the suggested
+order; see [architecture.md](architecture.md#recovery)). Not started: the other
+loss paths and Part 2 (wake lock).
 
 Two goals:
 

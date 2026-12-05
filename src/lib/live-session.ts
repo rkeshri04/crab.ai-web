@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import type { ResumePoint } from "@/lib/recording/recorder";
 
 /**
- * Hands the new recording from the dashboard to the live session screen
+ * Hands a new or resumed recording from the dashboard to the live session screen
  * (/recording). In memory only: a page reload loses it, and /recording then
  * sends the user back to the dashboard.
  */
@@ -9,6 +10,7 @@ export interface LiveSession {
   recordingId: string;
   title: string;
   language: string;
+  resume?: ResumePoint;
 }
 
 let current: LiveSession | null = null;

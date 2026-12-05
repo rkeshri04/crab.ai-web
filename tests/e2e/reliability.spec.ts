@@ -1,50 +1,14 @@
-import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Database } from "../../src/lib/supabase/database.types";
 import { login, say } from "./support/app";
 import { ids, LONG_RECORDING_CHUNKS } from "./support/data";
-import { resolveSupabase } from "./support/env";
+import { interceptActions, startRecording, stored } from "./support/recording";
 
 /** A recording in progress survives failed uploads, a closed tab and accidental navigation. */
-
-const { url, secretKey } = resolveSupabase();
-const admin = createClient<Database>(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
-
-/** What the database holds for a recording. */
-async function stored(title: string) {
-  const { data, error } = await admin
-    .from("recordings")
-    .select("status, chunks(chunk_index, transcript)")
-    .eq("title", title)
-    .order("chunk_index", { referencedTable: "chunks" })
-    .single();
-  if (error) throw error;
-  return { status: data.status, chunks: data.chunks.map((c) => `${c.chunk_index}:${c.transcript}`) };
-}
-
-async function startRecording(page: Page, name: string) {
-  const title = `${name} ${Date.now()}`;
-  await page.getByRole("button", { name: "New Recording" }).click();
-  await page.getByLabel("Recording Title").fill(title);
-  await page.getByRole("button", { name: "Start Transcribing" }).click();
-  await expect(page.getByText("Listening...")).toBeVisible();
-  return title;
-}
 
 async function stopAndSave(page: Page) {
   await page.getByRole("button", { name: "Stop & Save" }).click();
   await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
   await expect(page).toHaveURL("/");
-}
-
-/** Server Actions called from the live session. Only Stop & Save sends the duration. */
-async function interceptActions(page: Page, which: "all" | "uploads", handle: (route: Route) => Promise<void> | void) {
-  await page.route("**/recording", async (route) => {
-    const request = route.request();
-    const isAction = request.method() === "POST" && "next-action" in request.headers();
-    if (!isAction || (which === "uploads" && request.postData()?.includes('"seconds"'))) return route.fallback();
-    await handle(route);
-  });
 }
 
 /** Turns off the periodic flush, so a test can tell what else saves the text. */

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { NewFolderModal } from "@/components/folder/NewFolderModal";
 import type { Folder } from "@/lib/dashboard";
 import { useIsClient } from "@/lib/use-is-client";
@@ -26,9 +26,11 @@ interface DashboardProps {
   onSelectRecording: (id: string) => void;
   /** Creates the folder (rejects on failure). */
   onCreateFolder: (name: string) => Promise<void>;
+  /** Shown above the folders: anything that needs the user's attention. */
+  notice?: ReactNode;
 }
 
-export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCreateFolder }: DashboardProps) {
+export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCreateFolder, notice }: DashboardProps) {
   const { user } = useAuth();
   const isClient = useIsClient();
   const {
@@ -117,6 +119,8 @@ export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCre
           <AlertDescription>{dashboardError}</AlertDescription>
         </Alert>
       )}
+
+      {notice}
 
       {!dashboardLoading && folders.length === 0 && (
         <Alert className="mb-6" variant="default">

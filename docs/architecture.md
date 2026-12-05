@@ -42,11 +42,11 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts`, `src/lib/supabase/proxy.ts`, `src/lib/csp.ts` | Runs before every page and Server Action. Verifies and refreshes the Supabase session, sends logged-out visitors away from protected pages, sets a per-request nonce CSP. |
 | Server Components | `src/app/**/layout.tsx`, `page.tsx` | Read data on the server and render the first HTML. |
-| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize recording). |
+| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize, claim and heartbeat a recording). |
 | Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
 | Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
 | Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
-| Recording engine | `src/lib/recording/` | Web Speech API wrapper, IndexedDB queue, upload and leave warning for a live session. |
+| Recording engine | `src/lib/recording/` | Web Speech API wrapper, IndexedDB queue, upload, leave warning and recovery of unsaved recordings. |
 | Supabase | `supabase/migrations/` | Auth, tables, RLS policies and the RPCs. |
 | AI worker | `workers/ai/` | Holds the model call. Only the Next.js server can call it. |
 
@@ -115,14 +115,15 @@ uses `getSession()`, which trusts the cookie without verifying it.
 └─ AuthProvider                          user, signIn*/signOut    (client)
    ├─ LandingPage                        when logged out at "/"
    └─ UserDataProvider                   folders, recordings      (client, seeded by server)
-      └─ AppShell                        sidebar + routing glue   (client)
-         ├─ Sidebar                      hidden on /recording
-         └─ page
-            ├─ /            DashboardScreen → Dashboard, NewRecordingModal
-            ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
-            │               (loading.tsx shows the same view from cached list data)
-            ├─ /recording   RecordingSession (full screen)
-            └─ /settings    placeholder
+      └─ RecoveryProvider                unsaved recordings       (client)
+         └─ AppShell                     sidebar + routing glue   (client)
+            ├─ Sidebar                   hidden on /recording
+            └─ page
+               ├─ /            DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
+               ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
+               │               (loading.tsx shows the same view from cached list data)
+               ├─ /recording   RecordingSession (full screen)
+               └─ /settings    placeholder
 ```
 
 - **`AuthProvider`** exposes `useAuth()`: the server-provided user plus
@@ -134,6 +135,8 @@ uses `getSession()`, which trusts the cookie without verifying it.
   recordings (formatted by `toRecordingItem`), the selected folder, and
   `refreshDashboard()`, which re-reads everything with one
   `get_dashboard_data()` RPC from the browser.
+- **`RecoveryProvider`** exposes `useRecovery()`: the unfinished recordings
+  and `resume` / `finish` (see [Recovery](#recovery)).
 - **`AppShell`** maps the URL to the sidebar's active item, highlights the
   clicked item optimistically (`useOptimistic`) and prefetches `/` and
   `/settings`.
@@ -184,9 +187,13 @@ thrown, so the message survives production builds).
 | `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
 | `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
 | `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts the chunks not uploaded yet and sets the recording to `ready` with its duration, in one transaction. |
+| `heartbeatRecording({ recordingId })` | From a live recorder every 30 s: touches the row, so `updated_at` is its last activity. |
+| `claimRecording({ recordingId, knownActivityAt })` | Takes over an unfinished recording, if it has been idle for 2 minutes or the caller wrote its last activity. Returns where to continue. |
+| `listRecoverableRecordings({ localIds })` | A read: recordings still in progress, plus the state of those with local data. |
 
 After a write the client calls `refreshDashboard()` to pick up the change
-(except `appendChunks`, which runs during the recording).
+(except `appendChunks` and `heartbeatRecording`, which run during the
+recording).
 
 ## Recording lifecycle
 
@@ -223,7 +230,7 @@ sequenceDiagram
 
 - **Handing over the session.** `src/lib/live-session.ts` is a tiny in-memory
   store (`useSyncExternalStore`). Reloading `/recording` loses it, and the page
-  sends the user back to `/`.
+  sends the user back to `/`, where the recording can be resumed.
 - **Recorder.** `src/lib/recording/recorder.ts` ties the pieces below together;
   the screen only calls it.
 - **Transcription.** `handleLiveTranscribe.ts` wraps the browser's
@@ -241,11 +248,37 @@ sequenceDiagram
   chunks stay, so the user can retry.
 - **Leaving.** `useLeaveGuard.ts` makes the browser prompt before the tab is
   closed or reloaded, and asks before the Back button leaves the screen. A
-  recording left that way stays in `recording` with the text uploaded so far.
-  Nothing resumes or finishes it yet, and text that wasn't uploaded stays in
-  IndexedDB (see [plan.md](plan.md)).
+  recording left that way stays in `recording` until it is recovered.
 - **Reading it back.** Chunks are read page by page (`src/server/chunks.ts`) and
   grouped into paragraphs of about 30 s (`src/lib/transcript.ts`).
+
+### Recovery
+
+`RecoveryProvider` checks on page load, on returning to the dashboard and on
+reconnecting (never during a live session). The logic is in
+`src/lib/recording/recovery.ts`.
+
+1. Chunks still pending in IndexedDB are uploaded. If their recording was saved
+   from somewhere else meanwhile, they're added to it with `finalizeRecording`.
+   Local data of recordings the server doesn't list for this user is left alone.
+2. The dashboard lists recordings still in `recording`, with **Resume** and
+   **Finish & save**. Nothing is finished automatically.
+3. Either action takes the recording over first: upload leftovers, then
+   `claimRecording`.
+
+A live recording is protected in two ways:
+
+- **Same browser:** the recorder holds a Web Lock on the recording
+  (`recordingLock.ts`). The browser releases it if the tab dies.
+- **Other devices:** the recorder's heartbeat keeps `updated_at` recent, and a
+  recording active in the last 2 minutes can only be claimed by the browser that
+  wrote that time (`activity.ts` remembers it), so a reload doesn't have to wait.
+
+A resumed session continues the earlier timer and transcript. Its chunk indexes
+start 1,000 after the last one on the server, so text still queued on another
+device slots in before it instead of being overwritten. A device that was offline
+for over 2 minutes looks idle; if the recording is finished elsewhere, that
+device's remaining text is added the next time it loads the app.
 
 ## AI assistant lifecycle
 
@@ -380,7 +413,7 @@ src/
   hooks/useAuth.tsx            useAuth() contract
   lib/
     supabase/                  browser, server and proxy clients; DB types
-    recording/                 recorder: speech recognition, IndexedDB queue, upload
+    recording/                 recorder: speech recognition, IndexedDB queue, upload, recovery
     validation.ts              zod schemas shared by client, actions and route
     dashboard.ts               RPC schema and display formatting
     transcript.ts, env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
@@ -389,5 +422,5 @@ src/
     queries.ts                 loadDashboard(), getRecordingDetail()
     chunks.ts                  loadChunks()
     ai.ts                      askWorker()
-    actions/                   createFolder, createRecording, appendChunks, finalizeRecording
+    actions/                   folders, recordings (create, append, finalize), recovery
 ```

@@ -49,8 +49,14 @@ export function parseChatMessages(value: unknown): ChatMessage[] {
 export const MAX_RECORDING_SECONDS = 86_400;
 /** Chunks in one request (matches finalize_recording). */
 export const MAX_CHUNKS = 5_000;
-/** A chunk is written every few seconds, so a day-long recording needs about 17,000. */
-export const MAX_CHUNK_INDEX = 49_999;
+/** A chunk is written every few seconds (about 17,000 in a day), and each resume skips some indexes. */
+export const MAX_CHUNK_INDEX = 999_999;
+/**
+ * Indexes left free when a recording is resumed. Text from the earlier part that
+ * is still queued on another device then fits before the new text instead of
+ * overwriting it (1,000 chunks is over 80 minutes of speech).
+ */
+export const RESUME_INDEX_GAP = 1_000;
 export const MAX_CHUNK_CHARS = 200_000;
 
 const seconds = z.number().int().min(0).max(MAX_RECORDING_SECONDS);
@@ -85,6 +91,35 @@ export const finalizeRecordingSchema = z.object({
 });
 
 export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
+
+/** Recovery (src/server/actions/recovery.ts). */
+export const MAX_LOCAL_RECORDINGS = 200;
+
+/** Asks for the recordings in progress, plus the state of those with data in this browser. */
+export const recoverableRecordingsSchema = z.object({
+  localIds: z.array(idSchema).max(MAX_LOCAL_RECORDINGS),
+});
+
+export const heartbeatSchema = z.object({ recordingId: idSchema });
+
+/** Takes over an unfinished recording. */
+export const claimRecordingSchema = z.object({
+  recordingId: idSchema,
+  /** The last activity time this browser wrote, if any. */
+  knownActivityAt: z.iso.datetime({ offset: true }).nullable(),
+});
+
+export interface RecoverableRecording {
+  id: string;
+  title: string;
+  createdAt: string;
+  status: "ready" | "processing" | "recording";
+  duration: number;
+  /** When a recorder last marked it active. */
+  activityAt: string;
+  /** Active so recently that a recorder may still be running. */
+  recentlyActive: boolean;
+}
 
 /** POST /api/ai/chat. The server loads the transcript and history itself. */
 export const MAX_AI_MESSAGE_CHARS = 2_000;

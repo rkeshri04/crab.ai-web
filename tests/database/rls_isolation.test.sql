@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(43);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -141,6 +141,13 @@ select lives_ok($$ select public.finalize_recording('10000000-0000-0000-0000-000
                 'owner saves the recording again');
 select is((select summary from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'), null,
           'saving again clears the old summary');
+
+insert into public.recordings (id, user_id, title) values
+  ('10000000-0000-0000-0000-00000000000c', 'aaaaaaaa-0000-0000-0000-000000000001', 'Resumed');
+insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time) values
+  ('10000000-0000-0000-0000-00000000000c', 1000, 'starts late', 0, 5);
+select ok(public.get_dashboard_data()::text like '%starts late%',
+          'the preview is the first chunk even when there is no chunk 0');
 
 select * from finish();
 rollback;
