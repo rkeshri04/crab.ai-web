@@ -1,122 +1,132 @@
-// IndexedDB storage for a live session's transcript chunks, kept until Stop & Save succeeds.
+// IndexedDB storage for a recording's transcript chunks. It is the upload queue:
+// each chunk stays here until Stop & Save succeeds.
 
-export const DB_NAME = "crab_lecture_db";
-export const DB_VERSION = 1;
-export const RECORDINGS_STORE = "recordings";
-export const CHUNKS_STORE = "chunks";
+import type { FinalChunk } from "@/lib/validation";
+import type { ChunkStore } from "./chunkSync";
+import type { TranscriptSegment } from "./transcriptBuffer";
 
-export type ChunkStatus = "pending" | "synced";
+const DB_NAME = "crab_lecture_db";
+// Version 2 added CHUNKS_STORE. The version 1 stores ("recordings", "chunks")
+// are keyed by a local id that can't be matched to a recording; they're left alone.
+const DB_VERSION = 2;
+const CHUNKS_STORE = "transcript_chunks";
 
-export interface ChunkRecord {
-  id?: number;
-  recordingId: string; // local recording session id
-  sequence: number; // order of the chunk
+interface StoredChunk {
+  /** The recording's id in Supabase. */
+  recordingId: string;
+  /** Fixed when the chunk is created; (recordingId, chunkIndex) is the key here and in the database. */
+  chunkIndex: number;
   text: string;
-  createdAt: number;
-  status: ChunkStatus;
-  // start and end time in seconds from the beginning of the recording
-  startTime?: number;
-  endTime?: number;
+  startTime: number;
+  endTime: number;
+  /** "synced" once the server has it. */
+  status: "pending" | "synced";
 }
 
-export interface RecordingRecordMeta {
-  id?: number;
-  recordingId: string; // local recording session id
-  title: string;
-  language: string;
-  createdAt: number;
-}
+let connection: Promise<IDBDatabase> | null = null;
 
-export function openIndexedDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+function openDatabase(): Promise<IDBDatabase> {
+  connection ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
+    let abandoned = false;
 
     request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(CHUNKS_STORE)) {
+        request.result.createObjectStore(CHUNKS_STORE, { keyPath: ["recordingId", "chunkIndex"] });
+      }
+    };
+    request.onsuccess = () => {
       const db = request.result;
-
-      if (!db.objectStoreNames.contains(RECORDINGS_STORE)) {
-        const store = db.createObjectStore(RECORDINGS_STORE, { keyPath: "id", autoIncrement: true });
-        store.createIndex("by_recordingId", "recordingId", { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(CHUNKS_STORE)) {
-        const store = db.createObjectStore(CHUNKS_STORE, { keyPath: "id", autoIncrement: true });
-        store.createIndex("by_recordingId", "recordingId", { unique: false });
-        store.createIndex("by_status", "status", { unique: false });
-      }
+      if (abandoned) return db.close();
+      // Let a newer version of the app, open in another tab, upgrade the database.
+      db.onversionchange = () => {
+        db.close();
+        connection = null;
+      };
+      resolve(db);
     };
-
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
-  });
-}
-
-export async function addChunk(chunk: ChunkRecord): Promise<number> {
-  const db = await openIndexedDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(CHUNKS_STORE, "readwrite");
-    const store = tx.objectStore(CHUNKS_STORE);
-    const req = store.add(chunk);
-    req.onsuccess = () => resolve(req.result as number);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-export async function getChunksForRecording(recordingId: string): Promise<ChunkRecord[]> {
-  const db = await openIndexedDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(CHUNKS_STORE, "readonly");
-    const store = tx.objectStore(CHUNKS_STORE);
-    const index = store.index("by_recordingId");
-    const req = index.getAll(recordingId);
-    req.onsuccess = () => resolve(req.result as ChunkRecord[]);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-export async function clearRecordingData(recordingId: string): Promise<void> {
-  const db = await openIndexedDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([RECORDINGS_STORE, CHUNKS_STORE], "readwrite");
-    const chunksStore = tx.objectStore(CHUNKS_STORE);
-
-    // delete all chunks for this recording
-    const index = chunksStore.index("by_recordingId");
-    const range = IDBKeyRange.only(recordingId);
-    const req = index.openCursor(range);
-
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (cursor) {
-        cursor.delete();
-        cursor.continue();
-      }
+    request.onblocked = () => {
+      abandoned = true;
+      reject(new Error("Local storage is in use by an older tab of this app."));
     };
+  }).catch((error: unknown) => {
+    connection = null; // try again next time
+    throw error;
+  });
+  return connection;
+}
 
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+/**
+ * Runs `body` in one transaction and resolves with its result once the
+ * transaction has committed.
+ */
+async function transact<T>(mode: IDBTransactionMode, body: (store: IDBObjectStore, done: (result: T) => void) => void): Promise<T> {
+  const db = await openDatabase();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(CHUNKS_STORE, mode);
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error ?? new Error("Local storage transaction aborted."));
+    body(tx.objectStore(CHUNKS_STORE), (value) => {
+      result = value;
+    });
   });
 }
 
-export async function addRecordingMeta(meta: RecordingRecordMeta): Promise<number> {
-  const db = await openIndexedDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
-    const store = tx.objectStore(RECORDINGS_STORE);
-    const req = store.add(meta);
-    req.onsuccess = () => resolve(req.result as number);
-    req.onerror = () => reject(req.error);
-  });
+/** Every key of one recording. */
+const keysOf = (recordingId: string) => IDBKeyRange.bound([recordingId, 0], [recordingId, Number.MAX_SAFE_INTEGER]);
+
+export interface LocalChunkStore extends ChunkStore {
+  /** Saves new text as the recording's next chunk. */
+  append(segment: TranscriptSegment): Promise<void>;
+  /** Deletes the recording's local data. Only after the server has all of it. */
+  clear(): Promise<void>;
 }
 
-export async function getRecordingMeta(recordingId: string): Promise<RecordingRecordMeta | undefined> {
-  const db = await openIndexedDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(RECORDINGS_STORE, "readonly");
-    const store = tx.objectStore(RECORDINGS_STORE);
-    const index = store.index("by_recordingId");
-    const req = index.get(recordingId);
-    req.onsuccess = () => resolve(req.result as RecordingRecordMeta | undefined);
-    req.onerror = () => reject(req.error);
-  });
+export function localChunkStore(recordingId: string): LocalChunkStore {
+  return {
+    append(segment) {
+      return transact<void>("readwrite", (store) => {
+        // The next index is read in the same transaction as the write, so two
+        // writers can't claim the same one.
+        const last = store.openKeyCursor(keysOf(recordingId), "prev");
+        last.onsuccess = () => {
+          const key = last.result?.primaryKey as [string, number] | undefined;
+          const chunk: StoredChunk = { recordingId, chunkIndex: key ? key[1] + 1 : 0, ...segment, status: "pending" };
+          store.add(chunk);
+        };
+      });
+    },
+
+    pending() {
+      return transact<FinalChunk[]>("readonly", (store, done) => {
+        // Keys sort by chunk index within a recording.
+        const all = store.getAll(keysOf(recordingId));
+        all.onsuccess = () =>
+          done(
+            (all.result as StoredChunk[])
+              .filter((c) => c.status === "pending")
+              .map((c) => ({ chunk_index: c.chunkIndex, transcript: c.text, start_time: c.startTime, end_time: c.endTime })),
+          );
+      });
+    },
+
+    markSynced(chunks) {
+      return transact<void>("readwrite", (store) => {
+        for (const { chunk_index } of chunks) {
+          const found = store.get([recordingId, chunk_index]);
+          found.onsuccess = () => {
+            if (found.result) store.put({ ...(found.result as StoredChunk), status: "synced" });
+          };
+        }
+      });
+    },
+
+    clear() {
+      return transact<void>("readwrite", (store) => {
+        store.delete(keysOf(recordingId));
+      });
+    },
+  };
 }

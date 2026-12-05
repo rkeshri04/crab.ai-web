@@ -45,15 +45,18 @@ export function parseChatMessages(value: unknown): ChatMessage[] {
   return parsed.success ? parsed.data : [];
 }
 
-/** Stop & Save: what the live session sends to the finalizeRecording action (limits match the DB). */
+/** Transcript chunks as the live session sends them (appendChunks, finalizeRecording). */
 export const MAX_RECORDING_SECONDS = 86_400;
+/** Chunks in one request (matches finalize_recording). */
 export const MAX_CHUNKS = 5_000;
+/** A chunk is written every few seconds, so a day-long recording needs about 17,000. */
+export const MAX_CHUNK_INDEX = 49_999;
 export const MAX_CHUNK_CHARS = 200_000;
 
 const seconds = z.number().int().min(0).max(MAX_RECORDING_SECONDS);
 
 export const finalChunkSchema = z.object({
-  chunk_index: z.number().int().min(0).max(MAX_CHUNKS - 1),
+  chunk_index: z.number().int().min(0).max(MAX_CHUNK_INDEX),
   transcript: z.string().max(MAX_CHUNK_CHARS),
   start_time: seconds,
   end_time: seconds,
@@ -61,16 +64,25 @@ export const finalChunkSchema = z.object({
 
 export type FinalChunk = z.infer<typeof finalChunkSchema>;
 
-export const finalizeRecordingSchema = z
-  .object({
-    recordingId: idSchema,
-    seconds,
-    chunks: z.array(finalChunkSchema).max(MAX_CHUNKS, "Too many transcript chunks."),
-  })
-  .refine((v) => new Set(v.chunks.map((c) => c.chunk_index)).size === v.chunks.length, {
-    message: "Duplicate chunk index.",
-    path: ["chunks"],
-  });
+const chunkList = z
+  .array(finalChunkSchema)
+  .max(MAX_CHUNKS, "Too many transcript chunks.")
+  .refine((chunks) => new Set(chunks.map((c) => c.chunk_index)).size === chunks.length, "Duplicate chunk index.");
+
+/** During the recording: chunks to store while it stays in progress. */
+export const appendChunksSchema = z.object({
+  recordingId: idSchema,
+  chunks: chunkList.min(1, "No transcript chunks."),
+});
+
+export type AppendChunksInput = z.input<typeof appendChunksSchema>;
+
+/** Stop & Save: the chunks not uploaded yet (possibly none) and the final duration. */
+export const finalizeRecordingSchema = z.object({
+  recordingId: idSchema,
+  seconds,
+  chunks: chunkList,
+});
 
 export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
 

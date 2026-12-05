@@ -42,11 +42,11 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts`, `src/lib/supabase/proxy.ts`, `src/lib/csp.ts` | Runs before every page and Server Action. Verifies and refreshes the Supabase session, sends logged-out visitors away from protected pages, sets a per-request nonce CSP. |
 | Server Components | `src/app/**/layout.tsx`, `page.tsx` | Read data on the server and render the first HTML. |
-| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, finalize recording). |
+| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize recording). |
 | Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
 | Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
 | Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
-| Recording engine | `src/lib/recording/` | Web Speech API wrapper and IndexedDB buffer for a live session. |
+| Recording engine | `src/lib/recording/` | Web Speech API wrapper, IndexedDB queue, upload and leave warning for a live session. |
 | Supabase | `supabase/migrations/` | Auth, tables, RLS policies and the RPCs. |
 | AI worker | `workers/ai/` | Holds the model call. Only the Next.js server can call it. |
 
@@ -169,7 +169,7 @@ redirects. A database trigger (`handle_new_user_profile`) creates the user's
 | --- | --- | --- |
 | Folders + recordings list | `(app)` layout → `loadDashboard()` | `get_dashboard_data()` RPC, parsed with zod (`dashboardDataSchema`). |
 | Same list, after a change | `UserDataProvider.refreshDashboard()` | Same RPC from the browser client. |
-| One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found or not yours → `notFound()`. |
+| One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, all its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found or not yours → `notFound()`. |
 
 ### Writes
 
@@ -182,9 +182,11 @@ thrown, so the message survives production builds).
 | --- | --- |
 | `createFolder(name)` | Inserts a top-level folder. |
 | `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
-| `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts all chunks and sets the recording to `ready` with its duration, in one transaction. |
+| `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
+| `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts the chunks not uploaded yet and sets the recording to `ready` with its duration, in one transaction. |
 
-After a write the client calls `refreshDashboard()` to pick up the change.
+After a write the client calls `refreshDashboard()` to pick up the change
+(except `appendChunks`, which runs during the recording).
 
 ## Recording lifecycle
 
@@ -195,7 +197,7 @@ sequenceDiagram
   participant SA as Server Actions
   participant LS as live-session store
   participant R as RecordingSession
-  participant LT as handleLiveTranscribe
+  participant RC as recorder
   participant I as IndexedDB
   participant DB as Postgres
 
@@ -204,33 +206,46 @@ sequenceDiagram
   SA-->>D: { id }
   D->>LS: startLiveSession({ recordingId, title, language })
   D->>R: router.push("/recording")
-  R->>LT: start (Web Speech API, continuous)
-  loop while recording
-    LT-->>R: onTextUpdate (final + interim text)
-    LT->>I: every 30 s: new final text as a chunk
+  R->>RC: startRecorder (Web Speech API, continuous)
+  loop every 5 s, and when the page is hidden
+    RC->>I: new final text as a chunk (pending)
+    RC->>SA: appendChunks(pending)
+    SA->>DB: upsert chunks (status stays recording)
+    RC->>I: mark synced
   end
-  R->>LT: Stop & Save → stop()
-  R->>I: collectChunks (flush, read back in order)
-  R->>SA: finalizeRecording({ recordingId, seconds, chunks })
+  R->>RC: Stop & Save → save()
+  RC->>I: save the last text, upload, read what is still pending
+  RC->>SA: finalizeRecording(pending)
   SA->>DB: finalize_recording() — chunks + status ready
-  R->>I: clearLocalSession (only after success)
+  RC->>I: delete local data (only after success)
   R->>D: endLiveSession → "/" → refreshDashboard()
 ```
 
 - **Handing over the session.** `src/lib/live-session.ts` is a tiny in-memory
   store (`useSyncExternalStore`). Reloading `/recording` loses it, and the page
   sends the user back to `/`.
-- **Transcription.** `src/lib/recording/handleLiveTranscribe.ts` wraps the
-  browser's `SpeechRecognition`, restarts it when the browser ends it, and
-  switches language without losing text (it flushes first, then restarts the
-  recognizer).
-- **Local buffer.** `src/lib/recording/indexedDb.ts` stores chunks in the
-  `crab_lecture_db` database so text survives until the server has it.
-  `localChunks.ts` turns them into `chunks` rows on Stop & Save and clears them
-  afterwards.
+- **Recorder.** `src/lib/recording/recorder.ts` ties the pieces below together;
+  the screen only calls it.
+- **Transcription.** `handleLiveTranscribe.ts` wraps the browser's
+  `SpeechRecognition`, restarts it when the browser ends it, and switches
+  language without losing text (it flushes first, then restarts the
+  recognizer). Every 5 s it turns new final text into a chunk with the times it
+  was spoken (`transcriptBuffer.ts`).
+- **Local queue.** `indexedDb.ts` stores chunks in the `crab_lecture_db`
+  database under `(recordingId, chunkIndex)`. The index is fixed when the chunk
+  is written, and is the same key the database uses.
+- **Upload.** `chunkSync.ts` sends pending chunks in batches, one run at a
+  time. A failed upload stays pending and is retried on the next flush. Retries
+  are safe because chunks are upserted by index.
 - **Saving.** If `finalizeRecording` fails, the button re-enables and the local
-  chunks stay, so the user can retry; retries are safe because chunks are
-  upserted by index.
+  chunks stay, so the user can retry.
+- **Leaving.** `useLeaveGuard.ts` makes the browser prompt before the tab is
+  closed or reloaded, and asks before the Back button leaves the screen. A
+  recording left that way stays in `recording` with the text uploaded so far.
+  Nothing resumes or finishes it yet, and text that wasn't uploaded stays in
+  IndexedDB (see [plan.md](plan.md)).
+- **Reading it back.** Chunks are read page by page (`src/server/chunks.ts`) and
+  grouped into paragraphs of about 30 s (`src/lib/transcript.ts`).
 
 ## AI assistant lifecycle
 
@@ -365,13 +380,14 @@ src/
   hooks/useAuth.tsx            useAuth() contract
   lib/
     supabase/                  browser, server and proxy clients; DB types
-    recording/                 speech recognition + IndexedDB buffer
+    recording/                 recorder: speech recognition, IndexedDB queue, upload
     validation.ts              zod schemas shared by client, actions and route
     dashboard.ts               RPC schema and display formatting
-    env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
+    transcript.ts, env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
   server/
     auth.ts                    getCurrentUser()
     queries.ts                 loadDashboard(), getRecordingDetail()
+    chunks.ts                  loadChunks()
     ai.ts                      askWorker()
-    actions/                   createFolder, createRecording, finalizeRecording
+    actions/                   createFolder, createRecording, appendChunks, finalizeRecording
 ```

@@ -4,8 +4,8 @@ Crab.ai records lectures and meetings in the browser, transcribes them live, and
 lets you ask an AI assistant about each transcript.
 
 - **Live transcription** with the browser's Web Speech API (English, Spanish,
-  French, German, Japanese), saved locally in IndexedDB while recording so
-  nothing is lost before Stop & Save.
+  French, German, Japanese), queued in IndexedDB and uploaded every few seconds
+  while recording.
 - **Folders and recordings** on a dashboard, with the full transcript of each recording.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
@@ -114,10 +114,11 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
 - **Writes** go through Server Actions (`src/server/actions/`). Each one checks
   the session, validates its input with zod (`src/lib/validation.ts`) and queries
   as the user, so RLS applies.
-- **Recording:** while recording, the transcript is saved to IndexedDB every 30
-  seconds. Stop & Save calls `finalizeRecording`, which stores all chunks and
-  marks the recording ready in one transaction (`finalize_recording` RPC). The
-  local copy is cleared only after that succeeds.
+- **Recording:** every 5 seconds, and when the page is hidden, new text is saved
+  to IndexedDB and uploaded (`appendChunks`). Stop & Save calls
+  `finalizeRecording`, which stores whatever is left and marks the recording
+  ready in one transaction (`finalize_recording` RPC). The local copy is cleared
+  only after that succeeds. Closing, reloading or going Back asks first.
 
 ### AI assistant
 - The browser sends `POST /api/ai/chat` with only `{ recordingId, message }`.

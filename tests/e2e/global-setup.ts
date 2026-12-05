@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/lib/supabase/database.types";
 import { resolveSupabase } from "./support/env";
-import { ids, PASSWORD, transcripts, users, type UserKey } from "./support/data";
+import { ids, LONG_RECORDING_CHUNKS, PASSWORD, transcripts, users, type UserKey } from "./support/data";
 
 /**
  * Resets and seeds the E2E data set. Runs once per `playwright test`.
@@ -52,6 +52,7 @@ export default async function globalSetup() {
       { id: ids.riley.folder, user_id: uid.riley, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.sessionDesktop.folder, user_id: uid.sessionDesktop, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.sessionMobile.folder, user_id: uid.sessionMobile, name: "Recordings", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.uma.folder, user_id: uid.uma, name: "Reliability", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.ava.folder, user_id: uid.ava, name: "Biology", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.otto.folder, user_id: uid.otto, name: "Misc", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.nina.folder, user_id: uid.nina, name: "Drafts", created_at: "2026-01-10T14:00:00Z" },
@@ -64,6 +65,7 @@ export default async function globalSetup() {
       { id: ids.alice.biology, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Intro to Biology", language: "en", status: "ready", duration: 754, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.alice.cells, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Cell Structure", language: "es", status: "ready", duration: 1260, created_at: "2026-01-13T20:00:00Z" },
       { id: ids.alice.ethics, user_id: uid.alice, folder_id: ids.alice.seminars, title: "Ethics Seminar", language: "en", status: "ready", duration: 300, created_at: "2026-01-14T21:15:00Z" },
+      { id: ids.uma.longRecording, user_id: uid.uma, folder_id: ids.uma.folder, title: "Very Long Lecture", language: "en", status: "ready", duration: 6000, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
     ]),
   );
@@ -77,6 +79,8 @@ export default async function globalSetup() {
       ...chunkRows(ids.alice.cells, transcripts.cells),
       ...chunkRows(ids.alice.ethics, transcripts.ethics),
       ...chunkRows(ids.ava.recording, transcripts.ava),
+      // More chunks than one API page returns.
+      ...chunkRows(ids.uma.longRecording, Array.from({ length: LONG_RECORDING_CHUNKS }, (_, i) => `part-${i}.`)),
     ]),
   );
 

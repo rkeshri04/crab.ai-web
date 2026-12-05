@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiChatRequestSchema, finalizeRecordingSchema, folderNameSchema, idSchema, newRecordingSchema, parseChatMessages } from "@/lib/validation";
+import { aiChatRequestSchema, appendChunksSchema, MAX_CHUNK_INDEX, finalizeRecordingSchema, folderNameSchema, idSchema, newRecordingSchema, parseChatMessages } from "@/lib/validation";
 
 const folderId = "a1000000-0000-4000-8000-000000000001";
 
@@ -107,5 +107,22 @@ describe("aiChatRequestSchema", () => {
   it("ignores a client-supplied transcript or history", () => {
     const parsed = aiChatRequestSchema.parse({ recordingId: folderId, message: "Hi", transcript: "fake", history: [] });
     expect(parsed).toEqual({ recordingId: folderId, message: "Hi" });
+  });
+});
+
+describe("appendChunksSchema", () => {
+  const chunk = (chunk_index: number) => ({ chunk_index, transcript: "t", start_time: 0, end_time: 5 });
+  const parse = (chunks: unknown[]) => appendChunksSchema.safeParse({ recordingId: folderId, chunks });
+
+  it("accepts chunk indexes of a day-long recording", () => {
+    expect(parse([chunk(0), chunk(MAX_CHUNK_INDEX)]).success).toBe(true);
+  });
+
+  it.each([
+    ["no chunks", []],
+    ["a repeated index", [chunk(1), chunk(1)]],
+    ["an index past the limit", [chunk(MAX_CHUNK_INDEX + 1)]],
+  ])("rejects %s", (_, chunks) => {
+    expect(parse(chunks).success).toBe(false);
   });
 });

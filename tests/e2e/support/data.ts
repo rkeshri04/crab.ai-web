@@ -16,6 +16,8 @@ export const users = {
   mia: { email: "mia@e2e.test", fullName: "Mia Maker" },
   /** Runs the full live-recording flow. */
   riley: { email: "riley@e2e.test", fullName: "Riley Recorder" },
+  /** Exercises what protects a recording in progress (reliability.spec.ts). */
+  uma: { email: "uma@e2e.test", fullName: "Uma Uploader" },
   /** Starts (but never saves) a live session for the session screenshot, per viewport. */
   sessionDesktop: { email: "session-desktop@e2e.test", fullName: "Sam Session" },
   sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
@@ -40,6 +42,7 @@ export const ids = {
     ethics: "a2000000-0000-4000-8000-000000000003",
   },
   riley: { folder: "b1000000-0000-4000-8000-000000000001" },
+  uma: { folder: "f1000000-0000-4000-8000-000000000001", longRecording: "f2000000-0000-4000-8000-000000000001" },
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
   ava: {
@@ -60,6 +63,9 @@ export const transcripts = {
   ethics: ["This seminar discusses consequentialism versus deontology, with examples from medical ethics."],
   ava: ["The mitochondria is the powerhouse of the cell. ATP is produced through cellular respiration."],
 };
+
+/** Chunks in Uma's seeded long recording. */
+export const LONG_RECORDING_CHUNKS = 1_200;
 
 /** The fixed "now" for every test: 10:00 in New York, so the greeting is "Good morning". */
 export const FIXED_NOW = new Date("2026-01-15T10:00:00-05:00");

@@ -3,7 +3,7 @@
 import "server-only";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { finalizeRecordingSchema, newRecordingSchema } from "@/lib/validation";
+import { appendChunksSchema, finalizeRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
 import { pregenerateSummary } from "@/server/summary";
 import { SIGNED_OUT, type ActionResult } from "./result";
@@ -48,8 +48,49 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
 }
 
 /**
- * Stop & Save: stores the live session's transcript chunks and marks the
- * recording ready, in one transaction (finalize_recording RPC).
+ * During the recording: stores transcript chunks and leaves the recording in
+ * progress. Retrying is safe: chunks are upserted by chunk index.
+ */
+export async function appendChunks(input: unknown): Promise<ActionResult<null>> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+
+  const parsed = appendChunksSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid transcript." };
+  const { recordingId, chunks } = parsed.data;
+
+  const supabase = await createClient();
+  const failed = { error: "Couldn't upload the transcript." };
+
+  // A saved recording is only changed by finalize_recording, which also rebuilds
+  // its filtered transcript and summary.
+  const { data: recording, error: lookupError } = await supabase
+    .from("recordings")
+    .select("status")
+    .eq("id", recordingId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (lookupError) {
+    console.error("appendChunks: recording lookup failed", lookupError);
+    return failed;
+  }
+  if (!recording) return { error: "That recording no longer exists." };
+  if (recording.status !== "recording") return { error: "That recording has already been saved." };
+
+  const { error } = await supabase.from("chunks").upsert(
+    chunks.map((chunk) => ({ ...chunk, recording_id: recordingId })),
+    { onConflict: "recording_id,chunk_index" },
+  );
+  if (error) {
+    console.error("appendChunks failed", error);
+    return failed;
+  }
+  return { data: null };
+}
+
+/**
+ * Stop & Save: stores the chunks not uploaded yet and marks the recording
+ * ready, in one transaction (finalize_recording RPC).
  * Retrying with the same chunks is safe: they're upserted by chunk index.
  */
 export async function finalizeRecording(input: unknown): Promise<ActionResult<null>> {

@@ -1,32 +1,36 @@
 import { useState, useEffect, useRef } from "react";
-import { handleLiveTranscribe, LiveLanguage, type LiveTranscribeSession } from "@/lib/recording/handleLiveTranscribe";
-import { clearLocalSession, collectChunks } from "@/lib/recording/localChunks";
+import type { LiveLanguage } from "@/lib/recording/handleLiveTranscribe";
+import { startRecorder, type Recorder } from "@/lib/recording/recorder";
+import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
 import type { FinalChunk } from "@/lib/validation";
 import { Waveform } from "@/components/recordings/Waveform";
 import { RecordingHeader } from "@/components/recordings/RecordingHeader";
 import { TranscriptArea } from "@/components/recordings/TranscriptArea";
 import { StopRecordingDialog } from "@/components/recordings/StopRecordingDialog";
+import { LeaveRecordingDialog } from "@/components/recordings/LeaveRecordingDialog";
 
 interface RecordingSessionProps {
   title: string;
   language: string;
   recordingId: string;
-  onStop: () => void;
+  /** Leaves the screen: after a successful save, or when the user abandons the recording. */
+  onExit: () => void;
+  /** Stores chunks during the recording (the appendChunks Server Action). Must be a stable function. */
+  onUpload: (recordingId: string, chunks: FinalChunk[]) => Promise<void>;
   /**
-   * Saves the transcript on Stop & Save (the finalizeRecording Server Action).
+   * Saves the recording on Stop & Save (the finalizeRecording Server Action).
    * Throws on failure, which re-enables the button.
    */
   onSave: (input: { recordingId: string; seconds: number; chunks: FinalChunk[] }) => Promise<void>;
 }
 
-export function RecordingSession({ title, language, recordingId, onStop, onSave }: RecordingSessionProps) {
+export function RecordingSession({ title, language, recordingId, onExit, onUpload, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [isStopping, setIsStopping] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [liveSession, setLiveSession] = useState<LiveTranscribeSession | null>(null);
   const [currentLanguage, setCurrentLanguage] = useState<LiveLanguage>(language as LiveLanguage);
+  const leaveGuard = useLeaveGuard();
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -35,11 +39,10 @@ export function RecordingSession({ title, language, recordingId, onStop, onSave 
     return () => clearInterval(interval);
   }, []);
 
-  // Starts live transcription once; a language change reuses the same session.
-  // React Strict Mode (dev) unmounts and remounts once on start, so the stop is
-  // deferred a tick and that remount keeps the session instead of starting a
-  // second recognizer.
-  const sessionRef = useRef<LiveTranscribeSession | null>(null);
+  // Starts the recorder once; a language change reuses it. React Strict Mode
+  // (dev) unmounts and remounts once on start, so the stop is deferred a tick and
+  // that remount keeps the recorder instead of starting a second one.
+  const recorderRef = useRef<Recorder | null>(null);
   const pendingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -47,40 +50,31 @@ export function RecordingSession({ title, language, recordingId, onStop, onSave 
       clearTimeout(pendingStopRef.current);
       pendingStopRef.current = null;
     } else {
-      const session = handleLiveTranscribe({
-        title,
+      recorderRef.current = startRecorder({
+        recordingId,
         language: language as LiveLanguage,
-        callbacks: {
-          onTextUpdate: (text) => setTranscript(text),
-        },
+        upload: (chunks) => onUpload(recordingId, chunks),
+        onTextUpdate: setTranscript,
       });
-      sessionRef.current = session;
-      if (session) {
-        // Syncing with an external system (the speech recognizer) is what this effect is for.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSessionId(session.id);
-        setLiveSession(session);
-      }
     }
 
     return () => {
-      const session = sessionRef.current;
+      const recorder = recorderRef.current;
       pendingStopRef.current = setTimeout(() => {
         pendingStopRef.current = null;
-        sessionRef.current = null;
-        void session?.stop();
+        recorderRef.current = null;
+        void recorder?.stop();
       }, 0);
     };
-  }, [title, language]);
+  }, [recordingId, language, onUpload]);
 
-  async function handleSyncToSupabase() {
+  async function save() {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
     setIsStopping(true);
     try {
-      if (!sessionId || !recordingId) return;
-      const chunks = await collectChunks(sessionId, liveSession);
-      await onSave({ recordingId, seconds, chunks });
-      await clearLocalSession(sessionId); // only after the server has the data
-      onStop();
+      await recorder.save((chunks) => onSave({ recordingId, seconds, chunks }));
+      onExit();
     } catch (err) {
       console.error("Failed to save the recording", err);
       setIsStopping(false);
@@ -93,8 +87,7 @@ export function RecordingSession({ title, language, recordingId, onStop, onSave 
 
   const handleConfirmStop = async () => {
     setShowConfirm(false);
-    await liveSession?.stop();
-    await handleSyncToSupabase();
+    await save();
   };
 
   const handleCancelStop = () => {
@@ -104,9 +97,7 @@ export function RecordingSession({ title, language, recordingId, onStop, onSave 
   const handleLanguageChange = async (lang: string) => {
     const casted = lang as LiveLanguage;
     setCurrentLanguage(casted);
-    if (liveSession) {
-      await liveSession.changeLanguage(casted);
-    }
+    await recorderRef.current?.changeLanguage(casted);
   };
 
   return (
@@ -133,6 +124,7 @@ export function RecordingSession({ title, language, recordingId, onStop, onSave 
           onConfirm={handleConfirmStop}
           isStopping={isStopping}
         />
+        <LeaveRecordingDialog open={leaveGuard.leaveRequested} onStay={leaveGuard.stay} onLeave={onExit} />
       </div>
     </div>
   );
