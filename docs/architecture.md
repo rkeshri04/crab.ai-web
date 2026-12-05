@@ -426,12 +426,27 @@ private.inappropriate_words   (no API access)
 | Object | Purpose |
 | --- | --- |
 | `folders`, `recordings`, `chunks`, `ai_conversations`, `profiles` | App data. CHECK constraints mirror the zod limits (name ≤ 100, title ≤ 200, language in the 5 supported codes, duration ≤ 24 h, chunk ≤ 200,000 chars). |
-| `get_dashboard_data()` | `SECURITY INVOKER`. Returns the caller's folders and recordings (with a transcript preview) as one JSON object. |
-| `delete_folder(id)` | `SECURITY INVOKER`. Deletes a folder and its subfolders after moving their recordings to its parent. |
-| `check_folder_parent` (trigger) | No cycles, at most 10 levels, parent of the same user. A unique index keeps sibling names apart. |
+| `get_dashboard_data()` | `SECURITY INVOKER`. Returns the caller's folders and recordings that aren't in Trash (with a transcript preview) as one JSON object. |
+| `delete_folder(id)` | `SECURITY INVOKER`. Deletes a folder and its subfolders after moving their recordings to its parent. To be dropped once the app uses Trash. |
+| `check_folder_parent` (trigger) | No cycles, at most 10 levels, parent of the same user and not in Trash. A unique index keeps the names of siblings outside Trash apart. |
+| `check_recording_folder` (trigger) | No recording is created in or moved into a folder in Trash. |
+| `trash_folder(id)`, `trash_recording(id)` | `SECURITY DEFINER`. Move an item, with everything in it, to Trash. Raise `CF003` while a recording is live. |
+| `restore_from_trash(id)`, `delete_forever(id)`, `empty_trash()` | `SECURITY DEFINER`. Bring an entry back, or delete one or all for good. |
+| `get_trash()` | `SECURITY INVOKER`. The caller's Trash entries, newest first, as JSON. |
+| `private.purge_trash()` | Deletes entries older than 30 days. Run daily by the `purge-trash` job (`pg_cron`); no API role can call it. |
 | `finalize_recording(id, duration, chunks)` | `SECURITY INVOKER`. Locks the recording, upserts chunks, marks it ready. Raises `P0002` if the recording isn't the caller's. |
 | `filter_inappropriate_words(text)` | `SECURITY DEFINER` so it can read the private word list, which the API never exposes. |
 | `private.is_own_folder(id)` | Helper the folder policies use to check that a parent folder is the caller's. |
+
+### Trash
+
+The database side of Trash is in place; the app doesn't use it yet (Phases 7–8
+of the [plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash)).
+Deleting marks rows instead of removing them: `deleted_at` is when, and
+`deleted_with` is the id of the item the user deleted. That item is the Trash
+entry, and everything marked with its id is restored or removed with it. Users
+have no column privilege on either, so only the functions above write them. A
+new column on `folders` or `recordings` needs its own `insert` / `update` grant.
 
 The app only ever uses the **publishable** key. `src/lib/env.ts` refuses to
 start with a secret or `service_role` key, so every query is bound by RLS.

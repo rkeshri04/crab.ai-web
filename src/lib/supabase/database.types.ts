@@ -85,6 +85,8 @@ export type Database = {
       folders: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deleted_with: string | null
           id: string
           name: string
           parent_id: string | null
@@ -93,6 +95,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_with?: string | null
           id?: string
           name: string
           parent_id?: string | null
@@ -101,6 +105,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_with?: string | null
           id?: string
           name?: string
           parent_id?: string | null
@@ -173,6 +179,8 @@ export type Database = {
       recordings: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deleted_with: string | null
           duration: number | null
           folder_id: string | null
           id: string
@@ -184,6 +192,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_with?: string | null
           duration?: number | null
           folder_id?: string | null
           id?: string
@@ -195,6 +205,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_with?: string | null
           duration?: number | null
           folder_id?: string | null
           id?: string
@@ -220,6 +232,8 @@ export type Database = {
     }
     Functions: {
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
+      delete_forever: { Args: { p_id: string }; Returns: undefined }
+      empty_trash: { Args: never; Returns: undefined }
       filter_inappropriate_words: { Args: { p_text: string }; Returns: string }
       finalize_recording: {
         Args: { p_chunks: Json; p_duration: number; p_recording_id: string }
@@ -228,10 +242,14 @@ export type Database = {
       get_dashboard_data:
         | { Args: never; Returns: Json }
         | { Args: { p_user_id: string }; Returns: Json }
+      get_trash: { Args: never; Returns: Json }
+      restore_from_trash: { Args: { p_id: string }; Returns: Json }
       save_recording_summary: {
         Args: { p_recording_id: string; p_summary: string }
         Returns: undefined
       }
+      trash_folder: { Args: { p_folder_id: string }; Returns: undefined }
+      trash_recording: { Args: { p_recording_id: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

@@ -1,11 +1,14 @@
 # Plan: nested folders
 
-Status: **final**. Phase 1 is completed and pushed to the hosted project, and
-Phases 2, 3, 4 and 5 are completed.
+Status: **agreed**. Phase 1 is completed and pushed to the hosted project, and
+Phases 2 to 5 are completed. Of [Phases 6–8](#phases-68-deleting-recordings-and-trash),
+deleting recordings and Trash, Phase 6 is written and tested locally but not yet
+pushed to the hosted project; Phases 7 and 8 are not started.
 
 Goal: a user can create folders inside folders (`test-a / sub-a / …`), as many
 as they like, and record into any of them. Folders can be renamed, moved and
-deleted from both the sidebar and the dashboard.
+deleted from both the sidebar and the dashboard. Phases 6–8 add deleting
+recordings, and make every deletion recoverable.
 
 See [architecture.md](../architecture.md) for how the app works today.
 
@@ -17,8 +20,16 @@ See [architecture.md](../architecture.md) for how the app works today.
 | 2 | Two sibling folders with the same name | Rejected. |
 | 3 | What `/` shows | Top-level folders, then all recordings. Replaces "first folder is auto-selected". |
 | 4 | Does a folder page include its subfolders' recordings? | No, direct only. Folder card counts include subfolders. |
-| 5 | Deleting a folder | Deletes it and its subfolders. **Every recording is kept**, moved to the deleted folder's parent. Asks for confirmation. |
+| 5 | Deleting a folder | Deletes it and its subfolders. **Every recording is kept**, moved to the deleted folder's parent. Asks for confirmation. *Replaced by 7 when Phase 8 ships.* |
 | 6 | Rename, move, delete | In scope, from a three-dots menu in the sidebar and on the folders themselves. |
+| 7 | Deleting a folder, from Phase 8 | The folder, its subfolders **and their recordings** move to Trash together. |
+| 8 | Deleting a recording | Allowed, and also moves to Trash. |
+| 9 | How long Trash keeps things | 30 days, then deleted for good. The user can delete sooner. |
+| 10 | Restoring | To where it was, or the nearest folder above that still exists, or Home. |
+| 11 | Deleting a live recording | Refused until it is stopped or has been idle for 2 minutes. The same for a folder containing it. |
+| 12 | "Undo" popup after deleting | Not for now. Restoring is done from the Trash page. |
+| 13 | What runs the 30-day cleanup | A daily `pg_cron` job in the database, because the app only holds the publishable key. |
+| 14 | Supabase project for Phases 6–8 | The current one, which is for development and testing. The E2E suite keeps using it. |
 
 **Why 10 and not 32:** study notes rarely go past 4 or 5 levels
 (`Semester / Course / Week / Lecture`), and breadcrumbs, the sidebar and the
@@ -134,7 +145,7 @@ Recordings
 - Sidebar and cards use the same components and actions, so they can't drift
   apart.
 
-Deleting recordings isn't part of this plan.
+Phase 8 adds Delete to the recording menu.
 
 ## Phase 1: database
 
@@ -413,6 +424,220 @@ database objects, source map) and the README if it mentions folders.
 
 **Done when** all tests pass and the three actions work on desktop and phone.
 
+## Phases 6–8: deleting recordings, and Trash
+
+Until now nothing could remove a recording, and deleting a folder kept
+everything in it. From here on, deleting a folder or a recording moves it to
+**Trash**, where it can be restored for 30 days.
+
+A transcript can't be recreated, and one click on a folder can reach recordings
+many levels down. So nothing is deleted without a way back until the user says
+so a second time, or 30 days pass.
+
+| Layer | After Phase 5 |
+| --- | --- |
+| Deleting a recording | Not possible in the app. |
+| Deleting a folder | `delete_folder` removes the folders and moves their recordings to the parent. |
+| Soft delete | No column for it. |
+| Reads | Every query returns every row the user owns. |
+| Scheduled jobs | None. |
+
+### Storing it: mark the rows
+
+| Approach | Delete / restore | Verdict |
+| --- | --- | --- |
+| **`deleted_at` + `deleted_with` on the row** | An update; ids, chunks and AI data stay put | **Chosen.** |
+| A separate trash table | Rows and their children are copied out and back | More code, and more ways to lose data. |
+| `deleted_at` alone | Same | Can't tell what was deleted together, so restoring a folder could bring back items deleted before it. |
+
+`deleted_with` is the id of the item the user actually deleted. That item has
+`deleted_with = id` and is the one entry Trash shows. Everything that went with
+it carries the same value and comes back with it. Items already in Trash keep
+their own value.
+
+`parent_id` and `folder_id` don't change on deletion: they remember where the
+item was.
+
+### Rules
+
+| Rule | Value | Enforced by |
+| --- | --- | --- |
+| Nothing live is inside a trashed folder | A folder or recording can't be created in or moved into one | Database trigger |
+| Who changes `deleted_at` and `deleted_with` | Only the Trash functions | Column privileges |
+| Sibling names | Unique among folders that aren't in Trash | Partial unique index |
+| A live recording | Can't be deleted, alone or inside a folder: `status = 'recording'` and active in the last 2 minutes | `trash_*` functions (`CF003`) |
+| Transcript uploads | Still accepted for a recording in Trash, so a device that was offline loses nothing | No change to `appendChunks` / `finalize_recording` |
+| Retention | 30 days, then deleted for good | Daily database job |
+
+### Where a restored item goes
+
+1. Back where it was, if that folder is still live.
+2. Otherwise into the nearest folder above it that is.
+3. Otherwise Home. Also Home if the folder's subtree would now pass 10 levels.
+
+If a live sibling has taken a folder's name, the restored one gets ` (2)`,
+` (3)`, as in Phase 1. The user is told where it went.
+
+## Phase 6: database
+
+One migration: `supabase/migrations/<timestamp>_trash.sql`.
+
+### 1. Columns and indexes
+
+```sql
+alter table public.folders
+  add column deleted_at timestamptz,
+  add column deleted_with uuid,
+  add constraint folders_trash_pair check ((deleted_at is null) = (deleted_with is null));
+-- The same three on public.recordings.
+
+drop index public.folders_sibling_name_key;
+create unique index folders_sibling_name_key
+  on public.folders (user_id, parent_id, lower(btrim(name)))
+  nulls not distinct
+  where deleted_at is null;
+
+create index idx_folders_trash on public.folders (user_id, deleted_at) where deleted_at is not null;
+create index idx_recordings_trash on public.recordings (user_id, deleted_at) where deleted_at is not null;
+```
+
+### 2. Protecting the columns
+
+Revoke table-wide `insert` and `update` from `authenticated` on both tables, and
+grant them again column by column, leaving out `deleted_at` and `deleted_with`.
+Check every column the app writes today is in the list. Without this, the
+publishable key would let a user trash a folder but not what is inside it.
+
+### 3. Triggers
+
+- `check_folder_parent`: refuse a trashed parent (`P0002`), and ignore trashed
+  subfolders when measuring the height of a moved folder.
+- New trigger on `recordings`, before insert or update of `folder_id`: refuse a
+  trashed folder (`P0002`).
+- Both read the target folder `for share`. A soft delete is an ordinary update,
+  which the foreign key doesn't block, so without the lock a recording could be
+  filed into a folder while it is being trashed.
+
+### 4. Functions
+
+All are `SECURITY DEFINER` (they write the protected columns) with
+`set search_path = ''`. Each takes the user from `auth.uid()`, filters every
+statement by it, holds the per-user advisory lock the tree already uses, and is
+executable by `authenticated` only.
+
+| Function | Does |
+| --- | --- |
+| `trash_folder(id)` | Marks the folder, its live subfolders and their live recordings with `deleted_with = id`. Refuses if one of them is live (`CF003`). |
+| `trash_recording(id)` | Marks one recording. Refuses if it is live. |
+| `restore_from_trash(id)` | Restores an entry and everything with its `deleted_with`, following [Where a restored item goes](#where-a-restored-item-goes). Returns the folder it landed in and its final name. It checks the depth itself, before clearing the marks. |
+| `delete_forever(id)` | Removes one entry: its recordings (chunks and AI data cascade), then its folders. |
+| `empty_trash()` | Does that for every entry the caller has. |
+| `get_trash()` | `SECURITY INVOKER`. One row per entry: kind, id, name, `deleted_at`, the path it was in, and for a folder how many subfolders and recordings went with it. |
+| `private.purge_trash()` | Deletes entries older than 30 days, for all users. No API role may execute it. |
+
+Two traps when deleting folder rows:
+
+- `recordings.folder_id` is `ON DELETE SET NULL`, so an entry's recordings must
+  be deleted **explicitly**, before its folders. Otherwise they'd stay in Trash
+  with no entry that owns them.
+- `folders.parent_id` is `ON DELETE CASCADE`. A subfolder that was trashed
+  earlier, as its own entry, must first be detached (`parent_id = null`), or
+  deleting the parent forever would take it too.
+
+### 5. The daily job
+
+```sql
+create extension if not exists pg_cron;
+select cron.schedule('purge-trash', '17 3 * * *', 'select private.purge_trash()');
+```
+
+It runs in the database because the app only ever holds the publishable key.
+
+### 6. Reads and generated files
+
+- `get_dashboard_data()`: only rows with `deleted_at is null`. Same JSON shape.
+- Keep `delete_folder` for now, so the deployed app keeps working. Drop it in a
+  later migration, once Phase 8 is deployed.
+- Update `supabase/schema.sql` and `database.types.ts`.
+
+### Tests
+
+In `tests/database/rls_isolation.test.sql` (raise `plan()`):
+
+- Trashing a folder marks its whole subtree; the dashboard data no longer has it.
+- An item trashed earlier keeps its own entry, and isn't restored with a parent.
+- A user can't write `deleted_at` or `deleted_with` directly.
+- Nothing can be created in or moved into a trashed folder.
+- A trashed folder's name can be used again; restoring then adds ` (2)`.
+- Restore: to the original folder; to the nearest live one; to Home; to Home when
+  too deep.
+- A live recording gives `CF003`; one idle for over 2 minutes can be trashed.
+- Appending chunks to and finalizing a trashed recording still work.
+- `delete_forever` leaves no chunks or AI rows, and keeps an earlier entry from
+  inside the deleted folder.
+- `purge_trash` removes an entry 31 days old and keeps one 29 days old.
+- Another user can't see, restore or delete the owner's Trash, and nobody can
+  call `purge_trash`.
+
+**Done when** `pnpm test:db` passes.
+
+## Phase 7: server and shared logic
+
+No visible change yet.
+
+| File | Change |
+| --- | --- |
+| `src/lib/validation.ts` | Schemas for delete recording, restore and delete forever; `TRASH_DAYS = 30`. |
+| `src/lib/trash.ts` (new) | A zod schema for `get_trash()`, and the days left before an entry goes. |
+| `src/server/actions/trash.ts` (new) | `trashFolder`, `trashRecording`, `restoreFromTrash`, `deleteForever`, `emptyTrash`. |
+| `src/server/actions/folder-errors.ts` | `CF003`: "A recording is still in progress. Stop it, or try again in a few minutes." |
+| `src/server/queries.ts` | `findFolderId`, `getRecordingDetail` and `getAiContext` skip trashed rows. New `loadTrash()`. |
+| `src/server/actions/folders.ts`, `recordings.ts` | Rename and move treat a trashed item as gone. `createRecording` refuses a trashed folder. |
+| `src/server/actions/recovery.ts` | `claimRecording` refuses a trashed recording. `listRecoverableRecordings` says which ones are trashed. |
+| `src/lib/recording/recovery.ts` | Local text of a trashed recording is still uploaded, but it isn't offered to resume or finish. |
+| `src/server/summary.ts` | No summary is generated for a trashed recording. |
+
+**Tests:** the new schemas, the days-left helper, `CF003`, and recovery of a
+trashed recording (uploads, isn't listed).
+
+**Done when** `pnpm test`, `pnpm typecheck` and `pnpm lint` pass.
+
+## Phase 8: delete and Trash in the app
+
+| Area | Change |
+| --- | --- |
+| `ItemMenu` | Recordings get **Delete**. Both kinds read "Delete", and the dialog says it goes to Trash. |
+| `DeleteFolderDialog` | "3 subfolders and 5 recordings will move to Trash. You can restore them for 30 days." The button calls `trashFolder`. |
+| New `DeleteRecordingDialog` | Names the recording, with the same promise. Uses `ActionDialog`. |
+| After deleting | If the open page is the deleted item or anything inside it, a recording page included, go to the folder it was in (or `/`). |
+| Sidebar | A **Trash** item above Settings. Trashed items leave the tree. |
+| Route `/trash` | A server page reading `loadTrash()`, with `loading.tsx`. Added to `PROTECTED` in `src/proxy.ts` and to `AppShell`'s views. |
+| New `TrashScreen` | Newest first: icon, name, where it was, what's inside, days left. **Restore** and **Delete forever** on each; **Empty Trash** above. An empty state explains the 30 days. |
+| Restoring | Calls the action, `refreshDashboard()`, re-reads the list, and says where the item went, in a live region. |
+| Delete forever, Empty Trash | A confirmation naming what is lost, with a destructive button. This browser's local copy of those recordings is cleared too. |
+
+Items in Trash can't be opened; restore them first. `/r/[id]` and `/f/[id]` of a
+trashed item show the 404 page.
+
+**Tests:**
+
+- `tests/e2e/trash.spec.ts`, with its own user: delete a recording from a card
+  and the sidebar; delete a folder and restore it with its contents; restore when
+  the parent is also in Trash, and when the name is taken; delete forever; empty
+  Trash; deleting the open recording or folder leaves the page; a live recording
+  is refused; a trashed item's URL is a 404; another user's Trash is not shown.
+- `folder-actions.spec.ts`: replace the "keeps every recording" expectations.
+- `recovery.spec.ts`: a trashed unfinished recording isn't offered, and is again
+  after a restore.
+- `mobile-layout.spec.ts`: Trash fits at 390 px and its dialogs are bottom sheets.
+- `visual.spec.ts`: Trash, empty and filled; re-capture the baselines and review.
+
+**Docs:** update `architecture.md` (component tree, protected routes, reads,
+actions, database objects, source map) and the README.
+
+**Done when** all tests pass, and anything deleted can be restored on desktop and
+phone.
+
 ## Rollout
 
 The app isn't in production yet, but the hosted Supabase project holds data, so
@@ -424,7 +649,17 @@ the migration is still applied with care.
    `supabase db push`. The current app keeps working with it.
 4. Deploy the app as the phases are finished.
 
+For Phases 6–8:
+
+1. Keep using the current Supabase project (decision 14). The E2E suite shares it
+   and creates and deletes only its `@e2e.test` users and their data.
+2. Back up the data again, and check `pg_cron` can be enabled on the project.
+3. Push the Phase 6 migration. The Phase 5 app keeps working with it.
+4. Deploy Phases 7 and 8 together, then push the migration that drops
+   `delete_folder`.
+
 ## Out of scope
 
-Deleting recordings, a trash with restore, drag and drop, sharing, search and
+Selecting several items at once, an "Undo" toast, a retention period the user can
+change, restoring to a chosen folder, drag and drop, sharing, search and
 per-folder AI features.

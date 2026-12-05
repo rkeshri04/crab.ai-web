@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening and nested folder tests.
+-- Cross-user isolation, Step 1 hardening, nested folder and Trash tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(67);
+select plan(131);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -265,6 +265,271 @@ select is((select folder_id from public.recordings where id = '20000000-0000-000
 select is((select count(*)::int from public.recordings), 4, 'no recording was lost');
 select throws_ok($$ select public.delete_folder('c1000000-0000-0000-0000-000000000001') $$,
                  'P0002', null, 'deleting a folder that is gone raises P0002');
+
+-- ---------------------------------------------------------------------------
+-- Trash
+-- Fixtures belong to a fourth user, D. Trash > Top > Middle > Bottom, with a
+-- recording in each. now() is fixed inside this transaction, so a recording in
+-- the "recording" state is live unless it is given an older updated_at.
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email) values ('dddddddd-0000-0000-0000-000000000004', 'd@x.test');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}', true);
+
+insert into public.folders (id, name) values ('d0000000-0000-0000-0000-000000000001', 'Top');
+insert into public.folders (id, name, parent_id) values
+  ('d0000000-0000-0000-0000-000000000002', 'Middle', 'd0000000-0000-0000-0000-000000000001');
+insert into public.folders (id, name, parent_id) values
+  ('d0000000-0000-0000-0000-000000000003', 'Bottom', 'd0000000-0000-0000-0000-000000000002'),
+  ('d0000000-0000-0000-0000-000000000004', 'Earlier', 'd0000000-0000-0000-0000-000000000002');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('30000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D in top',     'd0000000-0000-0000-0000-000000000001', 'ready'),
+  ('30000000-0000-0000-0000-000000000002', 'dddddddd-0000-0000-0000-000000000004', 'D in middle',  'd0000000-0000-0000-0000-000000000002', 'ready'),
+  ('30000000-0000-0000-0000-000000000003', 'dddddddd-0000-0000-0000-000000000004', 'D in bottom',  'd0000000-0000-0000-0000-000000000003', 'ready'),
+  ('30000000-0000-0000-0000-000000000004', 'dddddddd-0000-0000-0000-000000000004', 'D in earlier', 'd0000000-0000-0000-0000-000000000004', 'ready'),
+  ('30000000-0000-0000-0000-000000000005', 'dddddddd-0000-0000-0000-000000000004', 'D early rec',  'd0000000-0000-0000-0000-000000000002', 'ready');
+
+-- the Trash columns can't be written directly
+select throws_ok($$ update public.folders set deleted_at = now(), deleted_with = id
+                    where id = 'd0000000-0000-0000-0000-000000000001' $$,
+                 '42501', null, 'a user cannot mark a folder as deleted directly');
+select throws_ok($$ update public.recordings set deleted_at = now(), deleted_with = id
+                    where id = '30000000-0000-0000-0000-000000000001' $$,
+                 '42501', null, 'a user cannot mark a recording as deleted directly');
+select throws_ok($$ insert into public.folders (name, deleted_at, deleted_with) values ('x', now(), gen_random_uuid()) $$,
+                 '42501', null, 'a user cannot insert a folder already in Trash');
+select throws_ok($$ insert into public.recordings (user_id, title, deleted_at, deleted_with)
+                    values ('dddddddd-0000-0000-0000-000000000004', 'x', now(), gen_random_uuid()) $$,
+                 '42501', null, 'a user cannot insert a recording already in Trash');
+
+-- trashing a folder; what was trashed before keeps its own entry
+select lives_ok($$ select public.trash_folder('d0000000-0000-0000-0000-000000000004') $$, 'owner can trash a folder');
+select lives_ok($$ select public.trash_recording('30000000-0000-0000-0000-000000000005') $$, 'owner can trash a recording');
+select lives_ok($$ select public.trash_folder('d0000000-0000-0000-0000-000000000002') $$, 'owner can trash a folder with contents');
+select results_eq(
+  $$ select id from public.folders where deleted_with = 'd0000000-0000-0000-0000-000000000002' order by id $$,
+  $$ values ('d0000000-0000-0000-0000-000000000002'::uuid), ('d0000000-0000-0000-0000-000000000003'::uuid) $$,
+  'trashing a folder marks its subfolders');
+select results_eq(
+  $$ select id from public.recordings where deleted_with = 'd0000000-0000-0000-0000-000000000002' order by id $$,
+  $$ values ('30000000-0000-0000-0000-000000000002'::uuid), ('30000000-0000-0000-0000-000000000003'::uuid) $$,
+  'and their recordings');
+select results_eq(
+  $$ select deleted_with from public.recordings
+     where id in ('30000000-0000-0000-0000-000000000004', '30000000-0000-0000-0000-000000000005') order by id $$,
+  $$ values ('d0000000-0000-0000-0000-000000000004'::uuid), ('30000000-0000-0000-0000-000000000005'::uuid) $$,
+  'items trashed earlier keep their own entry');
+select results_eq(
+  $$ select x ->> 'name' from json_array_elements(public.get_dashboard_data() -> 'folders') x $$,
+  $$ values ('Top') $$,
+  'the dashboard data has no trashed folders');
+select results_eq(
+  $$ select x ->> 'title' from json_array_elements(public.get_dashboard_data() -> 'recordings') x $$,
+  $$ values ('D in top') $$,
+  'nor trashed recordings');
+select results_eq(
+  $$ select x ->> 'kind', x ->> 'name', x ->> 'path', (x ->> 'folder_count')::int, (x ->> 'recording_count')::int
+     from json_array_elements(public.get_trash()) x order by 2 $$,
+  $$ values ('recording', 'D early rec', '["Top", "Middle"]', 0, 0),
+            ('folder', 'Earlier', '["Top", "Middle"]', 0, 1),
+            ('folder', 'Middle', '["Top"]', 1, 2) $$,
+  'get_trash lists one row per entry, with its path and what went with it');
+select throws_ok($$ select public.trash_folder('d0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'a folder already in Trash cannot be trashed again');
+select throws_ok($$ select public.trash_recording('30000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'a recording already in Trash cannot be trashed again');
+
+-- nothing can be put into a trashed folder
+select throws_ok($$ insert into public.folders (name, parent_id) values ('New', 'd0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'a folder cannot be created in a trashed folder');
+select throws_ok($$ update public.folders set parent_id = 'd0000000-0000-0000-0000-000000000003'
+                    where id = 'd0000000-0000-0000-0000-000000000001' $$,
+                 'P0002', null, 'a folder cannot be moved into a trashed folder');
+select throws_ok($$ insert into public.recordings (user_id, title, folder_id)
+                    values ('dddddddd-0000-0000-0000-000000000004', 'x', 'd0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'a recording cannot be created in a trashed folder');
+select throws_ok($$ update public.recordings set folder_id = 'd0000000-0000-0000-0000-000000000003'
+                    where id = '30000000-0000-0000-0000-000000000001' $$,
+                 'P0002', null, 'a recording cannot be moved into a trashed folder');
+select throws_ok($$ select public.delete_folder('d0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'delete_folder treats a trashed folder as gone');
+
+-- another user can't see or touch D's Trash
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select is(public.get_trash()::text, '[]', 'B does not see D Trash');
+select throws_ok($$ select public.trash_folder('d0000000-0000-0000-0000-000000000001') $$,
+                 'P0002', null, 'B cannot trash D folder');
+select throws_ok($$ select public.trash_recording('30000000-0000-0000-0000-000000000001') $$,
+                 'P0002', null, 'B cannot trash D recording');
+select throws_ok($$ select public.restore_from_trash('d0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'B cannot restore D folder');
+select throws_ok($$ select public.delete_forever('d0000000-0000-0000-0000-000000000002') $$,
+                 'P0002', null, 'B cannot delete D folder forever');
+select lives_ok($$ select public.empty_trash() $$, 'B can empty their own (empty) Trash');
+select throws_ok($$ select private.purge_trash() $$, '42501', null, 'a signed-in user cannot call purge_trash');
+set local role anon;
+select throws_ok($$ select public.get_trash() $$, '42501', null, 'anon cannot call get_trash');
+select throws_ok($$ select public.trash_folder('d0000000-0000-0000-0000-000000000001') $$, '42501', null, 'anon cannot call trash_folder');
+select throws_ok($$ select public.trash_recording('30000000-0000-0000-0000-000000000001') $$, '42501', null, 'anon cannot call trash_recording');
+select throws_ok($$ select public.restore_from_trash('d0000000-0000-0000-0000-000000000002') $$, '42501', null, 'anon cannot call restore_from_trash');
+select throws_ok($$ select public.delete_forever('d0000000-0000-0000-0000-000000000002') $$, '42501', null, 'anon cannot call delete_forever');
+select throws_ok($$ select public.empty_trash() $$, '42501', null, 'anon cannot call empty_trash');
+select throws_ok($$ select private.purge_trash() $$, '42501', null, 'anon cannot call purge_trash');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}', true);
+select is(json_array_length(public.get_trash()), 3, 'D Trash is untouched');
+
+-- restore: to where it was, without what was trashed before it
+select is(public.restore_from_trash('d0000000-0000-0000-0000-000000000002')::jsonb,
+          '{"folder_id":"d0000000-0000-0000-0000-000000000001","name":"Middle"}'::jsonb,
+          'a folder is restored to where it was');
+select results_eq(
+  $$ select count(*)::int from public.folders where id::text like 'd0%' and deleted_at is null
+     union all
+     select count(*)::int from public.recordings where deleted_at is null $$,
+  $$ values (3), (3) $$,
+  'with its contents, but not the items trashed before it');
+select throws_ok($$ select public.restore_from_trash('d0000000-0000-0000-0000-000000000003') $$,
+                 'P0002', null, 'only an entry can be restored, not something inside it');
+
+-- restore: to the nearest live folder above
+select public.trash_folder('d0000000-0000-0000-0000-000000000002');
+select is(public.restore_from_trash('30000000-0000-0000-0000-000000000005')::jsonb,
+          '{"folder_id":"d0000000-0000-0000-0000-000000000001","name":"D early rec"}'::jsonb,
+          'a recording whose folder is in Trash is restored to the folder above');
+
+-- restore: to Home
+select public.trash_folder('d0000000-0000-0000-0000-000000000001');
+select is(public.restore_from_trash('d0000000-0000-0000-0000-000000000004')::jsonb,
+          '{"folder_id":null,"name":"Earlier"}'::jsonb,
+          'with every folder above in Trash, it is restored to Home');
+
+-- a trashed folder's name is free again; restoring then adds a suffix
+select lives_ok($$ insert into public.folders (id, name) values ('d1000000-0000-0000-0000-000000000001', 'top') $$,
+                'the name of a trashed folder can be used again');
+insert into public.folders (name) values ('Top (2)');
+select is(public.restore_from_trash('d0000000-0000-0000-0000-000000000001') ->> 'name', 'Top (3)',
+          'a restored folder whose name is taken gets the next free suffix');
+
+-- restore: to Home when the subtree no longer fits
+select public.restore_from_trash('d0000000-0000-0000-0000-000000000002');
+select public.trash_folder('d0000000-0000-0000-0000-000000000002'); -- Middle > Bottom, from inside Top
+select lives_ok($test$
+  do $$
+  begin
+    for level in 1..8 loop
+      insert into public.folders (id, name, parent_id) values (
+        ('d2000000-0000-0000-0000-' || lpad(level::text, 12, '0'))::uuid,
+        'Deep ' || level,
+        case when level > 1 then ('d2000000-0000-0000-0000-' || lpad((level - 1)::text, 12, '0'))::uuid end
+      );
+    end loop;
+  end $$
+$test$, 'fixture: a chain of 8 folders');
+select lives_ok($$ update public.folders set parent_id = 'd2000000-0000-0000-0000-000000000008'
+                   where id = 'd0000000-0000-0000-0000-000000000001' $$,
+                'a folder moves to level 9: subfolders in Trash do not count towards the depth');
+select is(public.restore_from_trash('d0000000-0000-0000-0000-000000000002') ->> 'folder_id', null,
+          'a folder that would now pass 10 levels is restored to Home');
+
+-- live recordings
+insert into public.folders (id, name) values ('d3000000-0000-0000-0000-000000000001', 'Live');
+insert into public.recordings (id, user_id, title, folder_id) values
+  ('31000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D live', 'd3000000-0000-0000-0000-000000000001');
+insert into public.recordings (id, user_id, title, updated_at) values
+  ('31000000-0000-0000-0000-000000000002', 'dddddddd-0000-0000-0000-000000000004', 'D idle', now() - interval '3 minutes');
+select throws_ok($$ select public.trash_recording('31000000-0000-0000-0000-000000000001') $$,
+                 'CF003', null, 'a live recording cannot be trashed');
+select throws_ok($$ select public.trash_folder('d3000000-0000-0000-0000-000000000001') $$,
+                 'CF003', null, 'nor a folder containing one');
+select is((select deleted_at from public.folders where id = 'd3000000-0000-0000-0000-000000000001'), null,
+          'the refused folder stays out of Trash');
+select lives_ok($$ select public.trash_recording('31000000-0000-0000-0000-000000000002') $$,
+                'a recording idle for over 2 minutes can be trashed');
+
+-- a device that was offline can still upload to a recording in Trash
+select lives_ok($$ insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time)
+                   values ('31000000-0000-0000-0000-000000000002', 0, 'late words', 0, 5)
+                   on conflict (recording_id, chunk_index) do update set transcript = excluded.transcript $$,
+                'chunks can be appended to a trashed recording');
+select lives_ok($$ select public.finalize_recording('31000000-0000-0000-0000-000000000002', 10,
+                   '[{"chunk_index":1,"transcript":"last words","start_time":5,"end_time":10}]') $$,
+                'a trashed recording can be finalized');
+select isnt((select deleted_at from public.recordings where id = '31000000-0000-0000-0000-000000000002'), null,
+            'and stays in Trash');
+
+-- delete_forever keeps an earlier entry from inside the deleted folder
+insert into public.folders (id, name) values ('d4000000-0000-0000-0000-000000000001', 'Doomed');
+insert into public.folders (id, name, parent_id) values
+  ('d4000000-0000-0000-0000-000000000002', 'Doomed child', 'd4000000-0000-0000-0000-000000000001'),
+  ('d4000000-0000-0000-0000-000000000003', 'Kept entry', 'd4000000-0000-0000-0000-000000000001');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('32000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D doomed', 'd4000000-0000-0000-0000-000000000002', 'ready'),
+  ('32000000-0000-0000-0000-000000000002', 'dddddddd-0000-0000-0000-000000000004', 'D kept',   'd4000000-0000-0000-0000-000000000003', 'ready'),
+  ('32000000-0000-0000-0000-000000000003', 'dddddddd-0000-0000-0000-000000000004', 'D loose',  'd4000000-0000-0000-0000-000000000001', 'ready');
+select public.finalize_recording('32000000-0000-0000-0000-000000000001', 5,
+  '[{"chunk_index":0,"transcript":"gone","start_time":0,"end_time":5}]');
+insert into public.ai_conversations (recording_id, user_id) values
+  ('32000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004');
+select public.trash_folder('d4000000-0000-0000-0000-000000000003');
+select public.trash_recording('32000000-0000-0000-0000-000000000003');
+select public.trash_folder('d4000000-0000-0000-0000-000000000001');
+select lives_ok($$ select public.delete_forever('d4000000-0000-0000-0000-000000000001') $$, 'owner can delete an entry forever');
+reset role;
+select is_empty(
+  $$ select 1 from public.folders where id in ('d4000000-0000-0000-0000-000000000001', 'd4000000-0000-0000-0000-000000000002')
+     union all select 1 from public.recordings where id = '32000000-0000-0000-0000-000000000001'
+     union all select 1 from public.chunks where recording_id = '32000000-0000-0000-0000-000000000001'
+     union all select 1 from public.recording_ai where recording_id = '32000000-0000-0000-0000-000000000001'
+     union all select 1 from public.ai_conversations where recording_id = '32000000-0000-0000-0000-000000000001' $$,
+  'it leaves no folders, recordings, chunks or AI rows');
+select set_eq(
+  $$ select parent_id, deleted_with from public.folders where id = 'd4000000-0000-0000-0000-000000000003'
+     union all
+     select folder_id, deleted_with from public.recordings
+     where id in ('32000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000003') $$,
+  $$ values (null::uuid, 'd4000000-0000-0000-0000-000000000003'::uuid),
+            ('d4000000-0000-0000-0000-000000000003'::uuid, 'd4000000-0000-0000-0000-000000000003'::uuid),
+            (null::uuid, '32000000-0000-0000-0000-000000000003'::uuid) $$,
+  'earlier entries from inside it stay in Trash, with their contents');
+
+-- purge_trash: 31 days old goes, 29 days old stays
+update public.folders set deleted_at = now() - interval '31 days' where deleted_with = 'd4000000-0000-0000-0000-000000000003';
+update public.recordings set deleted_at = now() - interval '31 days' where deleted_with = 'd4000000-0000-0000-0000-000000000003';
+update public.recordings set deleted_at = now() - interval '29 days' where id = '32000000-0000-0000-0000-000000000003';
+select lives_ok($$ select private.purge_trash() $$, 'purge_trash runs');
+select is_empty(
+  $$ select 1 from public.folders where id = 'd4000000-0000-0000-0000-000000000003'
+     union all select 1 from public.recordings where id = '32000000-0000-0000-0000-000000000002' $$,
+  'purge_trash removes an entry 31 days old');
+select isnt_empty($$ select 1 from public.recordings where id = '32000000-0000-0000-0000-000000000003' $$,
+                  'and keeps one 29 days old');
+select isnt_empty($$ select 1 from cron.job where jobname = 'purge-trash' and schedule = '17 3 * * *' $$,
+                  'the daily cleanup is scheduled');
+
+-- delete_folder (kept for the deployed app) leaves Trash entries intact
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}', true);
+insert into public.folders (id, name) values ('d5000000-0000-0000-0000-000000000001', 'Old way');
+insert into public.folders (id, name, parent_id) values
+  ('d5000000-0000-0000-0000-000000000002', 'Trashed inside', 'd5000000-0000-0000-0000-000000000001');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('33000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D inside', 'd5000000-0000-0000-0000-000000000002', 'ready');
+select public.trash_folder('d5000000-0000-0000-0000-000000000002');
+select public.delete_folder('d5000000-0000-0000-0000-000000000001');
+select is(public.restore_from_trash('d5000000-0000-0000-0000-000000000002') ->> 'name', 'Trashed inside',
+          'delete_folder keeps a trashed subfolder restorable');
+select is((select folder_id from public.recordings where id = '33000000-0000-0000-0000-000000000001'),
+          'd5000000-0000-0000-0000-000000000002'::uuid, 'with its recordings still in it');
+
+-- empty_trash
+select public.trash_folder('d5000000-0000-0000-0000-000000000002');
+select lives_ok($$ select public.empty_trash() $$, 'owner can empty Trash');
+select is(public.get_trash()::text, '[]', 'Trash is empty afterwards');
+select is_empty($$ select 1 from public.folders where deleted_at is not null
+                   union all select 1 from public.recordings where deleted_at is not null $$,
+                'and no trashed rows are left behind');
 
 select * from finish();
 rollback;
