@@ -11,6 +11,7 @@ import { folderHref, folderIdFromPath, recordingHref, recordingIdFromPath } from
 function hrefFor(view: SidebarView, id?: string): Route {
   if (view === "folder" && id) return folderHref(id);
   if (view === "recording" && id) return recordingHref(id);
+  if (view === "trash") return "/trash";
   if (view === "settings") return "/settings";
   return "/";
 }
@@ -20,13 +21,14 @@ function viewFor(pathname: string): { view: SidebarView; id?: string } {
   if (folderId) return { view: "folder", id: folderId };
   const recordingId = recordingIdFromPath(pathname);
   if (recordingId) return { view: "recording", id: recordingId };
+  if (pathname === "/trash") return { view: "trash" };
   if (pathname === "/settings") return { view: "settings" };
   return { view: "dashboard" };
 }
 
 /**
  * The sidebar shell. It lives in the (app) layout, so it stays mounted across
- * /, /f/[id], /r/[id] and /settings, and the sidebar's expand/collapse state survives
+ * /, /f/[id], /r/[id], /trash and /settings, and the sidebar's expand/collapse state survives
  * navigation. The live session (/recording) is full screen, without it.
  */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -38,9 +40,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [, startTransition] = useTransition();
 
   // The sidebar uses buttons, which Next.js doesn't prefetch the way it does
-  // links, so warm the two fixed pages.
+  // links, so warm the fixed pages.
   useEffect(() => {
     router.prefetch("/");
+    router.prefetch("/trash");
     router.prefetch("/settings");
   }, [router]);
 

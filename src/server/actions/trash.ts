@@ -1,7 +1,7 @@
 "use server";
 
 import "server-only";
-import { restoreResultSchema } from "@/lib/trash";
+import { deletedRecordingsSchema, restoreResultSchema } from "@/lib/trash";
 import { createClient } from "@/lib/supabase/server";
 import { deleteFolderSchema, deleteForeverSchema, deleteRecordingSchema, restoreFromTrashSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
@@ -67,25 +67,36 @@ export async function restoreFromTrash(input: unknown): Promise<ActionResult<{ f
   return { data: { folderId: restored.data.folder_id, name: restored.data.name } };
 }
 
+/** The recordings that were deleted for good, so the browser can drop its copies of them. */
+export type DeletedForGood = { recordingIds: string[] };
+
+function deletedForGood(action: string, data: unknown): ActionResult<DeletedForGood> {
+  const ids = deletedRecordingsSchema.safeParse(data);
+  // The deletion has happened either way, so it isn't reported as a failure.
+  // Copies left in a browser do no harm: recovery ignores unknown recordings.
+  if (!ids.success) console.error(`${action}: the database returned an unexpected shape`, ids.error);
+  return { data: { recordingIds: ids.data ?? [] } };
+}
+
 /** Deletes one Trash entry, and everything that went with it, for good. */
-export async function deleteForever(input: unknown): Promise<ActionResult<null>> {
+export async function deleteForever(input: unknown): Promise<ActionResult<DeletedForGood>> {
   const auth = await authorize(deleteForeverSchema, input);
   if (auth.error !== undefined) return { error: auth.error };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("delete_forever", { p_id: auth.input.entryId });
+  const { data, error } = await supabase.rpc("delete_forever", { p_id: auth.input.entryId });
 
   if (error) return trashFailed("deleteForever", error, ENTRY_GONE, "Couldn't delete it. Try again.");
-  return { data: null };
+  return deletedForGood("deleteForever", data);
 }
 
 /** Deletes everything in the caller's Trash for good. */
-export async function emptyTrash(): Promise<ActionResult<null>> {
+export async function emptyTrash(): Promise<ActionResult<DeletedForGood>> {
   if (!(await getCurrentUser())) return { error: SIGNED_OUT };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("empty_trash");
+  const { data, error } = await supabase.rpc("empty_trash");
 
   if (error) return folderWriteFailed("emptyTrash", error, "Couldn't empty the Trash. Try again.");
-  return { data: null };
+  return deletedForGood("emptyTrash", data);
 }

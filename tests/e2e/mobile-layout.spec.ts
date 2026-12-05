@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { login, openFolder } from "./support/app";
+import { arrange } from "./support/arrange";
 import { deepFolderName, ids } from "./support/data";
 import { adminClient, startRecording } from "./support/recording";
 
@@ -123,6 +124,48 @@ test("dialogs are bottom sheets", async ({ page }) => {
   // Tapping above the sheet dismisses it.
   await page.mouse.click(195, 40);
   await expect(leave).toHaveCount(0);
+});
+
+test("Trash fits the screen, and its dialogs are bottom sheets", async ({ page }) => {
+  const data = await arrange(ids.fern.anchor);
+  const deep = data.named("A deleted folder with a name that goes on and on and on");
+  const loose = data.named("Unbrokenrecordingtitlethatcannotwrapanywhereonitsownatall");
+  const outer = await data.folder(data.named("An outer folder with a long name"));
+  await data.trashed("folders", await data.folder(deep, outer));
+  await data.trashed("recordings", await data.recording(loose, outer));
+  const kept = data.named("Kept");
+  await data.recording(kept, null);
+  await login(page, "fern");
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+
+  // From the recording's card.
+  await page.getByRole("button", { name: `Actions for ${kept}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: `Delete ${kept}?` });
+  await expectBottomSheet(confirm);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Trash", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Trash" })).toBeVisible();
+  for (const name of [`Restore ${deep}`, `Delete ${loose} forever`]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  expect(await width()).toBe(390);
+
+  for (const [open, title] of [
+    [`Delete ${loose} forever`, `Delete ${loose} forever?`],
+    ["Empty Trash", "Empty Trash?"],
+  ]) {
+    await page.getByRole("button", { name: open, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expectBottomSheet(dialog);
+    expect(await width()).toBe(390);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test.describe("on a touch screen", () => {

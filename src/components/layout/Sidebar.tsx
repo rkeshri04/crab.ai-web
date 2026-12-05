@@ -1,4 +1,4 @@
-import { Home, Settings, ChevronDown, LogOut } from "lucide-react";
+import { Home, Settings, ChevronDown, LogOut, Trash2 } from "lucide-react";
 import { Brand } from "@/components/layout/Brand";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
 
-export type SidebarView = "dashboard" | "folder" | "recording" | "settings";
+export type SidebarView = "dashboard" | "folder" | "recording" | "trash" | "settings";
 
 export interface SidebarProps {
   activeView: SidebarView;
@@ -72,7 +72,15 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
           )}
         </div>
 
-        <div className="pt-4">
+        <div className="space-y-1 pt-4">
+          <Button
+            variant={activeView === "trash" ? "sidebarActive" : "sidebar"}
+            className="w-full"
+            onClick={() => onNavigate("trash")}
+          >
+            <Trash2 className="w-4 h-4 mr-3" />
+            Trash
+          </Button>
           <Button
             variant={activeView === "settings" ? "sidebarActive" : "sidebar"}
             className="w-full"

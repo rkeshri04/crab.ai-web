@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(131);
+select plan(136);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -475,7 +475,10 @@ insert into public.ai_conversations (recording_id, user_id) values
 select public.trash_folder('d4000000-0000-0000-0000-000000000003');
 select public.trash_recording('32000000-0000-0000-0000-000000000003');
 select public.trash_folder('d4000000-0000-0000-0000-000000000001');
-select lives_ok($$ select public.delete_forever('d4000000-0000-0000-0000-000000000001') $$, 'owner can delete an entry forever');
+select results_eq(
+  $$ select unnest(public.delete_forever('d4000000-0000-0000-0000-000000000001')) $$,
+  $$ values ('32000000-0000-0000-0000-000000000001'::uuid) $$,
+  'deleting a folder entry forever returns the recordings it deleted, not those of earlier entries');
 reset role;
 select is_empty(
   $$ select 1 from public.folders where id in ('d4000000-0000-0000-0000-000000000001', 'd4000000-0000-0000-0000-000000000002')
@@ -523,10 +526,33 @@ select is(public.restore_from_trash('d5000000-0000-0000-0000-000000000002') ->> 
 select is((select folder_id from public.recordings where id = '33000000-0000-0000-0000-000000000001'),
           'd5000000-0000-0000-0000-000000000002'::uuid, 'with its recordings still in it');
 
+-- the ids of deleted recordings
+insert into public.recordings (id, user_id, title, status) values
+  ('34000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D single', 'ready'),
+  ('34000000-0000-0000-0000-000000000002', 'dddddddd-0000-0000-0000-000000000004', 'D emptied', 'ready');
+insert into public.folders (id, name) values ('d6000000-0000-0000-0000-000000000001', 'Nothing inside');
+select public.trash_recording('34000000-0000-0000-0000-000000000001');
+select public.trash_folder('d6000000-0000-0000-0000-000000000001');
+select is(public.delete_forever('34000000-0000-0000-0000-000000000001'),
+          array['34000000-0000-0000-0000-000000000001']::uuid[],
+          'deleting a recording entry returns its id');
+select is(public.delete_forever('d6000000-0000-0000-0000-000000000001'), '{}'::uuid[],
+          'an entry without recordings returns none, and is not reported missing');
+select throws_ok($$ select public.delete_forever('d6000000-0000-0000-0000-000000000001') $$,
+                 'P0002', null, 'once gone, it is');
+
 -- empty_trash
+select public.trash_recording('34000000-0000-0000-0000-000000000002');
 select public.trash_folder('d5000000-0000-0000-0000-000000000002');
-select lives_ok($$ select public.empty_trash() $$, 'owner can empty Trash');
+-- Not everything in this account's Trash was made just above, so it is read first.
+create temp table expected_ids as select id from public.recordings where deleted_at is not null;
+select set_eq(
+  $$ select unnest(public.empty_trash()) $$,
+  $$ select id from expected_ids $$,
+  'emptying Trash returns every recording it deleted');
 select is(public.get_trash()::text, '[]', 'Trash is empty afterwards');
+select is(public.empty_trash(), '{}'::uuid[], 'emptying an empty Trash returns none');
+select ok((select count(*) from expected_ids) >= 2, 'fixture: several recordings were emptied');
 select is_empty($$ select 1 from public.folders where deleted_at is not null
                    union all select 1 from public.recordings where deleted_at is not null $$,
                 'and no trashed rows are left behind');

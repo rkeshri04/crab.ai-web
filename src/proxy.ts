@@ -4,7 +4,7 @@ import { publicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/proxy";
 
 /** Pages a logged-out visitor can't open; they're sent to "/" (the landing page). */
-const PROTECTED = [/^\/f\/[^/]+\/?$/, /^\/r\/[^/]+\/?$/, /^\/recording\/?$/, /^\/settings\/?$/];
+const PROTECTED = [/^\/f\/[^/]+\/?$/, /^\/r\/[^/]+\/?$/, /^\/recording\/?$/, /^\/trash\/?$/, /^\/settings\/?$/];
 
 /**
  * Runs before every page and Server Action request (Next 16 "proxy", formerly middleware):

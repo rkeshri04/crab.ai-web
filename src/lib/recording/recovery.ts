@@ -86,6 +86,23 @@ export async function recoverRecordings(deps: RecoveryDeps): Promise<{ unfinishe
 }
 
 /**
+ * Drops what this browser holds of recordings that were deleted for good. Best
+ * effort: a copy that stays behind is ignored, as the server no longer lists it.
+ */
+export async function discardLocalCopies(recordingIds: readonly string[], deps: Pick<RecoveryDeps, "localStore" | "activity">): Promise<void> {
+  await Promise.all(
+    recordingIds.map(async (id) => {
+      deps.activity.remove(id);
+      try {
+        await deps.localStore(id).clear();
+      } catch (error) {
+        console.warn("Couldn't clear a local transcript.", error);
+      }
+    }),
+  );
+}
+
+/**
  * Takes over an unfinished recording to resume or finish it: holds its lock,
  * uploads what this browser still has, claims it on the server, then runs `use`.
  * Throws if any of that fails; local data stays for another try.

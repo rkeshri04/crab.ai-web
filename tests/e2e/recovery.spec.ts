@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { adminClient, interceptActions, startRecording, stopAndSave, stored } from "./support/recording";
 import { login, say } from "./support/app";
+import { arrange, main, remove, sidebarOf } from "./support/arrange";
 import { ids } from "./support/data";
 
 /** A recording that wasn't saved can be recovered, resumed or finished. */
@@ -105,4 +106,22 @@ test("the dashboard card shows the last words of a recording that was just left"
   await page.getByRole("dialog", { name: "Leave this recording?" }).getByRole("button", { name: "Leave" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("main").locator(".cursor-pointer", { hasText: title })).toContainText("said just before leaving");
+});
+
+test("a deleted unfinished recording isn't offered, and is again once restored", async ({ page }) => {
+  const data = await arrange(ids.remy.folder);
+  const title = data.named("Binned");
+  await data.recording(title, ids.remy.folder, { status: "recording", updated_at: "2026-01-01T00:00:00Z" });
+  await login(page, "remy");
+  await expect(entry(page, title)).toBeVisible();
+
+  await remove(main(page), title);
+  // At once, without leaving the dashboard.
+  await expect(entry(page, title)).toHaveCount(0);
+
+  await sidebarOf(page).getByRole("button", { name: "Trash", exact: true }).click();
+  await main(page).getByRole("button", { name: `Restore ${title}` }).click();
+  await expect(main(page).getByRole("status")).toContainText(`Restored “${title}”`);
+  await sidebarOf(page).getByRole("button", { name: "Dashboard" }).click();
+  await expect(entry(page, title).getByRole("button", { name: "Finish & save" })).toBeEnabled();
 });

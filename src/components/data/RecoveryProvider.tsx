@@ -144,8 +144,8 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<RecoveryContextValue>(
-    () => ({ unfinished, pendingId, error, resume, finish }),
-    [unfinished, pendingId, error, resume, finish],
+    () => ({ unfinished, pendingId, error, resume, finish, recheck: check }),
+    [unfinished, pendingId, error, resume, finish, check],
   );
 
   return <RecoveryContext.Provider value={value}>{children}</RecoveryContext.Provider>;

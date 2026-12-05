@@ -232,8 +232,8 @@ export type Database = {
     }
     Functions: {
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
-      delete_forever: { Args: { p_id: string }; Returns: undefined }
-      empty_trash: { Args: never; Returns: undefined }
+      delete_forever: { Args: { p_id: string }; Returns: string[] }
+      empty_trash: { Args: never; Returns: string[] }
       filter_inappropriate_words: { Args: { p_text: string }; Returns: string }
       finalize_recording: {
         Args: { p_chunks: Json; p_duration: number; p_recording_id: string }

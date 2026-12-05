@@ -58,6 +58,7 @@ export default async function globalSetup() {
       { id: ids.otto.folder, user_id: uid.otto, name: "Misc", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.nina.folder, user_id: uid.nina, name: "Drafts", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.fern.anchor, user_id: uid.fern, name: "Anchor", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.tara.anchor, user_id: uid.tara, name: "Anchor", created_at: "2026-01-10T14:00:00Z" },
     ]),
   );
 
@@ -84,6 +85,21 @@ export default async function globalSetup() {
       { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
     ]),
   );
+
+  // Alice's Trash. Filed first and then marked: nothing can be put into a trashed
+  // folder. Deleted relative to the real time, so the daily cleanup leaves it.
+  ok(await subfolder("alice", ids.alice.drafts, null, "Old drafts"));
+  ok(await subfolder("alice", ids.alice.scraps, ids.alice.drafts, "Scraps"));
+  ok(
+    await admin.from("recordings").insert([
+      { id: ids.alice.outline, user_id: uid.alice, folder_id: ids.alice.scraps, title: "Outline", language: "en", status: "ready", duration: 40 },
+      { id: ids.alice.practice, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Practice take", language: "en", status: "ready", duration: 15 },
+    ]),
+  );
+  const trashed = (daysAgo: number, entry: string) => ({ deleted_at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(), deleted_with: entry });
+  ok(await admin.from("folders").update(trashed(2, ids.alice.drafts)).in("id", [ids.alice.drafts, ids.alice.scraps]));
+  ok(await admin.from("recordings").update(trashed(2, ids.alice.drafts)).eq("id", ids.alice.outline));
+  ok(await admin.from("recordings").update(trashed(9, ids.alice.practice)).eq("id", ids.alice.practice));
 
   // 5. Chunks
   const chunkRows = (recordingId: string, texts: string[]) =>

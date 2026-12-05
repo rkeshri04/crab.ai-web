@@ -7,8 +7,9 @@ lets you ask an AI assistant about each transcript.
   French, German, Japanese), queued in IndexedDB and uploaded every few seconds
   while recording.
 - **Nested folders and recordings** on a dashboard, with the full transcript of each recording.
-  Folders can be renamed, moved and deleted (their recordings are kept), and
-  recordings moved between them.
+  Folders can be renamed and moved, and recordings moved between them. Deleted
+  folders and recordings stay in Trash for 30 days, from where they can be
+  restored.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
 
@@ -30,7 +31,7 @@ For how the pieces connect (request, auth, recording and AI lifecycles), see
 src/
   app/                    Routes (App Router)
     (app)/                Signed-in app: dashboard (/), folder (/f/[id]), recording (/r/[id]),
-                          live session (/recording), settings
+                          live session (/recording), Trash (/trash), settings
     api/ai/chat/          POST /api/ai/chat, the AI assistant's only entry point
     auth/                 OAuth callback and email-confirmation routes
     design-system/        Dev-only page showing every token and UI component

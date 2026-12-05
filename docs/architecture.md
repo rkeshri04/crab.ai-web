@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts`, `src/lib/supabase/proxy.ts`, `src/lib/csp.ts` | Runs before every page and Server Action. Verifies and refreshes the Supabase session, sends logged-out visitors away from protected pages, sets a per-request nonce CSP. |
 | Server Components | `src/app/**/layout.tsx`, `page.tsx` | Read data on the server and render the first HTML. |
-| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize, claim and heartbeat a recording), and the Trash changes. |
+| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize, claim and heartbeat a recording, delete and restore). |
 | Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
 | Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
 | Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
@@ -87,7 +87,7 @@ sequenceDiagram
    place allowed to refresh: two refreshers could burn the single-use refresh
    token. New cookies are written both to the request (so this render sees
    them) and to the response, together with no-cache headers.
-2. **Route guard.** `/f/*`, `/r/*`, `/recording` and `/settings` redirect to `/` when
+2. **Route guard.** `/f/*`, `/r/*`, `/recording`, `/trash` and `/settings` redirect to `/` when
    there's no user. This is a first gate only; everything below checks again.
 3. **CSP.** A fresh nonce per request; `buildCsp()` allows `'self'`, the nonce
    with `'strict-dynamic'`, Supabase (HTTP + websocket) and Cloudflare
@@ -125,6 +125,7 @@ uses `getSession()`, which trusts the cookie without verifying it.
                   │             (loading.tsx shows it from cached data, actions held back)
                   ├─ /r/[id]    RecordingDetailScreen → RecordingDetailView, RecordingBreadcrumbs
                   │             (loading.tsx shows the same view from cached list data)
+                  ├─ /trash     TrashScreen → TrashList, DeleteForeverDialog
                   └─ /settings  placeholder
 
 On /recording, AppShell renders only the page (RecordingSession, full screen):
@@ -141,16 +142,16 @@ no sidebar and no FolderActionsProvider.
   (`folderTree`), and `refreshDashboard()`, which re-reads everything with one
   `get_dashboard_data()` RPC from the browser.
 - **`RecoveryProvider`** exposes `useRecovery()`: the unfinished recordings
-  and `resume` / `finish` (see [Recovery](#recovery)).
+  `resume` / `finish`, and `recheck` (see [Recovery](#recovery)).
 - **`FolderActionsProvider`** exposes `useFolderActions()`: `openAction()`, which
   every three-dots menu calls (see [Folders](#folders)).
 - **`AppShell`** maps the URL to the sidebar's active item, highlights the
-  clicked item optimistically (`useOptimistic`) and prefetches `/` and
-  `/settings`.
+  clicked item optimistically (`useOptimistic`) and prefetches `/`, `/trash`
+  and `/settings`.
 - Below 768 px every `DialogContent` (`components/ui/dialog.tsx`) is a sheet on
   the bottom edge; from there up it's a centered box.
 - Screen components in `src/app/(app)` (`DashboardScreen`,
-  `RecordingDetailScreen`) wire the router, Server Actions and fetch calls to
+  `RecordingDetailScreen`, `TrashScreen`) wire the router, Server Actions and fetch calls to
   the presentational components in `src/components`.
 
 ### Folders
@@ -176,17 +177,27 @@ the tree.
   held, as does the folder Stop & Save returns to.
 - **Renaming, moving, deleting.** `ItemMenu`, the three dots, is on sidebar rows,
   cards and the folder page header: folders offer Rename, Move to… and Delete,
-  recordings Move to…. It sits beside whatever opens the item, never inside it.
-  With a mouse the sidebar's dots show on hover or keyboard focus; on touch
-  screens always.
+  recordings Move to… and Delete. It sits beside whatever opens the item, never
+  inside it. With a mouse the sidebar's dots show on hover or keyboard focus; on
+  touch screens always.
 - **The dialogs** belong to `FolderActionsProvider`, above the sidebar and the
   page, so they stay open when the phone menu closes. Each calls its Server
-  Action, then `refreshDashboard()`, and shows a refusal inside the dialog.
+  Action, brings the data up to date, and shows a refusal inside the dialog.
   `MoveDialog` greys out the destinations `blockedDestinations()` names (the
   folder, what is in it, and anywhere too deep); the database stays the real
-  guard. `DeleteFolderDialog` says how many subfolders go and where the
-  recordings end up. Deleting the open folder, or one above it, replaces the page
-  with the deleted folder's parent, and reads the data once there.
+  guard. `DeleteFolderDialog` says how many subfolders and recordings go with the
+  folder.
+- **Deleting** moves the item to [Trash](#trash). If that takes the open page with
+  it (the item, or a folder or recording inside it), the page is replaced with the
+  folder the item was in (`routeAfterTrashing()`), and the data is read once
+  there. A deletion is followed by `router.refresh()`, so the Trash list and the
+  pages Back returns to are read again, and by a recovery check.
+- **The Trash page.** `/trash` lists the entries the server read, newest first,
+  with where each was, what went with it and the days left. Restore says where the
+  item landed (and its new name, if its old one was taken). Delete forever and
+  Empty Trash ask first, then also clear this browser's copy of the recordings
+  that were deleted. After a change the page reads the list again
+  (`router.refresh()`).
 
 Dates and the greeting depend on the viewer's clock, so they're rendered only
 after hydration (`useIsClient`); the server renders empty strings in their
@@ -218,7 +229,7 @@ redirects. A database trigger (`handle_new_user_profile`) creates the user's
 | One folder | `/f/[id]` → `findFolderId()` | Only whether it exists, is the caller's and isn't in Trash; its contents come from the list above. |
 | Same list, after a change | `UserDataProvider.refreshDashboard()` | Same RPC from the browser client. |
 | One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, all its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found, not yours or in Trash → `notFound()`. |
-| Trash entries | `loadTrash()` (no page yet) | `get_trash()` RPC, parsed with zod (`trashSchema`). The only read that returns items in Trash, apart from recovery. |
+| Trash entries | `/trash` → `loadTrash()` | `get_trash()` RPC, parsed with zod (`trashSchema`). The only read that returns items in Trash, apart from recovery. |
 
 ### Writes
 
@@ -230,7 +241,7 @@ thrown, so the message survives production builds).
 | Action | Does |
 | --- | --- |
 | `createFolder({ name, parentId })` | Inserts a folder inside `parentId`, or at the top level (`null`). |
-| `renameFolder`, `moveFolder`, `deleteFolder` | Change a folder; deleting keeps every recording (`delete_folder` RPC). |
+| `renameFolder`, `moveFolder` | Change a folder. |
 | `moveRecording({ recordingId, folderId })` | Files a recording elsewhere; `null` is Home. |
 | `createRecording({ title, language, folderId })` | Checks the folder is the caller's and not in Trash, inserts a recording with status `recording`. |
 | `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
@@ -240,10 +251,9 @@ thrown, so the message survives production builds).
 | `listRecoverableRecordings({ localIds })` | A read: recordings still in progress, plus the state of those with local data, each saying whether it is in Trash. |
 | `trashFolder({ folderId })`, `trashRecording({ recordingId })` | Move an item, with everything in it, to Trash. Refused while a recording is live. |
 | `restoreFromTrash({ entryId })` | Brings a Trash entry back; returns the folder it landed in and its name. |
-| `deleteForever({ entryId })`, `emptyTrash()` | Delete one Trash entry, or all of them, for good. |
+| `deleteForever({ entryId })`, `emptyTrash()` | Delete one Trash entry, or all of them, for good; return the ids of the recordings deleted. |
 
-Renaming and moving treat an item in Trash as gone. The Trash actions aren't
-called by the UI yet.
+Renaming and moving treat an item in Trash as gone.
 
 After a write the client calls `refreshDashboard()` to pick up the change
 (except `appendChunks` and `heartbeatRecording`, which run during the
@@ -333,8 +343,8 @@ sequenceDiagram
 
 ### Recovery
 
-`RecoveryProvider` checks on page load, on returning to the dashboard and on
-reconnecting (never during a live session). The logic is in
+`RecoveryProvider` checks on page load, on returning to the dashboard, on
+reconnecting and after a deletion (never during a live session). The logic is in
 `src/lib/recording/recovery.ts`.
 
 1. Chunks still pending in IndexedDB are uploaded, also for recordings in Trash.
@@ -436,11 +446,11 @@ private.inappropriate_words   (no API access)
 | --- | --- |
 | `folders`, `recordings`, `chunks`, `ai_conversations`, `profiles` | App data. CHECK constraints mirror the zod limits (name ≤ 100, title ≤ 200, language in the 5 supported codes, duration ≤ 24 h, chunk ≤ 200,000 chars). |
 | `get_dashboard_data()` | `SECURITY INVOKER`. Returns the caller's folders and recordings that aren't in Trash (with a transcript preview) as one JSON object. |
-| `delete_folder(id)` | `SECURITY INVOKER`. Deletes a folder and its subfolders after moving their recordings to its parent. To be dropped once the app uses Trash. |
+| `delete_folder(id)` | `SECURITY INVOKER`. Deletes a folder and its subfolders after moving their recordings to its parent. The app no longer calls it; to be dropped once this version is deployed. |
 | `check_folder_parent` (trigger) | No cycles, at most 10 levels, parent of the same user and not in Trash. A unique index keeps the names of siblings outside Trash apart. |
 | `check_recording_folder` (trigger) | No recording is created in or moved into a folder in Trash. |
 | `trash_folder(id)`, `trash_recording(id)` | `SECURITY DEFINER`. Move an item, with everything in it, to Trash. Raise `CF003` while a recording is live. |
-| `restore_from_trash(id)`, `delete_forever(id)`, `empty_trash()` | `SECURITY DEFINER`. Bring an entry back, or delete one or all for good. |
+| `restore_from_trash(id)`, `delete_forever(id)`, `empty_trash()` | `SECURITY DEFINER`. Bring an entry back, or delete one or all for good. The two that delete return the ids of the recordings deleted. |
 | `get_trash()` | `SECURITY INVOKER`. The caller's Trash entries, newest first, as JSON. |
 | `private.purge_trash()` | Deletes entries older than 30 days. Run daily by the `purge-trash` job (`pg_cron`); no API role can call it. |
 | `finalize_recording(id, duration, chunks)` | `SECURITY INVOKER`. Locks the recording, upserts chunks, marks it ready. Raises `P0002` if the recording isn't the caller's. |
@@ -449,8 +459,8 @@ private.inappropriate_words   (no API access)
 
 ### Trash
 
-The database and server sides of Trash are in place; the UI doesn't use them yet
-(Phase 8 of the [plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash)).
+Deleted folders and recordings can be restored for 30 days (see the
+[plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash)).
 Reads skip rows in Trash, while transcript uploads and saving still accept them,
 so a device that was offline loses nothing.
 Deleting marks rows instead of removing them: `deleted_at` is when, and
@@ -504,6 +514,7 @@ src/
     (app)/f/[id]/              /f/[id]      → page (ownership check), loading → DashboardScreen
     (app)/r/[id]/              /r/[id]      → page (server read), loading, RecordingDetailScreen
     (app)/recording/page.tsx   /recording   → RecordingSession
+    (app)/trash/               /trash       → page (server read), loading, TrashScreen
     (app)/settings/page.tsx    /settings
     api/ai/chat/route.ts       AI endpoint
     auth/callback, auth/confirm  OAuth and email-link landing
@@ -520,7 +531,7 @@ src/
     recording/                 recorder: speech recognition, IndexedDB queue, upload, recovery
     validation.ts              zod schemas shared by client, actions and route
     folder-tree.ts             the folder tree built from the flat list
-    trash.ts                   Trash RPC schemas, days left before deletion
+    trash.ts                   Trash RPC schemas, days left, what the app says, where a deletion leads
     use-submit.ts              busy and error state of a dialog's submit button
     routes.ts                  folder and recording URLs
     dashboard.ts               RPC schema and display formatting

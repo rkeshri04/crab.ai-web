@@ -18,6 +18,8 @@ export const users = {
   tess: { email: "tess@e2e.test", fullName: "Tess Tree" },
   /** Renames, moves and deletes folders (folder-actions.spec.ts, and on a phone). */
   fern: { email: "fern@e2e.test", fullName: "Fern Filer" },
+  /** Deletes, restores and empties Trash (trash.spec.ts). */
+  tara: { email: "tara@e2e.test", fullName: "Tara Trash" },
   /** Creates folders. */
   mia: { email: "mia@e2e.test", fullName: "Mia Maker" },
   /** Runs the full live-recording flow. */
@@ -53,6 +55,11 @@ export const ids = {
     day1: "a1000000-0000-4000-8000-000000000004",
     week2: "a1000000-0000-4000-8000-000000000005",
     safety: "a2000000-0000-4000-8000-000000000004",
+    /** In Trash: the folder Old drafts (with Scraps and a recording), and a recording from Lectures. */
+    drafts: "a1000000-0000-4000-8000-000000000006",
+    scraps: "a1000000-0000-4000-8000-000000000007",
+    outline: "a2000000-0000-4000-8000-000000000005",
+    practice: "a2000000-0000-4000-8000-000000000006",
   },
   dana: {
     /** One folder inside the next, from level 1 to level 10. */
@@ -63,6 +70,8 @@ export const ids = {
   riley: { folder: "b1000000-0000-4000-8000-000000000001", physics: "b1000000-0000-4000-8000-000000000004" },
   /** A folder that is never changed; it tells the tests which user is Fern. */
   fern: { anchor: "fe000000-0000-4000-8000-000000000001" },
+  /** A folder that is never changed, as for Fern. */
+  tara: { anchor: "7a000000-0000-4000-8000-000000000001" },
   uma: { folder: "f1000000-0000-4000-8000-000000000001", longRecording: "f2000000-0000-4000-8000-000000000001" },
   remy: { folder: "f3000000-0000-4000-8000-000000000001" },
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },

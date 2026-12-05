@@ -1,0 +1,27 @@
+import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
+import { describeTrashingRecording } from "@/lib/trash";
+import { useSubmit } from "@/lib/use-submit";
+
+interface DeleteRecordingDialogProps {
+  control: DialogControl;
+  title: string;
+  /** Moves the recording to Trash. Resolves with the error to show, or null. */
+  onDelete: () => Promise<string | null>;
+}
+
+/** Asks before deleting a recording. */
+export function DeleteRecordingDialog({ control, title, onDelete }: DeleteRecordingDialogProps) {
+  const form = useSubmit();
+
+  return (
+    <ActionDialog
+      control={control}
+      form={form}
+      title={`Delete ${title}?`}
+      description={describeTrashingRecording()}
+      submitLabel="Delete"
+      destructive
+      onSubmit={onDelete}
+    />
+  );
+}

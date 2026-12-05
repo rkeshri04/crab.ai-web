@@ -71,8 +71,21 @@ describe("Trash actions", () => {
     expect(await restoreFromTrash({ entryId: id })).toEqual({ error: "Couldn't restore it. Try again." });
   });
 
+  it("return the recordings that were deleted for good", async () => {
+    rpc.mockResolvedValue({ data: [id], error: null });
+    expect(await deleteForever({ entryId: id })).toEqual({ data: { recordingIds: [id] } });
+    expect(await emptyTrash()).toEqual({ data: { recordingIds: [id] } });
+  });
+
+  it("don't report a finished deletion as failed when its result is unexpected", async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect(await deleteForever({ entryId: id })).toEqual({ data: { recordingIds: [] } });
+    expect(console.error).toHaveBeenCalled();
+  });
+
   it("empty the Trash, only when signed in", async () => {
-    expect(await emptyTrash()).toEqual({ data: null });
+    rpc.mockResolvedValue({ data: [], error: null });
+    expect(await emptyTrash()).toEqual({ data: { recordingIds: [] } });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("empty_trash");
     getCurrentUser.mockResolvedValue(null);
     expect(await emptyTrash()).toEqual({ error: SIGNED_OUT });

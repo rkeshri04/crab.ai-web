@@ -94,6 +94,22 @@ test.describe("logged in", () => {
     await shot(page, "settings");
   });
 
+  test("empty Trash", async ({ page }) => {
+    await login(page, "erin");
+    await page.goto("/trash");
+    await expect(page.getByText("Trash is empty.")).toBeVisible();
+    await shot(page, "trash-empty");
+  });
+
+  test("Trash with deleted items", async ({ page }) => {
+    await login(page, "alice");
+    // What was seeded was deleted relative to the real time, so the days left are too.
+    await page.clock.setFixedTime(new Date());
+    await page.goto("/trash");
+    await expect(page.getByText("28 days left")).toBeVisible();
+    await shot(page, "trash");
+  });
+
   test("menu on small screens", async ({ page, viewport }) => {
     test.skip(viewport!.width >= 768, "wide screens always show the sidebar");
     await login(page, "alice");

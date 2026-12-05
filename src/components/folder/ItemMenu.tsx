@@ -65,12 +65,10 @@ export function ItemMenu({ kind, id, name, onChoose, disabled, className }: Item
           <FolderInput aria-hidden />
           Move to…
         </DropdownMenuItem>
-        {kind === "folder" && (
-          <DropdownMenuItem destructive onSelect={() => choose({ kind, id, action: "delete" })}>
-            <Trash2 aria-hidden />
-            Delete
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem destructive onSelect={() => choose({ kind, id, action: "delete" })}>
+          <Trash2 aria-hidden />
+          Delete
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -12,6 +12,8 @@ export interface RecoveryContextValue {
   resume: (recordingId: string) => Promise<void>;
   /** Saves the recording as it is. */
   finish: (recordingId: string) => Promise<void>;
+  /** Checks again, after a change to which recordings can be recovered. */
+  recheck: () => Promise<void>;
 }
 
 export const RecoveryContext = createContext<RecoveryContextValue | undefined>(undefined);

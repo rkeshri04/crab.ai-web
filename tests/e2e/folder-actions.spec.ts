@@ -1,56 +1,29 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { login, openFolder } from "./support/app";
+import {
+  arrange,
+  choose,
+  dots,
+  folderCard,
+  folderOfRecording,
+  heading,
+  isTrashed,
+  main,
+  parentOfFolder,
+  recordingCard,
+  row,
+  sidebarOf,
+} from "./support/arrange";
 import { deepFolderName, ids } from "./support/data";
 import { adminClient } from "./support/recording";
 
 /** Renaming, moving and deleting from the three-dots menus. Each test makes the folders it changes. */
 
-const main = (page: Page) => page.getByRole("main");
-const sidebarOf = (page: Page) => page.getByRole("complementary");
-const folderCard = (page: Page, name: string) => main(page).getByRole("list", { name: "Folders" }).getByRole("link", { name });
-const recordingCard = (page: Page, title: string) => main(page).locator(".cursor-pointer", { hasText: title });
-const row = (scope: Locator, name: string) => scope.getByRole("button", { name, exact: true });
-const dots = (scope: Locator, name: string) => scope.getByRole("button", { name: `Actions for ${name}`, exact: true });
-const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
-
-/** Opens the dots in `scope` and picks an item from the menu. */
-async function choose(scope: Locator, name: string, item: "Rename" | "Move to…" | "Delete") {
-  await dots(scope, name).click();
-  await scope.page().getByRole("menuitem", { name: item, exact: true }).click();
-}
-
-/** Arranges folders and recordings for Fern, with names no other test uses. */
-async function arrange() {
-  const admin = adminClient();
-  const anchor = await admin.from("folders").select("user_id").eq("id", ids.fern.anchor).single().throwOnError();
-  const user_id = anchor.data!.user_id;
-  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-  return {
-    named: (name: string) => `${name} ${stamp}`,
-    async folder(name: string, parent_id: string | null = null) {
-      const { data } = await admin.from("folders").insert({ user_id, parent_id, name }).select("id").single().throwOnError();
-      return data!.id;
-    },
-    async recording(title: string, folder_id: string | null) {
-      const { data } = await admin
-        .from("recordings")
-        .insert({ user_id, folder_id, title, language: "en", status: "ready", duration: 60 })
-        .select("id")
-        .single()
-        .throwOnError();
-      return data!.id;
-    },
-  };
-}
-
-const parentOfFolder = async (id: string) =>
-  (await adminClient().from("folders").select("parent_id").eq("id", id).maybeSingle().throwOnError()).data?.parent_id;
-const folderOfRecording = async (id: string) =>
-  (await adminClient().from("recordings").select("folder_id").eq("id", id).single().throwOnError()).data!.folder_id;
+const arrangeFern = () => arrange(ids.fern.anchor);
 
 test("a folder is renamed from its card, the sidebar and its page; a taken name is refused", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const [first, taken, second, third, fourth] = ["First", "Taken", "Second", "Third", "Fourth"].map(data.named);
   const id = await data.folder(first);
   await data.folder(taken);
@@ -98,9 +71,9 @@ test("the dots open a menu without opening the item, and work from the keyboard"
 
   for (const [scope, name, items] of [
     [main(page), "Lectures", ["Rename", "Move to…", "Delete"]],
-    [main(page), "Intro to Biology", ["Move to…"]],
+    [main(page), "Intro to Biology", ["Move to…", "Delete"]],
     [sidebarOf(page), "Seminars", ["Rename", "Move to…", "Delete"]],
-    [sidebarOf(page), "Ethics Seminar", ["Move to…"]],
+    [sidebarOf(page), "Ethics Seminar", ["Move to…", "Delete"]],
   ] as const) {
     await dots(scope, name).click();
     await expect(menu.getByRole("menuitem")).toHaveText([...items]);
@@ -140,7 +113,7 @@ test("with a mouse, the sidebar's dots show on hover and keyboard focus; cards a
 });
 
 test("a folder is moved from the sidebar and from a card", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const [source, child, target, clash] = ["Source", "Child", "Target", "Clash"].map(data.named);
   const sourceId = await data.folder(source);
   await data.folder(child, sourceId);
@@ -186,7 +159,7 @@ test("a folder is moved from the sidebar and from a card", async ({ page }) => {
 });
 
 test("destinations that would nest too deep can't be chosen", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const level = (n: number) => data.named(`L${n}`);
   const path: string[] = [];
   let parent: string | null = null;
@@ -207,7 +180,7 @@ test("destinations that would nest too deep can't be chosen", async ({ page }) =
 });
 
 test("a recording is moved from its card and from the sidebar", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const [from, to, title] = ["From", "To", "Wanderer"].map(data.named);
   const fromId = await data.folder(from);
   const toId = await data.folder(to);
@@ -239,8 +212,8 @@ test("a recording is moved from its card and from the sidebar", async ({ page })
   expect(await folderOfRecording(id)).toBeNull();
 });
 
-test("deleting a folder asks first, says what happens, and keeps every recording", async ({ page }) => {
-  const data = await arrange();
+test("deleting a folder asks first, says what happens, and moves everything in it to Trash", async ({ page }) => {
+  const data = await arrangeFern();
   const [top, middle, inner, bottom, first, second] = ["Top", "Middle", "Inner", "Bottom", "First", "Second"].map(data.named);
   const topId = await data.folder(top);
   const middleId = await data.folder(middle, topId);
@@ -254,8 +227,7 @@ test("deleting a folder asks first, says what happens, and keeps every recording
   // From a card.
   await choose(main(page).getByRole("list", { name: "Folders" }), middle, "Delete");
   const dialog = page.getByRole("dialog", { name: `Delete ${middle}?` });
-  await expect(dialog).toContainText(`2 subfolders will be deleted. 2 recordings will move to ${top}.`);
-  await expect(dialog.locator("em")).toHaveText(top);
+  await expect(dialog).toContainText("2 subfolders and 2 recordings will move to Trash with the folder. You can restore them for 30 days.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   expect(await parentOfFolder(middleId)).toBe(topId);
@@ -279,26 +251,26 @@ test("deleting a folder asks first, says what happens, and keeps every recording
   await expect(dialog).toHaveCount(0);
 
   await expect(page).toHaveURL(`/f/${topId}`);
-  await expect(recordingCard(page, first)).toBeVisible();
-  await expect(recordingCard(page, second)).toBeVisible();
+  await expect(main(page).getByText("This folder is empty.")).toBeVisible();
   await expect(row(sidebarOf(page), middle)).toHaveCount(0);
-  expect(await parentOfFolder(innerId)).toBeUndefined();
-  expect([await folderOfRecording(firstId), await folderOfRecording(secondId)]).toEqual([topId, topId]);
+  expect([await isTrashed("folders", middleId), await isTrashed("folders", innerId)]).toEqual([true, true]);
+  expect([await isTrashed("recordings", firstId), await isTrashed("recordings", secondId)]).toEqual([true, true]);
+  // They remember where they were.
+  expect([await folderOfRecording(firstId), await folderOfRecording(secondId)]).toEqual([middleId, innerId]);
 
-  // From the sidebar: a top-level folder's recordings go Home.
+  // From the sidebar.
   await choose(sidebarOf(page), top, "Delete");
   const again = page.getByRole("dialog", { name: `Delete ${top}?` });
-  await expect(again).toContainText("2 recordings will move to Home.");
-  await expect(again).not.toContainText("subfolder");
+  await expect(again).toContainText("The folder is empty.");
   await again.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(again).toHaveCount(0);
   await expect(page).toHaveURL("/");
-  await expect(recordingCard(page, first)).toBeVisible();
-  expect(await folderOfRecording(firstId)).toBeNull();
+  await expect(folderCard(page, top)).toHaveCount(0);
+  expect(await isTrashed("folders", topId)).toBe(true);
 });
 
 test("deleting the open folder, or one above it, goes up", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const [top, middle, bottom] = ["Up top", "Up middle", "Up bottom"].map(data.named);
   const topId = await data.folder(top);
   const middleId = await data.folder(middle, topId);
@@ -324,24 +296,25 @@ test("deleting the open folder, or one above it, goes up", async ({ page }) => {
   await expect(folderCard(page, top)).toHaveCount(0);
 });
 
-test("deleting the folder of the open recording stays on the recording", async ({ page }) => {
-  const data = await arrange();
-  const [folder, title] = ["Doomed", "Survivor"].map(data.named);
-  const id = await data.recording(title, await data.folder(folder));
+test("deleting the folder of the open recording leaves for the folder above", async ({ page }) => {
+  const data = await arrangeFern();
+  const [parent, folder, title] = ["Parent", "Doomed", "Inside"].map(data.named);
+  const parentId = await data.folder(parent);
+  const id = await data.recording(title, await data.folder(folder, parentId));
   await login(page, "fern");
   await page.goto(`/r/${id}`);
   const crumbs = main(page).getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link")).toHaveText(["Home", folder]);
+  await expect(crumbs.getByRole("link")).toHaveText(["Home", parent, folder]);
 
   await choose(sidebarOf(page), folder, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(`/r/${id}`);
-  await expect(crumbs.getByRole("link")).toHaveText(["Home"]);
+  await expect(page).toHaveURL(`/f/${parentId}`);
+  await expect(heading(page, parent)).toBeVisible();
+  await expect(row(sidebarOf(page), title)).toHaveCount(0);
 });
 
 test("a folder deleted elsewhere is reported in the dialog", async ({ page }) => {
-  const data = await arrange();
+  const data = await arrangeFern();
   const name = data.named("Gone");
   const id = await data.folder(name);
   await login(page, "fern");

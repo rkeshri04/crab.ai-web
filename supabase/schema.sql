@@ -606,17 +606,20 @@ end $$;
 revoke execute on function private.free_folder_name(uuid, uuid, text) from public, anon, authenticated;
 
 -- Deletes one Trash entry for good, if it went to Trash before p_deleted_before.
--- Returns false if there is no such entry.
+-- Returns the ids of the recordings it deleted (empty if it had none), or null if
+-- there is no such entry.
 create or replace function private.delete_trash_entry(
   p_user_id uuid,
   p_entry_id uuid,
   p_deleted_before timestamptz default 'infinity'
 )
-returns boolean
+returns uuid[]
 language plpgsql
 security invoker
 set search_path = ''
 as $$
+declare
+  v_recordings uuid[];
 begin
   perform pg_advisory_xact_lock(hashtextextended('folders:' || p_user_id::text, 0));
 
@@ -630,12 +633,17 @@ begin
     where r.id = p_entry_id and r.deleted_with = p_entry_id and r.user_id = p_user_id
       and r.deleted_at < p_deleted_before
   ) then
-    return false;
+    return null;
   end if;
 
   -- Recordings first and explicitly: deleting their folder would only set
   -- folder_id to null, leaving them in Trash with no entry that owns them.
-  delete from public.recordings r where r.user_id = p_user_id and r.deleted_with = p_entry_id;
+  with gone as (
+    delete from public.recordings r
+    where r.user_id = p_user_id and r.deleted_with = p_entry_id
+    returning r.id
+  )
+  select coalesce(array_agg(gone.id), '{}') into v_recordings from gone;
 
   -- Subfolders that are their own entry are detached, or the cascade on
   -- parent_id would delete them too.
@@ -647,7 +655,7 @@ begin
     and c.deleted_with is distinct from p_entry_id;
 
   delete from public.folders f where f.user_id = p_user_id and f.deleted_with = p_entry_id;
-  return true;
+  return v_recordings;
 end $$;
 
 revoke execute on function private.delete_trash_entry(uuid, uuid, timestamptz) from public, anon, authenticated;
@@ -854,44 +862,52 @@ begin
 end $$;
 
 -- Deletes one entry for good. Chunks and AI data cascade from the recordings.
+-- Returns the ids of those recordings.
 create or replace function public.delete_forever(p_id uuid)
-returns void
+returns uuid[]
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
+  v_recordings uuid[];
 begin
   if v_uid is null then
     raise exception 'not authenticated' using errcode = '42501';
   end if;
-  if not private.delete_trash_entry(v_uid, p_id) then
+  v_recordings := private.delete_trash_entry(v_uid, p_id);
+  if v_recordings is null then
     raise exception 'not in Trash' using errcode = 'P0002';
   end if;
+  return v_recordings;
 end $$;
 
--- Deletes every entry the caller has.
+-- Deletes every entry the caller has. Returns the ids of the recordings deleted.
 create or replace function public.empty_trash()
-returns void
+returns uuid[]
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
+  v_entry uuid;
+  v_recordings uuid[] := '{}';
 begin
   if v_uid is null then
     raise exception 'not authenticated' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('folders:' || v_uid::text, 0));
 
-  perform private.delete_trash_entry(v_uid, e.id)
-  from (
+  for v_entry in
     select f.id from public.folders f where f.user_id = v_uid and f.deleted_with = f.id
     union all
     select r.id from public.recordings r where r.user_id = v_uid and r.deleted_with = r.id
-  ) e;
+  loop
+    v_recordings := v_recordings || private.delete_trash_entry(v_uid, v_entry);
+  end loop;
+  return v_recordings;
 end $$;
 
 -- The caller's Trash, newest first: one object per entry.

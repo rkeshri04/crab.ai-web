@@ -2,7 +2,7 @@
 
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { createFolderSchema, deleteFolderSchema, moveFolderSchema, renameFolderSchema } from "@/lib/validation";
+import { createFolderSchema, moveFolderSchema, renameFolderSchema } from "@/lib/validation";
 import { authorize } from "./authorize";
 import { FOLDER_GONE, folderWriteFailed } from "./folder-errors";
 import type { ActionResult } from "./result";
@@ -68,16 +68,4 @@ export async function moveFolder(input: unknown): Promise<ActionResult<null>> {
 
   if (error) return folderWriteFailed("moveFolder", error, "Couldn't move the folder. Try again.");
   return data ? { data: null } : { error: FOLDER_GONE };
-}
-
-/** Deletes a folder and its subfolders. Their recordings move to the folder's parent. */
-export async function deleteFolder(input: unknown): Promise<ActionResult<null>> {
-  const auth = await authorize(deleteFolderSchema, input);
-  if (auth.error !== undefined) return { error: auth.error };
-
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("delete_folder", { p_folder_id: auth.input.folderId });
-
-  if (error) return folderWriteFailed("deleteFolder", error, "Couldn't delete the folder. Try again.");
-  return { data: null };
 }

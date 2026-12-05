@@ -14,7 +14,7 @@ const MESSAGES = new Map([
   ["CF001", "A folder can't be moved into itself."], // check_folder_parent
   ["CF002", FOLDER_TOO_DEEP], // check_folder_parent
   ["CF003", "A recording is still in progress. Stop it, or try again in a few minutes."], // trash_folder, trash_recording
-  ["P0002", FOLDER_GONE], // delete_folder, and the triggers that refuse a folder in Trash
+  ["P0002", FOLDER_GONE], // the Trash functions, and the triggers that refuse a folder in Trash
   // The actions only ever write rows as their owner, so these two mean the
   // target folder isn't there (any more): RLS rejects it, or the foreign key
   // does if it is deleted while the write is in flight.

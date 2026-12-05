@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 /** Something the user chose from an item's menu. */
 export type ItemAction =
   | { kind: "folder"; id: string; action: "rename" | "move" | "delete" }
-  | { kind: "recording"; id: string; action: "move" };
+  | { kind: "recording"; id: string; action: "move" | "delete" };
 
 /**
  * Renaming, moving and deleting, from any menu in the app. Provided by

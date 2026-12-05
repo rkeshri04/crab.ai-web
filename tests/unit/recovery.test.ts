@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { recoverRecordings, takeOver, type RecoveryDeps } from "@/lib/recording/recovery";
+import { discardLocalCopies, recoverRecordings, takeOver, type RecoveryDeps } from "@/lib/recording/recovery";
 import { claimRecordingSchema, MAX_CHUNK_INDEX, recoverableRecordingsSchema, type FinalChunk, type RecoverableRecording } from "@/lib/validation";
 
 const chunk = (index: number, end = index + 1): FinalChunk => ({ chunk_index: index, transcript: `t${index}`, start_time: index, end_time: end });
@@ -150,6 +150,26 @@ describe("takeOver", () => {
     locked.add("a");
     await expect(takeOver("a", deps, async () => {})).rejects.toThrow("another tab");
     expect(deps.claim).not.toHaveBeenCalled();
+  });
+});
+
+describe("discardLocalCopies", () => {
+  it("drops what this browser holds of each recording", async () => {
+    const { deps, activity, cleared } = setup([]);
+    activity.set("a", "time");
+    await discardLocalCopies(["a", "b"], deps);
+    expect(cleared).toEqual(["a", "b"]);
+    expect(activity.size).toBe(0);
+  });
+
+  it("carries on when a copy can't be cleared", async () => {
+    const { deps, cleared } = setup([]);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = deps.localStore;
+    deps.localStore = (id) => ({ ...store(id), ...(id === "a" && { clear: async () => Promise.reject(new Error("blocked")) }) });
+    await expect(discardLocalCopies(["a", "b"], deps)).resolves.toBeUndefined();
+    expect(cleared).toEqual(["b"]);
+    vi.restoreAllMocks();
   });
 });
 
