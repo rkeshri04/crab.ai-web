@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { adminClient, interceptActions, startRecording, stored } from "./support/recording";
+import { adminClient, interceptActions, startRecording, stopAndSave, stored } from "./support/recording";
 import { login, say } from "./support/app";
 import { ids } from "./support/data";
 
@@ -48,9 +48,8 @@ test("resuming after a reload continues the same recording without overwriting i
   await expect(page.getByText("before the reload")).toBeVisible();
 
   await say(page, "after the reload");
-  await page.getByRole("button", { name: "Stop & Save" }).click();
-  await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
-  await expect(page).toHaveURL("/");
+  // Resumed from "/", it still ends up in its folder.
+  await stopAndSave(page, ids.remy.folder);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:before the reload", "1001:after the reload"] });
   await expect(entry(page, title)).toHaveCount(0);
 });

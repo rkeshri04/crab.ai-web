@@ -35,6 +35,13 @@ export async function startRecording(page: Page, name: string) {
   return title;
 }
 
+/** Stops the live session and saves it, which leads back to the recording's folder. */
+export async function stopAndSave(page: Page, folderId: string) {
+  await page.getByRole("button", { name: "Stop & Save" }).click();
+  await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
+  await expect(page).toHaveURL(`/f/${folderId}`);
+}
+
 /** Server Actions called from the live session. "uploads" are the ones that send chunks during the recording. */
 export async function interceptActions(page: Page, which: "all" | "uploads", handle: (route: Route) => Promise<void> | void) {
   await page.route("**/recording", async (route) => {

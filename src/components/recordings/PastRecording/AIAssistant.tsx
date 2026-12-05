@@ -20,7 +20,8 @@ export function AIAssistant({
   handleSend,
 }: AIAssistantProps) {
   return (
-    <div className="bg-card rounded-xl border border-border shadow-sm flex flex-col min-h-[90vh] h-full max-h-[90vh]">
+    // As tall as the transcript card beside it (see RecordingDetailView).
+    <div className="bg-card rounded-xl border border-border shadow-sm flex flex-col min-h-[calc(90vh-2.25rem)] h-full max-h-[calc(90vh-2.25rem)]">
       <div className="p-6 border-b border-border">
         <h2 className="text-xl font-semibold text-foreground mb-2 flex items-center gap-2">
           AI Assistant

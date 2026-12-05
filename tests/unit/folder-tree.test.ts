@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "@/lib/dashboard";
-import { buildFolderTree, countContents, depthOf, describeContents, descendantsOf, groupByFolder, heightOf, pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
+import { buildFolderTree, countContents, depthOf, describeContents, descendantsOf, folderOfRecording, groupByFolder, heightOf, listFolders, pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
 
 const folder = (id: string, parent_id: string | null = null, name = id): Folder => ({
   id,
@@ -104,6 +104,32 @@ describe("walking the tree", () => {
     expect(heightOf(deep, "f0")).toBe(2_000);
     expect(descendantsOf(deep, "f0")).toHaveLength(1_999);
   });
+});
+
+describe("listFolders", () => {
+  it("lists each folder before its subfolders, in name order, with the way to it", () => {
+    expect(listFolders(buildFolderTree(sample)).map(({ path }) => ids(path).join("/"))).toEqual([
+      "school",
+      "school/art",
+      "school/math",
+      "school/math/algebra",
+      "school/math/algebra/week1",
+      "work",
+    ]);
+    expect(listFolders(buildFolderTree([]))).toEqual([]);
+  });
+});
+
+describe("folderOfRecording", () => {
+  const tree = buildFolderTree(sample);
+  const recordings = [{ id: "filed", folder_id: "math" }, { id: "home", folder_id: null }, { id: "stale", folder_id: "deleted" }];
+
+  it.each([
+    ["filed", "math"],
+    ["home", null],
+    ["stale", null],
+    ["unknown", null],
+  ])("of the %s recording is %s", (id, folderId) => expect(folderOfRecording(tree, recordings, id)).toBe(folderId));
 });
 
 describe("countContents", () => {

@@ -63,6 +63,16 @@ export function buildFolderTree(folders: readonly Folder[]): FolderTree {
   return { byId, childrenOf };
 }
 
+/** Every folder in the order an indented list shows them: each one followed by its subfolders. */
+export function listFolders(tree: FolderTree): { folder: Folder; path: Folder[] }[] {
+  const below = (parentPath: Folder[]): { folder: Folder; path: Folder[] }[] =>
+    (tree.childrenOf.get(parentPath.at(-1)?.id ?? null) ?? []).flatMap((folder) => {
+      const path = [...parentPath, folder];
+      return [{ folder, path }, ...below(path)];
+    });
+  return below([]);
+}
+
 /** The folders from the top level down to `id`, inclusive. Empty for null or an unknown id. */
 export function pathTo(tree: FolderTree, id: string | null): Folder[] {
   const path: Folder[] = [];
@@ -136,4 +146,13 @@ export function groupByFolder<T extends { folder_id?: string | null }>(tree: Fol
     else groups.set(id, [recording]);
   }
   return groups;
+}
+
+/**
+ * The folder a recording is in. Null (Home) when it is in none, when the list
+ * doesn't have the recording, or when the tree doesn't have its folder.
+ */
+export function folderOfRecording(tree: FolderTree, recordings: readonly { id: string; folder_id?: string | null }[], recordingId: string): string | null {
+  const folderId = recordings.find((recording) => recording.id === recordingId)?.folder_id;
+  return folderId && tree.byId.has(folderId) ? folderId : null;
 }

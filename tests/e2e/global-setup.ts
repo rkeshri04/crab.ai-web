@@ -66,6 +66,7 @@ export default async function globalSetup() {
   ok(await subfolder("alice", ids.alice.week1, ids.alice.lectures, "Week 1"));
   ok(await subfolder("alice", ids.alice.week2, ids.alice.lectures, "Week 2"));
   ok(await subfolder("alice", ids.alice.day1, ids.alice.week1, "Day 1"));
+  ok(await subfolder("riley", ids.riley.physics, ids.riley.folder, "Physics"));
   for (const [i, id] of ids.dana.chain.entries()) {
     ok(await subfolder("dana", id, ids.dana.chain[i - 1] ?? null, deepFolderName(i + 1)));
   }

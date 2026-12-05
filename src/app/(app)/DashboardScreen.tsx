@@ -10,6 +10,7 @@ import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
 import { recordingHref } from "@/lib/routes";
+import type { NewRecordingInput } from "@/lib/validation";
 import { createFolder } from "@/server/actions/folders";
 import { createRecording } from "@/server/actions/recordings";
 
@@ -26,7 +27,6 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   const { recordings, folderTree, refreshDashboard } = useUserData();
   const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
-  const [isCreatingRecording, setIsCreatingRecording] = useState(false);
 
   /** Creates a folder in the open one. Resolves with the error to show, or null. */
   const handleCreateFolder = async (name: string) => {
@@ -36,23 +36,18 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
     return null;
   };
 
-  const handleStartRecording = async (title: string, language: string) => {
-    if (isCreatingRecording) return;
-    setIsCreatingRecording(true);
-    try {
-      const result = await createRecording({ title, language, folderId });
-      if (result.error !== undefined) throw new Error(result.error);
-
-      startLiveSession({ recordingId: result.data.id, title, language });
-      setIsNewRecordingOpen(false);
-      router.push("/recording");
-      await refreshDashboard();
-    } catch (error) {
-      // The modal stays open and nothing else changes.
-      console.error("Failed to start recording:", error);
-    } finally {
-      setIsCreatingRecording(false);
+  /** Creates a recording and opens the live session. Resolves with the error to show, or null. */
+  const handleStartRecording = async (input: NewRecordingInput) => {
+    const result = await createRecording(input);
+    if (result.error !== undefined) {
+      // The folder may have been deleted elsewhere: bring the picker up to date.
+      void refreshDashboard();
+      return result.error;
     }
+    startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language });
+    router.push("/recording");
+    void refreshDashboard();
+    return null;
   };
 
   // The server has checked the folder, so the data held here is out of date: it
@@ -78,7 +73,13 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
           />
         }
       />
-      <NewRecordingModal open={isNewRecordingOpen} onOpenChange={setIsNewRecordingOpen} onStart={handleStartRecording} />
+      <NewRecordingModal
+        open={isNewRecordingOpen}
+        onClose={() => setIsNewRecordingOpen(false)}
+        folderTree={folderTree}
+        currentFolderId={folderId}
+        onStart={handleStartRecording}
+      />
     </>
   );
 }

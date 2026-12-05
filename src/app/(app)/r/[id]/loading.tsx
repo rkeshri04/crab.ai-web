@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { RecordingDetailView } from "@/components/recordings/PastRecording/RecordingDetailView";
 import { useUserData } from "@/context/UserDataContext";
 
@@ -19,6 +20,7 @@ export default function RecordingLoading() {
   return (
     <RecordingDetailView
       recording={recording}
+      breadcrumbs={<RecordingBreadcrumbs recordingId={id} />}
       transcript=""
       loading
       chatHistory={[]}

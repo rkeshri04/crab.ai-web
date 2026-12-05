@@ -47,10 +47,8 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
   const hasFolders = folderTree.byId.size > 0;
   const atMaxDepth = path.length >= MAX_FOLDER_DEPTH;
 
-  // Why a button is disabled, said next to it.
+  // Why New Folder is disabled, said next to it.
   const newFolderHint = atMaxDepth ? FOLDER_TOO_DEEP : null;
-  // A recording is made inside a folder. With no folders at all, the alert below explains.
-  const newRecordingHint = folderId === null && hasFolders ? "Open a folder to record into it." : null;
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -97,12 +95,8 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
               <Plus className="w-4 h-4 mr-2" />
               New Folder
             </Button>
-            <Button
-              size="lg"
-              onClick={onNewRecording}
-              disabled={pending || folderId === null}
-              aria-describedby={newRecordingHint ? "new-recording-hint" : undefined}
-            >
+            {/* A recording is saved in a folder. With none at all, the alert below explains. */}
+            <Button size="lg" onClick={onNewRecording} disabled={pending || !hasFolders}>
               <Plus className="w-5 h-5 mr-2" />
               New Recording
             </Button>
@@ -110,11 +104,6 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
           {newFolderHint && (
             <p id="new-folder-hint" className="text-xs text-muted-foreground">
               {newFolderHint}
-            </p>
-          )}
-          {newRecordingHint && (
-            <p id="new-recording-hint" className="text-xs text-muted-foreground">
-              {newRecordingHint}
             </p>
           )}
         </div>
@@ -161,7 +150,12 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
           <h2 className="text-lg font-semibold mb-3">Recordings</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {shownRecordings.map((recording) => (
-              <RecordingCard key={recording.id} {...recording} onClick={() => onSelectRecording(recording.id)} />
+              <RecordingCard
+                key={recording.id}
+                {...recording}
+                folderPath={folderId === null ? pathTo(folderTree, recording.folder_id ?? null) : undefined}
+                onClick={() => onSelectRecording(recording.id)}
+              />
             ))}
           </div>
         </section>

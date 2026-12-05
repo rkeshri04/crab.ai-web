@@ -1,15 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { login, say } from "./support/app";
 import { ids, LONG_RECORDING_CHUNKS } from "./support/data";
-import { interceptActions, startRecording, stored } from "./support/recording";
+import { interceptActions, startRecording, stopAndSave, stored } from "./support/recording";
 
 /** A recording in progress survives failed uploads, a closed tab and accidental navigation. */
-
-async function stopAndSave(page: Page) {
-  await page.getByRole("button", { name: "Stop & Save" }).click();
-  await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
-  await expect(page).toHaveURL("/");
-}
 
 /** Turns off the periodic flush, so a test can tell what else saves the text. */
 async function disablePeriodicFlush(page: Page) {
@@ -50,7 +44,7 @@ test("failed uploads are retried, each chunk arriving once", async ({ page }) =>
   await expect.poll(async () => (await stored(title)).chunks, { timeout: 20_000 }).toEqual(["0:said while offline"]);
 
   await say(page, "said after reconnecting");
-  await stopAndSave(page);
+  await stopAndSave(page, ids.uma.folder);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:said while offline", "1:said after reconnecting"] });
 });
 
@@ -65,7 +59,7 @@ test("Stop & Save sends whatever could not be uploaded", async ({ page }) => {
 
   await say(page, "never uploaded early");
   await expect.poll(() => failures, { timeout: 20_000 }).toBeGreaterThan(0);
-  await stopAndSave(page);
+  await stopAndSave(page, ids.uma.folder);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:never uploaded early"] });
 });
 
@@ -92,7 +86,7 @@ test("a failed save keeps the text, and saving again succeeds", async ({ page })
   // Retrying needs no second confirmation.
   await page.unroute("**/recording");
   await page.getByRole("button", { name: "Retry save" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(`/f/${ids.uma.folder}`);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:keep me"] });
 });
 

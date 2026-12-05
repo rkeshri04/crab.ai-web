@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { RecordingDetailView } from "@/components/recordings/PastRecording/RecordingDetailView";
 import { formatRecordingDate } from "@/lib/dashboard";
 import { useIsClient } from "@/lib/use-is-client";
@@ -74,6 +75,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
   return (
     <RecordingDetailView
       recording={{ ...recording, ...formatRecordingDate(recording.createdAt, isClient) }}
+      breadcrumbs={<RecordingBreadcrumbs recordingId={recording.id} />}
       transcript={transcript}
       loading={false}
       chatHistory={chatHistory}

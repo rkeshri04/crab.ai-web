@@ -20,7 +20,9 @@ interface RecordingSessionProps {
   recordingId: string;
   /** Set when continuing an unfinished recording. */
   resume?: ResumePoint;
-  /** Leaves the screen: after a successful save, or when the user abandons the recording. */
+  /** Leaves the screen after a successful Stop & Save. */
+  onSaved: () => void;
+  /** Leaves the screen without saving: the user abandons the recording. */
   onExit: () => void;
   /** Stores chunks during the recording (the appendChunks Server Action). Must be a stable function. */
   onUpload: (recordingId: string, chunks: FinalChunk[]) => Promise<void>;
@@ -36,7 +38,7 @@ interface RecordingSessionProps {
 /** Where Stop & Save stands. */
 type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error: string };
 
-export function RecordingSession({ title, language, recordingId, resume, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
+export function RecordingSession({ title, language, recordingId, resume, onSaved, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
   const [transcript, setTranscript] = useState(resume?.transcript ?? "");
   const [saving, setSaving] = useState<Saving>({ phase: "no" });
@@ -100,7 +102,7 @@ export function RecordingSession({ title, language, recordingId, resume, onExit,
     setSaving({ phase: "running" });
     try {
       await recorder.save((chunks, duration) => onSave({ recordingId, seconds: duration, chunks }));
-      onExit();
+      onSaved();
     } catch (err) {
       console.error("Failed to save the recording", err);
       const error = err instanceof ActionError ? err.message : "Couldn't reach the server. Check your connection.";

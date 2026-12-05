@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { RecordingMeta } from "./RecordingMeta";
 import { TranscriptContent } from "./TranscriptContent";
 import { AIAssistant } from "./AIAssistant";
@@ -5,6 +6,8 @@ import type { ChatMessage } from "@/lib/validation";
 
 export interface RecordingDetailViewProps {
   recording: { title: string; language: string; date: string; time: string; duration: string };
+  /** The way to the recording's folder, shown above it. */
+  breadcrumbs: ReactNode;
   transcript: string;
   loading: boolean;
   chatHistory: ChatMessage[];
@@ -16,12 +19,14 @@ export interface RecordingDetailViewProps {
 }
 
 /** The recording detail screen: transcript card on the left, AI assistant on the right. */
-export function RecordingDetailView({ recording, transcript, loading, ...chat }: RecordingDetailViewProps) {
+export function RecordingDetailView({ recording, breadcrumbs, transcript, loading, ...chat }: RecordingDetailViewProps) {
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
+      {breadcrumbs}
       <div className="flex flex-col md:flex-row gap-8">
         <div className="flex-1 min-w-0">
-          <div className="bg-card rounded-xl border border-border shadow-sm h-full flex flex-col min-h-[90vh] max-h-[90vh]">
+          {/* Shorter than the screen by the breadcrumbs' height; AIAssistant matches it. */}
+          <div className="bg-card rounded-xl border border-border shadow-sm h-full flex flex-col min-h-[calc(90vh-2.25rem)] max-h-[calc(90vh-2.25rem)]">
             <RecordingMeta
               title={recording.title}
               language={recording.language}

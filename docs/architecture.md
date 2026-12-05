@@ -122,7 +122,7 @@ uses `getSession()`, which trusts the cookie without verifying it.
                ├─ /            DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
                ├─ /f/[id]      the same DashboardScreen, inside a folder
                │               (loading.tsx shows it from cached data, actions held back)
-               ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
+               ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView, RecordingBreadcrumbs
                │               (loading.tsx shows the same view from cached list data)
                ├─ /recording   RecordingSession (full screen)
                └─ /settings    placeholder
@@ -163,8 +163,12 @@ the tree.
 - **Sidebar.** `SidebarFolders` draws the tree with each folder's recordings, and
   those in no folder below it. Top-level folders start expanded; opening a folder
   or recording expands the folders leading to it.
-- **Creating.** A new folder goes into the open one, and a new recording needs an
-  open folder.
+- **Creating.** A new folder goes into the open one. A new recording needs a
+  folder, chosen with `FolderPicker` in `NewRecordingModal`: the open one is
+  preset, and at `/` it starts empty.
+- **Finding the way back.** `/r/[id]` shows breadcrumbs to the recording's
+  folder, and cards at `/` show each folder path. Both come from the list already
+  held, as does the folder Stop & Save returns to.
 
 Dates and the greeting depend on the viewer's clock, so they're rendered only
 after hydration (`useIsClient`); the server renders empty strings in their
@@ -250,7 +254,7 @@ sequenceDiagram
   RC->>SA: finalizeRecording(pending)
   SA->>DB: finalize_recording() — chunks + status ready
   RC->>I: delete local data (only after success)
-  R->>D: endLiveSession → "/" → refreshDashboard()
+  R->>D: endLiveSession → "/f/[id]" (the recording's folder) → refreshDashboard()
 ```
 
 - **Handing over the session.** `src/lib/live-session.ts` is a tiny in-memory
@@ -282,7 +286,8 @@ sequenceDiagram
   are safe because chunks are upserted by index.
 - **Saving.** The recording's length is fixed when it stops. If
   `finalizeRecording` fails, the screen says why, the text is kept and **Retry
-  save** tries again.
+  save** tries again. Once saved, the app returns to the recording's folder, or
+  to `/` if the list doesn't have it. Leaving without saving goes to `/`.
 - **Leaving.** `useLeaveGuard.ts` makes the browser prompt before the tab is
   closed or reloaded, and asks before the Back button leaves the screen. A
   recording left that way stays in `recording` until it is recovered.
@@ -471,6 +476,7 @@ src/
     recording/                 recorder: speech recognition, IndexedDB queue, upload, recovery
     validation.ts              zod schemas shared by client, actions and route
     folder-tree.ts             the folder tree built from the flat list
+    use-submit.ts              busy and error state of a dialog's submit button
     routes.ts                  folder and recording URLs
     dashboard.ts               RPC schema and display formatting
     transcript.ts, env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts

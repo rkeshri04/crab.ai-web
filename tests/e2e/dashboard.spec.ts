@@ -28,7 +28,11 @@ test("the top level shows its folders and every recording; a folder shows what i
   await expect(folderCard(page, "Lectures")).toContainText("3 folders · 3 rec.");
   await expect(folderCard(page, "Seminars")).toContainText("1 rec.");
   await expect(folderCard(page, "Week 1")).toHaveCount(0);
-  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeDisabled();
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
+  // At the top level, every recording says where it is.
+  const card = (title: string) => main(page).locator(".cursor-pointer", { hasText: title });
+  await expect(card("Lab Safety")).toContainText("Home / Lectures / Week 1 / Day 1");
+  await expect(card("Ethics Seminar")).toContainText("Home / Seminars");
 
   await openFolder(page, "Lectures");
   await expect(page).toHaveURL(`/f/${ids.alice.lectures}`);
@@ -36,6 +40,7 @@ test("the top level shows its folders and every recording; a folder shows what i
   await expect(folderCard(page, "Week 1")).toContainText("1 folder · 1 rec.");
   await expect(folderCard(page, "Week 2")).toContainText("empty");
   await expect(main(page).getByText("Intro to Biology")).toBeVisible();
+  await expect(main(page).locator(".cursor-pointer", { hasText: "Intro to Biology" })).not.toContainText("Home / Lectures");
   await expect(main(page).getByText("Lab Safety")).toHaveCount(0); // two levels further down
   await expect(main(page).getByText("Ethics Seminar")).toHaveCount(0);
   await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
@@ -134,9 +139,10 @@ test("at the depth limit, New Folder is disabled and says why", async ({ page })
 
 test("a recording in no folder is listed at the top level and below the sidebar tree", async ({ page }) => {
   await login(page, "dana");
-  await expect(main(page).getByText("Unfiled Note")).toBeVisible();
+  await expect(main(page).locator(".cursor-pointer", { hasText: "Unfiled Note" })).toContainText("Home");
   await sidebarOf(page).getByRole("button", { name: "Unfiled Note" }).click();
   await expect(page.getByRole("heading", { name: "Unfiled Note" })).toBeVisible();
+  await expect(breadcrumbs(page).getByRole("link")).toHaveText(["Home"]);
 });
 
 test("recording card shows preview, date, duration and status", async ({ page }) => {
@@ -154,6 +160,16 @@ test("no folders: New Recording is disabled and an alert explains why", async ({
   await expect(page.getByRole("button", { name: "New Recording" })).toBeDisabled();
 });
 
+test("a recording has breadcrumbs to its folder", async ({ page }) => {
+  await login(page, "alice");
+  await main(page).getByText("Lab Safety").click();
+  await expect(page.getByRole("heading", { name: "Lab Safety" })).toBeVisible();
+  // Unlike on a folder page, the last crumb is a link too: the page is inside that folder.
+  await expect(breadcrumbs(page).getByRole("link")).toHaveText(["Home", "Lectures", "Week 1", "Day 1"]);
+  await breadcrumbs(page).getByRole("link", { name: "Day 1" }).click();
+  await expect(page).toHaveURL(`/f/${ids.alice.day1}`);
+});
+
 test("creating a folder adds it to the grid and the sidebar", async ({ page }) => {
   await login(page, "mia");
   await expect(main(page).getByRole("button", { name: "New Recording" })).toBeDisabled();
@@ -161,6 +177,8 @@ test("creating a folder adds it to the grid and the sidebar", async ({ page }) =
   const name = `Folder ${Date.now()}`;
   await createFolder(page, name);
 
+  // With a folder to save into, recording is possible from the top level too.
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
   await expect(folderCard(page, name)).toBeVisible();
   await expect(sidebarOf(page).getByRole("button", { name, exact: true })).toBeVisible();
   await openFolder(page, name);

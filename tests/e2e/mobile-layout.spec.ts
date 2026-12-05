@@ -75,6 +75,20 @@ test("the live recording screen fits, even with a long title", async ({ page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("choosing among deeply nested folders fits the screen", async ({ page }) => {
+  await login(page, "dana");
+  await page.goto(`/f/${ids.dana.chain[9]}`);
+  await page.getByRole("button", { name: "New Recording" }).click();
+  const saveTo = page.getByRole("combobox", { name: "Save to" });
+  await expect(saveTo).toBeInViewport({ ratio: 1 });
+  // The folder's own name is what stays readable.
+  await expect(saveTo.getByText(deepFolderName(10))).toBeInViewport();
+  await saveTo.click();
+  const list = await page.getByRole("listbox").boundingBox();
+  expect(list!.x).toBeGreaterThanOrEqual(0);
+  expect(list!.x + list!.width).toBeLessThanOrEqual(390);
+});
+
 /** The dialog spans the screen and sits on its bottom edge, once it has slid in. */
 async function expectBottomSheet(dialog: Locator) {
   await expect

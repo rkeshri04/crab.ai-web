@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { login, openFolder, say } from "./support/app";
+import { ids } from "./support/data";
+import { adminClient, stopAndSave } from "./support/recording";
 
 /** Full live-recording flow: start → speak → switch language → stop → saved → viewable. */
 test("live recording is transcribed, saved and viewable", async ({ page }) => {
@@ -37,8 +39,8 @@ test("live recording is transcribed, saved and viewable", async ({ page }) => {
   await page.getByRole("button", { name: "Stop & Save" }).click();
   await dialog.getByRole("button", { name: "Stop & Save" }).click();
 
-  // Back on the dashboard with a ready recording
-  await expect(page).toHaveURL("/");
+  // Back in its folder, with a ready recording
+  await expect(page).toHaveURL(`/f/${ids.riley.folder}`);
   const card = page.getByRole("main").locator(".cursor-pointer", { hasText: "Live Flow Test" });
   await expect(card).toContainText("ready");
   await expect(card).toContainText("hello world from the lecture hall");
@@ -51,6 +53,82 @@ test("live recording is transcribed, saved and viewable", async ({ page }) => {
   const body = await transcript.innerText();
   expect(body.indexOf("hello world from the lecture hall")).toBeGreaterThanOrEqual(0);
   expect(body.indexOf("hola a todos")).toBeGreaterThan(body.indexOf("hello world from the lecture hall"));
+});
+
+test("a recording made from the top level goes into the folder chosen for it", async ({ page }) => {
+  await login(page, "riley");
+  const title = `Nested ${Date.now()}`;
+  await page.getByRole("button", { name: "New Recording" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Recording" });
+  await dialog.getByLabel("Recording Title").fill(title);
+
+  // Nothing is chosen at "/", and nothing starts without a folder.
+  const saveTo = dialog.getByRole("combobox", { name: "Save to" });
+  const start = dialog.getByRole("button", { name: "Start Transcribing" });
+  await expect(saveTo).toHaveText("Choose a folder");
+  await expect(start).toBeDisabled();
+  await saveTo.click();
+  await page.getByRole("option", { name: "Recordings / Physics", exact: true }).click();
+  await expect(saveTo).toContainText("Home / Recordings / Physics");
+  await start.click();
+  await expect(page.getByText("Listening...")).toBeVisible();
+
+  await say(page, "force equals mass times acceleration");
+  await stopAndSave(page, ids.riley.physics);
+  const main = page.getByRole("main");
+  const card = main.locator(".cursor-pointer", { hasText: title });
+  await expect(card).toContainText("ready");
+
+  // The recording shows the way back to its folder.
+  await card.click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByRole("link", { name: "Recordings" })).toBeVisible();
+  await crumbs.getByRole("link", { name: "Physics" }).click();
+  await expect(page).toHaveURL(`/f/${ids.riley.physics}`);
+});
+
+test("a new recording goes into the open folder unless another is chosen", async ({ page }) => {
+  await login(page, "riley");
+  await openFolder(page, "Recordings");
+  const open = page.getByRole("button", { name: "New Recording" });
+  const dialog = page.getByRole("dialog", { name: "New Recording" });
+  const saveTo = dialog.getByRole("combobox", { name: "Save to" });
+
+  await open.click();
+  await expect(saveTo).toContainText("Home / Recordings");
+  await saveTo.click();
+  await page.getByRole("option", { name: "Recordings / Physics", exact: true }).click();
+  await expect(saveTo).toContainText("Home / Recordings / Physics");
+
+  // A choice that was cancelled isn't kept.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await open.click();
+  await expect(saveTo).toContainText("Home / Recordings");
+  await expect(saveTo).not.toContainText("Physics");
+});
+
+test("a recording whose folder was deleted elsewhere isn't started, and the dialog says why", async ({ page }) => {
+  await login(page, "riley");
+  const admin = adminClient();
+  const { data: parent } = await admin.from("folders").select("user_id").eq("id", ids.riley.folder).single().throwOnError();
+  const name = `Gone ${Date.now()}`;
+  await admin.from("folders").insert({ user_id: parent!.user_id, parent_id: ids.riley.folder, name }).throwOnError();
+  await page.reload();
+
+  await page.getByRole("button", { name: "New Recording" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Recording" });
+  await dialog.getByLabel("Recording Title").fill("Nowhere to go");
+  await dialog.getByRole("combobox", { name: "Save to" }).click();
+  await page.getByRole("option", { name: `Recordings / ${name}`, exact: true }).click();
+  await admin.from("folders").delete().eq("name", name).throwOnError();
+  await dialog.getByRole("button", { name: "Start Transcribing" }).click();
+
+  await expect(dialog.getByRole("alert")).toHaveText("That folder no longer exists.");
+  // The data is read again, so the folder can't be chosen anymore. The title is kept.
+  await expect(dialog.getByRole("combobox", { name: "Save to" })).toHaveText("Choose a folder");
+  await expect(dialog.getByLabel("Recording Title")).toHaveValue("Nowhere to go");
+  await expect(page).toHaveURL("/");
 });
 
 test("reloading the live session goes back to the dashboard", async ({ page }) => {

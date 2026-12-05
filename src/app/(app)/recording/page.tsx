@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useUserData } from "@/context/UserDataContext";
+import { folderOfRecording } from "@/lib/folder-tree";
 import { endLiveSession, useLiveSession } from "@/lib/live-session";
 import { recordingApi } from "@/lib/recording/serverApi";
+import { folderHref } from "@/lib/routes";
 import { RecordingSession } from "@/components/recordings/RecordingSession";
 
 /**
@@ -16,7 +19,7 @@ import { RecordingSession } from "@/components/recordings/RecordingSession";
  */
 export default function RecordingPage() {
   const router = useRouter();
-  const { refreshDashboard } = useUserData();
+  const { recordings, folderTree, refreshDashboard } = useUserData();
   const live = useLiveSession();
   // Kept for the life of the page, so the screen stays up while navigating away after Stop & Save.
   const [session] = useState(live);
@@ -27,6 +30,13 @@ export default function RecordingPage() {
 
   if (!session) return null;
 
+  const leaveFor = (href: Route) => {
+    endLiveSession();
+    // Replaces the leave guard's history entry (see useLeaveGuard).
+    router.replace(href);
+    void refreshDashboard();
+  };
+
   return (
     <RecordingSession
       title={session.title}
@@ -36,12 +46,8 @@ export default function RecordingPage() {
       onUpload={recordingApi.append}
       onHeartbeat={recordingApi.heartbeat}
       onSave={recordingApi.finalize}
-      onExit={() => {
-        endLiveSession();
-        // Replaces the leave guard's history entry (see useLeaveGuard).
-        router.replace("/");
-        void refreshDashboard();
-      }}
+      onSaved={() => leaveFor(folderHref(folderOfRecording(folderTree, recordings, session.recordingId)))}
+      onExit={() => leaveFor("/")}
     />
   );
 }

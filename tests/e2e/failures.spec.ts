@@ -1,14 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { failSpeech, lastWords, login, openFolder, recognizers, say } from "./support/app";
-import { startRecording, stored } from "./support/recording";
+import { ids } from "./support/data";
+import { startRecording, stopAndSave, stored } from "./support/recording";
 
 /** The other ways text could be lost: the last words, a broken local store and failing speech recognition. */
-
-async function stopAndSave(page: Page) {
-  await page.getByRole("button", { name: "Stop & Save" }).click();
-  await page.getByRole("dialog", { name: "Stop recording?" }).getByRole("button", { name: "Stop & Save" }).click();
-  await expect(page).toHaveURL("/");
-}
 
 const problem = (page: Page, title: string) => page.getByRole("alert").filter({ hasText: title });
 
@@ -17,7 +12,7 @@ test("words delivered while stopping are saved", async ({ page }) => {
   const title = await startRecording(page, "Last words");
   await say(page, "and in conclusion", false);
   await lastWords(page, "and in conclusion thank you");
-  await stopAndSave(page);
+  await stopAndSave(page, ids.uma.folder);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:and in conclusion thank you"] });
 });
 
@@ -39,7 +34,7 @@ for (const [name, method] of [
     await say(page, "only in memory");
     await expect(problem(page, "Can't keep a copy on this device")).toBeVisible({ timeout: 20_000 });
     await say(page, "and the end");
-    await stopAndSave(page);
+    await stopAndSave(page, ids.uma.folder);
     expect((await stored(title)).chunks.join(" ")).toMatch(/only in memory.*and the end/);
   });
 }
@@ -59,7 +54,7 @@ test("a blocked microphone is shown until it works again", async ({ page }) => {
   await say(page, "now it works");
   await expect(alert).toHaveCount(0);
   await expect(page.getByText("RECORDING", { exact: true })).toBeVisible();
-  await stopAndSave(page);
+  await stopAndSave(page, ids.uma.folder);
   expect((await stored(title)).chunks).toEqual(["0:now it works"]);
 });
 

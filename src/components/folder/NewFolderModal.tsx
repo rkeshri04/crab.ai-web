@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSubmit } from "@/lib/use-submit";
 
 interface NewFolderModalProps {
   open: boolean;
@@ -14,30 +15,17 @@ interface NewFolderModalProps {
 
 export function NewFolderModal({ open, onClose, location, onCreate }: NewFolderModalProps) {
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { error, isSubmitting, submit, clearError } = useSubmit();
 
   const close = () => {
     setName("");
-    setError(null);
+    clearError();
     onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || isSubmitting) return;
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      const failure = await onCreate(name.trim());
-      if (failure === null) close();
-      else setError(failure);
-    } catch (err) {
-      console.error("Failed to create folder:", err);
-      setError("Couldn't reach the server. Check your connection.");
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (name.trim() && (await submit(() => onCreate(name.trim())))) close();
   };
 
   return (
@@ -59,7 +47,7 @@ export function NewFolderModal({ open, onClose, location, onCreate }: NewFolderM
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
-                setError(null);
+                clearError();
               }}
             />
             {error !== null && (
