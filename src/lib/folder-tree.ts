@@ -1,4 +1,5 @@
 import type { Folder } from "@/lib/dashboard";
+import { MAX_FOLDER_DEPTH } from "@/lib/validation";
 
 /**
  * The folder tree, built in memory from the flat list get_dashboard_data()
@@ -112,6 +113,20 @@ export function heightOf(tree: FolderTree, id: string): number {
 /** Every folder below `id` (not `id` itself), nearest levels first. */
 export function descendantsOf(tree: FolderTree, id: string): Folder[] {
   return levelsFrom(tree, id).slice(1).flat();
+}
+
+/**
+ * The folders `folderId` can't be moved into: itself, everything below it, and
+ * those so deep that its subtree would pass the depth limit. The top level
+ * always can take it. Empty for an unknown id. The database is the real guard;
+ * this keeps the choices it would refuse from being offered.
+ */
+export function blockedDestinations(tree: FolderTree, folderId: string): Set<string> {
+  const height = heightOf(tree, folderId);
+  if (height === 0) return new Set();
+  const own = [folderId, ...descendantsOf(tree, folderId).map((folder) => folder.id)];
+  const tooDeep = [...tree.byId.keys()].filter((id) => depthOf(tree, id) + height > MAX_FOLDER_DEPTH);
+  return new Set([...own, ...tooDeep]);
 }
 
 /** The subfolders and recordings of every folder, counted at every depth. */

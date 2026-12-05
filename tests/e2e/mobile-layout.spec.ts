@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { login, openFolder } from "./support/app";
 import { deepFolderName, ids } from "./support/data";
-import { startRecording } from "./support/recording";
+import { adminClient, startRecording } from "./support/recording";
 
 /** On a phone the page gets the full width, and the sidebar opens from a menu. */
 test.use({ viewport: { width: 390, height: 844 } });
@@ -15,7 +15,7 @@ test("the menu opens, navigates and closes", async ({ page }) => {
   const open = page.getByRole("button", { name: "Open menu" });
   const menu = page.getByRole("dialog", { name: "Menu" });
   await open.click();
-  await menu.getByRole("button", { name: "Intro to Biology" }).click();
+  await menu.getByRole("button", { name: "Intro to Biology", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Intro to Biology" })).toBeVisible();
 
@@ -123,4 +123,84 @@ test("dialogs are bottom sheets", async ({ page }) => {
   // Tapping above the sheet dismisses it.
   await page.mouse.click(195, 40);
   await expect(leave).toHaveCount(0);
+});
+
+test.describe("on a touch screen", () => {
+  // No hover: the sidebar's dots can't wait for it.
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the dots show without hover, and their dialogs are bottom sheets", async ({ page }) => {
+    await login(page, "alice");
+    const openMenu = page.getByRole("button", { name: "Open menu" });
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+
+    for (const [item, title] of [
+      ["Rename", "Rename folder"],
+      ["Move to…", "Move Seminars"],
+      ["Delete", "Delete Seminars?"],
+    ]) {
+      await openMenu.tap();
+      const dots = menu.getByRole("button", { name: "Actions for Seminars", exact: true });
+      await expect(dots).toHaveCSS("opacity", "1");
+      await expect(menu.getByRole("button", { name: "Actions for Ethics Seminar", exact: true })).toHaveCSS("opacity", "1");
+      await dots.tap();
+      await page.getByRole("menuitem", { name: item, exact: true }).tap();
+      // The phone menu closes; the dialog stays.
+      await expect(menu).toHaveCount(0);
+      const dialog = page.getByRole("dialog", { name: title });
+      await expectBottomSheet(dialog);
+      await dialog.getByRole("button", { name: "Cancel" }).tap();
+      await expect(dialog).toHaveCount(0);
+    }
+    // Nothing is left blocking the page.
+    await openMenu.tap();
+    await expect(menu).toBeVisible();
+  });
+
+  test("a folder is renamed from the phone menu", async ({ page }) => {
+    const admin = adminClient();
+    const anchor = await admin.from("folders").select("user_id").eq("id", ids.fern.anchor).single().throwOnError();
+    const name = `Phone ${Date.now()}`;
+    await admin.from("folders").insert({ user_id: anchor.data!.user_id, name }).throwOnError();
+    await login(page, "fern");
+
+    await page.getByRole("button", { name: "Open menu" }).tap();
+    await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).last().tap();
+    await page.getByRole("menuitem", { name: "Rename" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Rename folder" });
+    await dialog.getByLabel("Folder name").fill(`${name} renamed`);
+    await dialog.getByRole("button", { name: "Rename", exact: true }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link", { name: `${name} renamed` })).toBeVisible();
+  });
+
+  test("a deep folder's menu and move dialog fit the screen", async ({ page }) => {
+    await login(page, "dana");
+    await page.goto(`/f/${ids.dana.chain[8]}`);
+    const main = page.getByRole("main");
+    const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+    const dots = main.getByRole("button", { name: `Actions for ${deepFolderName(9)}`, exact: true });
+    await expect(dots).toBeInViewport({ ratio: 1 });
+    // The dots and both actions share one row.
+    const tops = await Promise.all(
+      [dots, main.getByRole("button", { name: "New Folder" }), main.getByRole("button", { name: "New Recording" })].map(async (control) => {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const box = (await control.boundingBox())!;
+        return Math.round(box.y + box.height / 2);
+      }),
+    );
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    expect(await width()).toBe(390);
+
+    await dots.tap();
+    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+    await page.getByRole("menuitem", { name: "Move to…" }).tap();
+    const dialog = page.getByRole("dialog", { name: `Move ${deepFolderName(9)}` });
+    await expectBottomSheet(dialog);
+    for (const control of [dialog.getByRole("combobox", { name: "Move to" }), dialog.getByRole("button", { name: "Move", exact: true })]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(await width()).toBe(390);
+  });
 });

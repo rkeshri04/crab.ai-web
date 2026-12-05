@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { FolderBreadcrumbs } from "@/components/folder/FolderBreadcrumbs";
 import { FolderCard } from "@/components/folder/FolderCard";
+import { ItemMenu } from "@/components/folder/ItemMenu";
 import { NewFolderModal } from "@/components/folder/NewFolderModal";
 import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,6 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import type { RecordingData } from "@/lib/dashboard";
 import { countContents, pathLabel, pathTo } from "@/lib/folder-tree";
 import { useIsClient } from "@/lib/use-is-client";
+import { cn } from "@/lib/utils";
 import { FOLDER_TOO_DEEP, MAX_FOLDER_DEPTH } from "@/lib/validation";
 
 interface DashboardProps {
@@ -50,6 +52,9 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
   // Why New Folder is disabled, said next to it.
   const newFolderHint = atMaxDepth ? FOLDER_TOO_DEEP : null;
 
+  // Beside a folder's dots, the two buttons need narrower sides to share a phone's width.
+  const headerButtonClass = folder && "max-sm:px-3";
+
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
@@ -85,18 +90,22 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
           {!folder && <p className="text-muted-foreground">Manage your voice notes and transcripts.</p>}
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {folder && (
+              <ItemMenu kind="folder" id={folder.id} name={folder.name} disabled={pending} className="h-10 w-10 rounded-lg border border-input bg-background" />
+            )}
             <Button
               variant="outline"
               onClick={() => setIsNewFolderOpen(true)}
               disabled={pending || atMaxDepth}
+              className={cn(headerButtonClass)}
               aria-describedby={newFolderHint ? "new-folder-hint" : undefined}
             >
               <Plus className="w-4 h-4 mr-2" />
               New Folder
             </Button>
             {/* A recording is saved in a folder. With none at all, the alert below explains. */}
-            <Button size="lg" onClick={onNewRecording} disabled={pending || !hasFolders}>
+            <Button size="lg" onClick={onNewRecording} disabled={pending || !hasFolders} className={cn(headerButtonClass)}>
               <Plus className="w-5 h-5 mr-2" />
               New Recording
             </Button>
@@ -138,7 +147,7 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
           <ul aria-labelledby="folders-heading" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {subfolders.map((subfolder) => (
               <li key={subfolder.id} className="min-w-0">
-                <FolderCard folder={subfolder} contents={contents.get(subfolder.id)!} />
+                <FolderCard folder={subfolder} contents={contents.get(subfolder.id)!} pending={pending} />
               </li>
             ))}
           </ul>
@@ -153,6 +162,7 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
               <RecordingCard
                 key={recording.id}
                 {...recording}
+                pending={pending}
                 folderPath={folderId === null ? pathTo(folderTree, recording.folder_id ?? null) : undefined}
                 onClick={() => onSelectRecording(recording.id)}
               />

@@ -57,6 +57,7 @@ export default async function globalSetup() {
       { id: ids.ava.folder, user_id: uid.ava, name: "Biology", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.otto.folder, user_id: uid.otto, name: "Misc", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.nina.folder, user_id: uid.nina, name: "Drafts", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.fern.anchor, user_id: uid.fern, name: "Anchor", created_at: "2026-01-10T14:00:00Z" },
     ]),
   );
 

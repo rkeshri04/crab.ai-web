@@ -9,7 +9,7 @@ import { Sidebar, type SidebarProps } from "./Sidebar";
 /** Tailwind's `md` breakpoint: from here up the sidebar is always shown. */
 const WIDE_SCREEN = "(min-width: 768px)";
 
-type AppLayoutProps = Omit<SidebarProps, "className"> & { children: ReactNode };
+type AppLayoutProps = Omit<SidebarProps, "className" | "onItemAction"> & { children: ReactNode };
 
 /** The sidebar beside the page; on small screens it opens from a top bar instead. */
 export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) {
@@ -38,6 +38,7 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
           <Sidebar
             {...sidebar}
             className="h-full"
+            onItemAction={() => setMenuOpen(false)}
             onNavigate={(view, id) => {
               setMenuOpen(false);
               onNavigate(view, id);

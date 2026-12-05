@@ -117,15 +117,18 @@ uses `getSession()`, which trusts the cookie without verifying it.
    └─ UserDataProvider                   folders, recordings      (client, seeded by server)
       └─ RecoveryProvider                unsaved recordings       (client)
          └─ AppShell                     sidebar + routing glue   (client)
-            ├─ Sidebar                   hidden on /recording; a menu below 768 px
-            └─ page
-               ├─ /            DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
-               ├─ /f/[id]      the same DashboardScreen, inside a folder
-               │               (loading.tsx shows it from cached data, actions held back)
-               ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView, RecordingBreadcrumbs
-               │               (loading.tsx shows the same view from cached list data)
-               ├─ /recording   RecordingSession (full screen)
-               └─ /settings    placeholder
+            └─ FolderActionsProvider     rename/move/delete dialogs (client)
+               ├─ Sidebar                a menu below 768 px
+               └─ page
+                  ├─ /          DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
+                  ├─ /f/[id]    the same DashboardScreen, inside a folder
+                  │             (loading.tsx shows it from cached data, actions held back)
+                  ├─ /r/[id]    RecordingDetailScreen → RecordingDetailView, RecordingBreadcrumbs
+                  │             (loading.tsx shows the same view from cached list data)
+                  └─ /settings  placeholder
+
+On /recording, AppShell renders only the page (RecordingSession, full screen):
+no sidebar and no FolderActionsProvider.
 ```
 
 - **`AuthProvider`** exposes `useAuth()`: the server-provided user plus
@@ -139,6 +142,8 @@ uses `getSession()`, which trusts the cookie without verifying it.
   `get_dashboard_data()` RPC from the browser.
 - **`RecoveryProvider`** exposes `useRecovery()`: the unfinished recordings
   and `resume` / `finish` (see [Recovery](#recovery)).
+- **`FolderActionsProvider`** exposes `useFolderActions()`: `openAction()`, which
+  every three-dots menu calls (see [Folders](#folders)).
 - **`AppShell`** maps the URL to the sidebar's active item, highlights the
   clicked item optimistically (`useOptimistic`) and prefetches `/` and
   `/settings`.
@@ -169,6 +174,19 @@ the tree.
 - **Finding the way back.** `/r/[id]` shows breadcrumbs to the recording's
   folder, and cards at `/` show each folder path. Both come from the list already
   held, as does the folder Stop & Save returns to.
+- **Renaming, moving, deleting.** `ItemMenu`, the three dots, is on sidebar rows,
+  cards and the folder page header: folders offer Rename, Move to… and Delete,
+  recordings Move to…. It sits beside whatever opens the item, never inside it.
+  With a mouse the sidebar's dots show on hover or keyboard focus; on touch
+  screens always.
+- **The dialogs** belong to `FolderActionsProvider`, above the sidebar and the
+  page, so they stay open when the phone menu closes. Each calls its Server
+  Action, then `refreshDashboard()`, and shows a refusal inside the dialog.
+  `MoveDialog` greys out the destinations `blockedDestinations()` names (the
+  folder, what is in it, and anywhere too deep); the database stays the real
+  guard. `DeleteFolderDialog` says how many subfolders go and where the
+  recordings end up. Deleting the open folder, or one above it, replaces the page
+  with the deleted folder's parent, and reads the data once there.
 
 Dates and the greeting depend on the viewer's clock, so they're rendered only
 after hydration (`useIsClient`); the server renders empty strings in their
@@ -211,8 +229,8 @@ thrown, so the message survives production builds).
 | Action | Does |
 | --- | --- |
 | `createFolder({ name, parentId })` | Inserts a folder inside `parentId`, or at the top level (`null`). |
-| `renameFolder`, `moveFolder`, `deleteFolder` | Change a folder; deleting keeps every recording (`delete_folder` RPC). Not in the UI yet. |
-| `moveRecording({ recordingId, folderId })` | Files a recording elsewhere; `null` is Home. Not in the UI yet. |
+| `renameFolder`, `moveFolder`, `deleteFolder` | Change a folder; deleting keeps every recording (`delete_folder` RPC). |
+| `moveRecording({ recordingId, folderId })` | Files a recording elsewhere; `null` is Home. |
 | `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
 | `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
 | `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts the chunks not uploaded yet and sets the recording to `ready` with its duration, in one transaction. |
@@ -469,7 +487,7 @@ src/
     mic-center-logo/           unused right now.
     crab-logo/                 logo.svg in use; also mascot.svg (large illustration) and favicon-with-mic.svg
   components/                  UI by feature; ui/ holds the base components
-  context/UserDataContext.tsx  useUserData() contract
+  context/                     useUserData(), useRecovery() and useFolderActions() contracts
   hooks/useAuth.tsx            useAuth() contract
   lib/
     supabase/                  browser, server and proxy clients; DB types

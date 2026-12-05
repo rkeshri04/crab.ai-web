@@ -1,13 +1,30 @@
 import { useState } from "react";
 import { ChevronRight, FileText, Folder as FolderIcon } from "lucide-react";
+import { ItemMenu } from "@/components/folder/ItemMenu";
 import type { SidebarView } from "@/components/layout/Sidebar";
-import { Button } from "@/components/ui/button";
 import type { Folder, RecordingData } from "@/lib/dashboard";
 import { groupByFolder, pathTo, type FolderTree } from "@/lib/folder-tree";
 import { cn } from "@/lib/utils";
 
 /** Levels that are indented further than the one above; deeper ones line up, to leave room for names. */
 const INDENTED_LEVELS = 6;
+
+const rowClass = (active: boolean) =>
+  cn(
+    "group flex items-center rounded-md text-sm",
+    active
+      ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+  );
+
+const rowButtonClass = "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+/**
+ * With a mouse, a row's dots show while it is hovered, has keyboard focus or has
+ * its menu open. Touch screens have no hover, so there they always show.
+ */
+const rowMenuClass =
+  "h-9 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100";
 
 /**
  * Which folders are open. Top-level ones start open and deeper ones closed.
@@ -46,26 +63,33 @@ interface SidebarFoldersProps {
   activeFolderId?: string;
   activeRecordingId?: string;
   onNavigate: (view: SidebarView, id: string) => void;
+  onItemAction?: () => void;
 }
 
 /** The folder tree with each folder's recordings, then the recordings that are in no folder. */
-export function SidebarFolders({ tree, recordings, expansion, activeFolderId, activeRecordingId, onNavigate }: SidebarFoldersProps) {
+export function SidebarFolders({ tree, recordings, expansion, activeFolderId, activeRecordingId, onNavigate, onItemAction }: SidebarFoldersProps) {
   const recordingsIn = groupByFolder(tree, recordings);
 
-  const recordingItem = (recording: RecordingData) => (
-    <li key={recording.id}>
-      <Button
-        variant={activeRecordingId === recording.id ? "sidebarActive" : "sidebar"}
-        size="sm"
-        className="w-full pl-8 pr-2"
-        aria-current={activeRecordingId === recording.id ? "page" : undefined}
-        onClick={() => onNavigate("recording", recording.id)}
-      >
-        <FileText />
-        <span className="truncate">{recording.title}</span>
-      </Button>
-    </li>
-  );
+  const recordingItem = (recording: RecordingData) => {
+    const active = activeRecordingId === recording.id;
+    return (
+      <li key={recording.id}>
+        <div className={cn(rowClass(active), !active && "font-medium")}>
+          <button
+            type="button"
+            className={cn(rowButtonClass, "pl-8 pr-1")}
+            aria-current={active ? "page" : undefined}
+            title={recording.title}
+            onClick={() => onNavigate("recording", recording.id)}
+          >
+            <FileText aria-hidden className="w-4 h-4 shrink-0" />
+            <span className="truncate">{recording.title}</span>
+          </button>
+          <ItemMenu kind="recording" id={recording.id} name={recording.title} onChoose={onItemAction} className={rowMenuClass} />
+        </div>
+      </li>
+    );
+  };
 
   const folderItem = (folder: Folder, level: number) => {
     const subfolders = tree.childrenOf.get(folder.id) ?? [];
@@ -76,14 +100,7 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
 
     return (
       <li key={folder.id}>
-        <div
-          className={cn(
-            "flex items-center rounded-md text-sm",
-            active
-              ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-              : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          )}
-        >
+        <div className={rowClass(active)}>
           {expandable ? (
             <button
               type="button"
@@ -99,7 +116,7 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
           )}
           <button
             type="button"
-            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(rowButtonClass, "pr-1")}
             aria-current={active ? "page" : undefined}
             title={folder.name}
             onClick={() => onNavigate("folder", folder.id)}
@@ -107,6 +124,7 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
             <FolderIcon aria-hidden className="w-4 h-4 shrink-0" />
             <span className="truncate">{folder.name}</span>
           </button>
+          <ItemMenu kind="folder" id={folder.id} name={folder.name} onChoose={onItemAction} className={rowMenuClass} />
         </div>
         {expanded && (
           <ul className={cn("space-y-1 pt-1", level < INDENTED_LEVELS && "ml-3")}>

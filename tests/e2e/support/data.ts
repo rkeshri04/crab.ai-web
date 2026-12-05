@@ -16,6 +16,8 @@ export const users = {
   dana: { email: "dana@e2e.test", fullName: "Dana Deep" },
   /** Builds nested folders. */
   tess: { email: "tess@e2e.test", fullName: "Tess Tree" },
+  /** Renames, moves and deletes folders (folder-actions.spec.ts, and on a phone). */
+  fern: { email: "fern@e2e.test", fullName: "Fern Filer" },
   /** Creates folders. */
   mia: { email: "mia@e2e.test", fullName: "Mia Maker" },
   /** Runs the full live-recording flow. */
@@ -59,6 +61,8 @@ export const ids = {
   },
   /** Recordings / Physics. */
   riley: { folder: "b1000000-0000-4000-8000-000000000001", physics: "b1000000-0000-4000-8000-000000000004" },
+  /** A folder that is never changed; it tells the tests which user is Fern. */
+  fern: { anchor: "fe000000-0000-4000-8000-000000000001" },
   uma: { folder: "f1000000-0000-4000-8000-000000000001", longRecording: "f2000000-0000-4000-8000-000000000001" },
   remy: { folder: "f3000000-0000-4000-8000-000000000001" },
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },

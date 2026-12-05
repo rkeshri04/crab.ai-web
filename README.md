@@ -7,6 +7,8 @@ lets you ask an AI assistant about each transcript.
   French, German, Japanese), queued in IndexedDB and uploaded every few seconds
   while recording.
 - **Nested folders and recordings** on a dashboard, with the full transcript of each recording.
+  Folders can be renamed, moved and deleted (their recordings are kept), and
+  recordings moved between them.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
 
@@ -99,8 +101,8 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
 
 ### Auth
 - Supabase cookie sessions via `@supabase/ssr`. `src/proxy.ts` refreshes the
-  session on every request, sends logged-out visitors from `/r/*`, `/recording`
-  and `/settings` to the landing page, and sets a per-request nonce
+  session on every request, sends logged-out visitors from `/f/*`, `/r/*`,
+  `/recording` and `/settings` to the landing page, and sets a per-request nonce
   Content-Security-Policy.
 - The server identifies the user from verified JWT claims (`getClaims()`), never
   from data the browser sends.

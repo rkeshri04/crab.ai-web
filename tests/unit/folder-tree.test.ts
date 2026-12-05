@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "@/lib/dashboard";
-import { buildFolderTree, countContents, depthOf, describeContents, descendantsOf, folderOfRecording, groupByFolder, heightOf, listFolders, pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
+import { MAX_FOLDER_DEPTH } from "@/lib/validation";
+import { blockedDestinations, buildFolderTree, countContents, depthOf, describeContents, descendantsOf, folderOfRecording, groupByFolder, heightOf, listFolders, pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
 
 const folder = (id: string, parent_id: string | null = null, name = id): Folder => ({
   id,
@@ -103,6 +104,32 @@ describe("walking the tree", () => {
     expect(depthOf(deep, "f1999")).toBe(2_000);
     expect(heightOf(deep, "f0")).toBe(2_000);
     expect(descendantsOf(deep, "f0")).toHaveLength(1_999);
+  });
+});
+
+describe("blockedDestinations", () => {
+  const tree = buildFolderTree(sample);
+  const blocked = (of: FolderTree, id: string) => [...blockedDestinations(of, id)].sort();
+
+  it("keeps a folder out of itself and everything below it", () => {
+    expect(blocked(tree, "math")).toEqual(["algebra", "math", "week1"]);
+    expect(blocked(tree, "work")).toEqual(["work"]);
+    expect(blocked(tree, "unknown")).toEqual([]);
+  });
+
+  // l1 / l2 / ... / l10, plus a folder and one with a subfolder beside them.
+  const chain = Array.from({ length: MAX_FOLDER_DEPTH }, (_, i) => folder(`l${i + 1}`, i === 0 ? null : `l${i}`));
+  const deep = buildFolderTree([...chain, folder("single"), folder("pair"), folder("pair-child", "pair")]);
+
+  it.each([
+    ["single", ["l10", "single"]],
+    ["pair", ["l10", "l9", "pair", "pair-child"]],
+  ])("keeps %s out of folders too deep to take it", (id, expected) => {
+    expect(blocked(deep, id)).toEqual([...expected].sort());
+  });
+
+  it("leaves the deepest folder every destination its level allows", () => {
+    expect(blocked(deep, "l10")).toEqual(["l10"]);
   });
 });
 

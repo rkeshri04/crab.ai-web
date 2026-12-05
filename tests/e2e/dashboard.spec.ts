@@ -140,7 +140,7 @@ test("at the depth limit, New Folder is disabled and says why", async ({ page })
 test("a recording in no folder is listed at the top level and below the sidebar tree", async ({ page }) => {
   await login(page, "dana");
   await expect(main(page).locator(".cursor-pointer", { hasText: "Unfiled Note" })).toContainText("Home");
-  await sidebarOf(page).getByRole("button", { name: "Unfiled Note" }).click();
+  await sidebarOf(page).getByRole("button", { name: "Unfiled Note", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Unfiled Note" })).toBeVisible();
   await expect(breadcrumbs(page).getByRole("link")).toHaveText(["Home"]);
 });
@@ -229,7 +229,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
 test("opening a nested recording expands the folders leading to it", async ({ page }) => {
   await login(page, "alice");
   await main(page).getByText("Lab Safety").click();
-  await expect(sidebarOf(page).getByRole("button", { name: "Lab Safety" })).toHaveAttribute("aria-current", "page");
+  await expect(sidebarOf(page).getByRole("button", { name: "Lab Safety", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(sidebarOf(page).getByRole("button", { name: "Collapse Day 1" })).toBeVisible();
 });
 
@@ -260,7 +260,7 @@ test("New Recording creates the recording and opens the live session", async ({ 
   await page.goto(`/f/${ids.nina.folder}`);
   const card = page.getByRole("main").locator(".cursor-pointer", { hasText: title });
   await expect(card).toContainText("recording");
-  await expect(page.getByRole("complementary").getByRole("button", { name: title })).toBeVisible();
+  await expect(page.getByRole("complementary").getByRole("button", { name: title, exact: true })).toBeVisible();
 });
 
 test("an unknown or someone else's recording shows the 404 page", async ({ page }) => {

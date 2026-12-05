@@ -16,10 +16,12 @@ export interface SidebarProps {
   activeId?: string;
   /** Navigates to the view's route. Wired to the router by AppShell. */
   onNavigate: (view: SidebarView, id?: string) => void;
+  /** Called when something is chosen from a folder's or recording's menu. */
+  onItemAction?: () => void;
   className?: string;
 }
 
-export function Sidebar({ activeView, activeId, onNavigate, className }: SidebarProps) {
+export function Sidebar({ activeView, activeId, onNavigate, onItemAction, className }: SidebarProps) {
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
   const { user, signOut } = useAuth();
   const { profile, folderTree, recordings } = useUserData();
@@ -65,6 +67,7 @@ export function Sidebar({ activeView, activeId, onNavigate, className }: Sidebar
               activeFolderId={activeFolderId}
               activeRecordingId={activeRecordingId}
               onNavigate={onNavigate}
+              onItemAction={onItemAction}
             />
           )}
         </div>

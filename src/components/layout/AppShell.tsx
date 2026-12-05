@@ -3,6 +3,7 @@
 import { useEffect, useOptimistic, useTransition, type ReactNode } from "react";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
+import { FolderActionsProvider } from "@/components/folder/FolderActionsProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
 import { folderHref, folderIdFromPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
@@ -56,8 +57,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
-      {children}
-    </AppLayout>
+    // Above the sidebar and the page, which both have menus that open its dialogs.
+    <FolderActionsProvider>
+      <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
+        {children}
+      </AppLayout>
+    </FolderActionsProvider>
   );
 }
