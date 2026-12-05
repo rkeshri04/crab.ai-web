@@ -434,6 +434,9 @@ src/
     auth/callback, auth/confirm  OAuth and email-link landing
     design-system/             dev-only component gallery (404 in production)
     not-found.tsx, globals.css
+  assets/icons/                two logo sets, each with logo.svg (in the app) and favicon.svg (browser tab)
+    mic-center-logo/           unused right now.
+    crab-logo/                 logo.svg in use; also mascot.svg (large illustration) and favicon-with-mic.svg
   components/                  UI by feature; ui/ holds the base components
   context/UserDataContext.tsx  useUserData() contract
   hooks/useAuth.tsx            useAuth() contract

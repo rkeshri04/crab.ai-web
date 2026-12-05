@@ -1,11 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { Route } from "next";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Mic } from "lucide-react";
-import appIcon from "@/app/icon.svg";
+import { ArrowLeft } from "lucide-react";
+import { Brand } from "@/components/layout/Brand";
 import { cn } from "@/lib/utils";
 
 export interface LegalSection {
@@ -108,12 +107,8 @@ export function LegalPage({ title, summary, lastUpdated, sections, related }: Le
 
       <header className="relative z-10 shrink-0 border-b border-border/60 bg-background/70 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-10">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="relative flex h-9 w-9 items-center justify-center">
-              <Image src={appIcon} alt="" fill className="object-contain" />
-              <Mic className="relative h-4 w-4 text-white" />
-            </div>
-            <span className="text-xl font-bold text-primary">Crab.ai</span>
+          <Link href="/">
+            <Brand size="header" />
           </Link>
           <Link
             href="/"

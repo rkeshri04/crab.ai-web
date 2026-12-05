@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1932" height="1932" viewBox="0 0 1932 1932">
+<!-- Crab.ai mascot: a crab holding a microphone. An illustration for large sizes; not used in the app yet. -->
+<defs>
+<linearGradient id="a" x1=".2" y1=".83" x2=".79" y2=".19">
+<stop stop-color="#6BA8EC"/>
+<stop offset=".42" stop-color="#5B72DE"/>
+<stop offset="1" stop-color="#3F49B4"/>
+</linearGradient>
+</defs>
+<rect width="1932" height="1932" rx="435" fill="url(#a)"/>
+<g transform="translate(966 1000) scale(1.04) translate(-985 -880)">
+<path d="M590 1055C480 1048 410 1070 354 1113" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M595 1170C478 1180 400 1210 350 1268" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M607 1279C515 1307 453 1350 422 1412" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="matrix(-1 0 0 1 1932 0)">
+<path d="M590 1055C480 1048 410 1070 354 1113" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M595 1170C478 1180 400 1210 350 1268" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M607 1279C515 1307 453 1350 422 1412" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M579 944C470 858 400 775 345 695C300 605 315 525 420 502C500 500 562 590 588 811" fill="none" stroke="#fff" stroke-width="90" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="364" cy="536" rx="112" ry="76" transform="rotate(-35 364 536)" fill="#fff"/>
+<path d="M317 498C282 543 296 560 325 581" fill="none" stroke="#414DB4" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="matrix(-1 0 0 1 1932 0)">
+<path d="M579 944C470 858 400 775 345 695C300 605 315 525 420 502C500 500 562 590 588 811" fill="none" stroke="#fff" stroke-width="90" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<ellipse cx="966" cy="1062" rx="396" ry="287" fill="#fff"/>
+<ellipse cx="966" cy="810" rx="245" ry="188" fill="#fff"/>
+<circle cx="883" cy="754" r="72" fill="#414DB4"/>
+<g transform="matrix(-1 0 0 1 1932 0)">
+<circle cx="883" cy="754" r="72" fill="#414DB4"/>
+</g>
+<circle cx="902" cy="732" r="25" fill="#fff"/>
+<circle cx="1068" cy="732" r="25" fill="#fff"/>
+<path d="M822 1132Q966 1225 1109 1132" fill="none" stroke="#414DB4" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(1568 540) rotate(-18) scale(1.08)">
+<path d="M-40 -90H40L28 150Q26 178 0 178Q-26 178 -28 150Z" fill="#93F4FE" stroke="#414DB4" stroke-width="20.37037037037037" stroke-linejoin="round"/>
+<rect x="-98" y="-348" width="196" height="268" rx="98" fill="#93F4FE" stroke="#414DB4" stroke-width="20.37037037037037"/>
+<path d="M-96 -214H96" fill="none" stroke="#414DB4" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-34 -300V-262M34 -300V-262M-34 -170V-130M34 -170V-130" fill="none" stroke="#414DB4" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="-62" y="-104" width="124" height="38" rx="19" fill="#fff" stroke="#414DB4" stroke-width="16.666666666666664"/>
+</g>
+<path d="M1478 548C1478 482 1530 462 1598 470C1668 480 1694 534 1672 588C1650 642 1580 656 1530 630C1492 610 1478 584 1478 548Z" fill="#fff" stroke="#414DB4" stroke-width="20"/>
+<path d="M1488 540C1530 520 1570 532 1584 566" fill="none" stroke="#414DB4" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

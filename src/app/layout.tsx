@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
+import favicon from "@/assets/icons/crab-logo/logo.svg";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { getCurrentUser } from "@/server/auth";
 import "./globals.css";
@@ -17,6 +18,7 @@ const dmSans = DM_Sans({
 export const metadata: Metadata = {
   title: "Crab.ai",
   description: "A single AI workflow for lecture transcription, note-taking, and study sessions.",
+  icons: { icon: { url: favicon.src, type: "image/svg+xml", sizes: "any" } },
 };
 
 // The on-screen keyboard shrinks the page, so bottom sheets stay above it.

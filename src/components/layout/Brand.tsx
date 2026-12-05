@@ -1,16 +1,23 @@
 import Image from "next/image";
-import { Mic } from "lucide-react";
-import appIcon from "@/app/icon.svg";
+import logo from "@/assets/icons/crab-logo/logo.svg";
+import { cn } from "@/lib/utils";
 
-/** The app's logo and name. */
-export function Brand() {
+const SIZES = {
+  /** Sidebar and mobile top bar. */
+  default: { icon: "size-10", name: "text-xl text-foreground" },
+  /** Header of the legal pages. */
+  header: { icon: "size-9", name: "text-xl text-primary" },
+  /** Landing page. */
+  hero: { icon: "size-16", name: "text-6xl md:text-7xl text-primary" },
+};
+
+/** The app's logo and name. Each set in assets/icons has its own favicon, chosen in app/layout.tsx. */
+export function Brand({ size = "default" }: { size?: keyof typeof SIZES }) {
+  const { icon, name } = SIZES[size];
   return (
     <div className="flex items-center gap-2">
-      <div className="relative w-10 h-10 flex items-center justify-center">
-        <Image src={appIcon} alt="" fill priority className="object-contain" />
-        <Mic className="relative w-5 h-5 text-white/100" />
-      </div>
-      <span className="text-xl font-bold text-foreground">Crab.ai</span>
+      <Image src={logo} alt="" priority className={icon} />
+      <span className={cn("font-bold", name)}>Crab.ai</span>
     </div>
   );
 }

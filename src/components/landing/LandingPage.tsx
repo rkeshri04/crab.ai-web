@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { Mic, FileText, NotebookPen, Sparkles } from "lucide-react";
-import appIcon from "@/app/icon.svg";
+import { FileText, NotebookPen, Sparkles } from "lucide-react";
+import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -75,13 +74,7 @@ export function LandingPage() {
       <div className="relative mx-auto grid flex-1 w-full max-w-7xl grid-cols-1 lg:grid-cols-2">
         {/* Left: brand + product story */}
         <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
-          <div className="flex items-center gap-2">
-            <div className="relative w-16 h-16 flex items-center justify-center">
-              <Image src={appIcon} alt="" fill priority className="object-contain" />
-              <Mic className="relative w-8 h-8 text-white/100" />
-            </div>
-            <span className="text-6xl md:text-7xl font-bold text-primary">Crab.ai</span>
-          </div>
+          <Brand size="hero" />
 
           <div className="py-12 lg:my-auto lg:py-0">
             
