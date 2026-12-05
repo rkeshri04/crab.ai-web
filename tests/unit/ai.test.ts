@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { askWorker } = await import("@/server/ai");
+const { askChatWorker, askWorker } = await import("@/server/ai");
 
 const USER = "a1000000-0000-4000-8000-000000000001";
 const SECRET = "k".repeat(40);
@@ -45,6 +45,29 @@ describe("askWorker", () => {
     expect(sent.history).toHaveLength(10);
     expect(sent.history[0].message).toBe("m15");
     expect(sent.recordingId).toBe(RECORDING);
+  });
+
+  it("sends a question about many recordings with the chat as its session", async () => {
+    const sources = [{ ref: 1, title: "Cells", folder: "Home", date: "2026-10-01", text: "T" }];
+    const history = Array.from({ length: 12 }, (_, i) => ({ role: "assistant" as const, message: `${i}`.padEnd(9_000, "x") }));
+    const fetchImpl = respond(200, "Hi");
+    expect(await readAll(await askChatWorker({ userId: USER, chatId: RECORDING, sources, catalog: "C", history, message: "Q", fetchImpl }))).toBe("Hi");
+    const sent = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);
+    expect(sent).toMatchObject({ sources, catalog: "C", message: "Q", sessionId: RECORDING, stream: true });
+    expect(sent.history).toHaveLength(10);
+    expect(sent.history[0].message).toHaveLength(8_000);
+    expect(sent.transcript).toBeUndefined();
+  });
+
+  it("stops waiting when the caller gives up", async () => {
+    const leave = new AbortController();
+    leave.abort();
+    const fetchImpl = vi.fn<typeof fetch>(async (_, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response("Hi");
+    });
+    const result = await askChatWorker({ userId: USER, chatId: RECORDING, sources: [], catalog: "", history: [], message: "Q", signal: leave.signal, fetchImpl });
+    expect(result).toHaveProperty("error");
   });
 
   it("reports the worker's status in the error", async () => {

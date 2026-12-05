@@ -181,3 +181,81 @@ export const aiChatRequestSchema = z.object({
 export const AI_STREAM_ERROR_MARKER = "\u001e";
 
 export type AiChatError = { error: string };
+
+/**
+ * The chat across all recordings. The limits mirror send_chat_message() and the
+ * chat tables' CHECK constraints; a question is limited to MAX_AI_MESSAGE_CHARS.
+ */
+export const MAX_CHAT_MENTIONS = 20;
+export const MAX_CHAT_TITLE_CHARS = 100;
+export const MAX_CHAT_ANSWER_CHARS = 100_000;
+/** The most recordings one question can cover with text or a catalog line (matches get_chat_sources). */
+export const MAX_CHAT_SOURCES = 500;
+
+const questionSchema = z
+  .string("Enter a message.")
+  .trim()
+  .min(1, "Enter a message.")
+  .max(MAX_AI_MESSAGE_CHARS, `Messages must be at most ${MAX_AI_MESSAGE_CHARS} characters.`);
+
+/** A folder or recording a question is limited to, as the browser names it. */
+const mentionSchema = z.object({ type: z.enum(["folder", "recording"]), id: idSchema });
+
+/** A mention as stored with its question: send_chat_message() adds the name. */
+export const storedMentionsSchema = z.array(mentionSchema.extend({ name: z.string() }));
+
+export type ChatMention = z.infer<typeof mentionSchema>;
+export type StoredMention = z.infer<typeof storedMentionsSchema>[number];
+
+/**
+ * What an answer was built from. `sources` maps the numbers the model cites to
+ * recording ids; the counts are shown under the answer.
+ */
+export const chatAnswerContextSchema = z.object({
+  /** Recordings whose text was sent. */
+  used: z.number().int().min(0),
+  /** Of those, the ones sent only in part, or as their summary. */
+  shortened: z.number().int().min(0),
+  /** Recordings covered by the question whose text didn't fit. */
+  leftOut: z.number().int().min(0),
+  sources: z
+    .record(z.string().regex(/^[1-9]\d{0,2}$/), idSchema)
+    .refine((sources) => Object.keys(sources).length <= MAX_CHAT_SOURCES, "Too many sources."),
+});
+
+export type ChatAnswerContext = z.infer<typeof chatAnswerContextSchema>;
+
+export const sendChatMessageSchema = z.object({
+  /** Null starts a new chat. */
+  chatId: idSchema.nullable(),
+  message: questionSchema,
+  mentions: z.array(mentionSchema).max(MAX_CHAT_MENTIONS, `Mention at most ${MAX_CHAT_MENTIONS} folders or recordings.`),
+});
+
+export const renameChatSchema = z.object({
+  chatId: idSchema,
+  title: z
+    .string("Enter a chat name.")
+    .trim()
+    .min(1, "Enter a chat name.")
+    .max(MAX_CHAT_TITLE_CHARS, `Chat name must be at most ${MAX_CHAT_TITLE_CHARS} characters.`),
+});
+
+export const deleteChatSchema = z.object({ chatId: idSchema });
+
+/** Stop: keeps what had arrived of the answer. Nothing arrived is allowed, and only releases the question. */
+export const stopChatAnswerSchema = z.object({
+  chatId: idSchema,
+  /** The claim on the question, from the first line of the answer stream. */
+  token: idSchema,
+  content: z.string().max(MAX_CHAT_ANSWER_CHARS, "The answer is too long to save."),
+  context: chatAnswerContextSchema,
+});
+
+export type SendChatMessageInput = z.input<typeof sendChatMessageSchema>;
+export type RenameChatInput = z.input<typeof renameChatSchema>;
+export type DeleteChatInput = z.input<typeof deleteChatSchema>;
+export type StopChatAnswerInput = z.input<typeof stopChatAnswerSchema>;
+
+/** POST /api/chat. Only the chat's id: the question, history and lectures are read on the server. */
+export const chatRouteSchema = z.object({ chatId: idSchema });

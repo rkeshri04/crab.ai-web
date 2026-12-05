@@ -1,7 +1,8 @@
 # Plan: Chat across all recordings
 
 Status: **agreed**. [Phase 1](#phase-1-database) is completed, not yet pushed to
-the hosted project. Phases 2 to 5 are not started.
+the hosted project. [Phase 2](#phase-2-server-shared-logic-and-worker) is
+completed; the worker isn't deployed. Phases 3 to 5 are not started.
 
 Goal: a **Chat** in the sidebar that answers questions about all of a user's
 lectures. Typing `@` narrows a question to chosen folders and recordings.

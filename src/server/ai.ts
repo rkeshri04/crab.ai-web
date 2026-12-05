@@ -1,11 +1,12 @@
 import "server-only";
 import { z } from "zod";
+import type { ChatSource } from "@/lib/chat-context";
 import type { ChatMessage } from "@/lib/validation";
 
 /**
  * Calls the Crab.ai AI worker (workers/ai) from the server. The browser never
- * talks to the worker: it calls /api/ai/chat, which checks the session and
- * loads the transcript and history itself.
+ * talks to the worker: it calls /api/ai/chat or /api/chat, which check the
+ * session and load the transcripts and history themselves.
  */
 
 /**
@@ -44,13 +45,17 @@ function workerConfig() {
 /** The answer as a stream of UTF-8 text, or an error to show right away. */
 export type WorkerResult = { stream: ReadableStream<Uint8Array> } | { error: string; status: number };
 
-export async function askWorker({
+const workerHistory = (history: ChatMessage[]) =>
+  history.slice(-WORKER_HISTORY_TURNS).map((h) => ({ role: h.role, message: h.message.slice(0, WORKER_HISTORY_MESSAGE_CHARS) }));
+
+/** A question about one recording. */
+export function askWorker({
   userId,
   recordingId,
   transcript,
   history,
   message,
-  fetchImpl = fetch,
+  fetchImpl,
 }: {
   userId: string;
   /** Keeps a recording's questions on one model instance so its prompt prefix stays cached. */
@@ -61,21 +66,60 @@ export async function askWorker({
   message: string;
   fetchImpl?: typeof fetch;
 }): Promise<WorkerResult> {
+  return callWorker(
+    userId,
+    { transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS), history: workerHistory(history), message, recordingId },
+    { fetchImpl },
+  );
+}
+
+/** A question about many recordings. The sources and catalog already fit the budget (lib/chat-context). */
+export function askChatWorker({
+  userId,
+  chatId,
+  sources,
+  catalog,
+  history,
+  message,
+  signal,
+  fetchImpl,
+}: {
+  userId: string;
+  /** Keeps a chat's questions on one model instance, like a recording id above. */
+  chatId: string;
+  sources: ChatSource[];
+  catalog: string;
+  history: ChatMessage[];
+  message: string;
+  /** Gives up waiting for the answer to start. */
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}): Promise<WorkerResult> {
+  return callWorker(userId, { sources, catalog, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
+}
+
+/** `signal` and the timeout only cover the wait for the answer to start. */
+async function callWorker(
+  userId: string,
+  payload: Record<string, unknown>,
+  { signal, fetchImpl = fetch }: { signal?: AbortSignal; fetchImpl?: typeof fetch },
+): Promise<WorkerResult> {
   const config = workerConfig();
   if (!config) return { error: "The AI assistant isn't configured.", status: 503 };
 
-  const body = JSON.stringify({
-    transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS),
-    history: history.slice(-WORKER_HISTORY_TURNS).map((h) => ({ role: h.role, message: h.message.slice(0, WORKER_HISTORY_MESSAGE_CHARS) })),
-    message,
-    recordingId,
-    stream: true,
-  });
+  const body = JSON.stringify({ ...payload, stream: true });
 
   // The timer only covers the wait for the first byte; once the answer starts
   // streaming it can run as long as it needs.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), FIRST_BYTE_TIMEOUT_MS);
+  const giveUp = () => controller.abort(signal?.reason);
+  if (signal?.aborted) giveUp();
+  signal?.addEventListener("abort", giveUp);
+  const stopWaiting = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", giveUp);
+  };
 
   let res: Response;
   try {
@@ -91,7 +135,7 @@ export async function askWorker({
       cache: "no-store",
     });
   } catch (error) {
-    clearTimeout(timer);
+    stopWaiting();
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
       return { error: "AI request timed out. Please try again.", status: 504 };
     }
@@ -99,7 +143,7 @@ export async function askWorker({
     return { error: "AI service is unreachable. Please try again.", status: 502 };
   }
 
-  clearTimeout(timer);
+  stopWaiting();
 
   if (res.status === 429) {
     return { error: "Too many AI requests. Please wait a minute and try again.", status: 429 };
