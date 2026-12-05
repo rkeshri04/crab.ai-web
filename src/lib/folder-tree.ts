@@ -74,6 +74,11 @@ export function pathTo(tree: FolderTree, id: string | null): Folder[] {
   return path.reverse();
 }
 
+/** "Home / School / Math" for a path from pathTo(); "Home" for the top level. */
+export function pathLabel(path: readonly Folder[]): string {
+  return ["Home", ...path.map((folder) => folder.name)].join(" / ");
+}
+
 /** The level a folder is on: 1 at the top level, 0 for null (Home) or an unknown id. */
 export function depthOf(tree: FolderTree, id: string | null): number {
   return pathTo(tree, id).length;
@@ -110,4 +115,25 @@ export function countContents(tree: FolderTree, recordings: readonly { folder_id
     for (const folder of pathTo(tree, recording.folder_id ?? null)) counts.get(folder.id)!.recordings += 1;
   }
   return counts;
+}
+
+/** "2 folders · 5 rec.", leaving out what there is none of; "empty" when there is nothing. */
+export function describeContents({ folders, recordings }: FolderContents): string {
+  const parts = [folders > 0 && `${folders} ${folders === 1 ? "folder" : "folders"}`, recordings > 0 && `${recordings} rec.`];
+  return parts.filter(Boolean).join(" · ") || "empty";
+}
+
+/**
+ * The recordings directly in each folder, in the order given. Those without a
+ * folder, or in one the tree doesn't have, are under null (Home).
+ */
+export function groupByFolder<T extends { folder_id?: string | null }>(tree: FolderTree, recordings: readonly T[]): Map<string | null, T[]> {
+  const groups = new Map<string | null, T[]>();
+  for (const recording of recordings) {
+    const id = recording.folder_id && tree.byId.has(recording.folder_id) ? recording.folder_id : null;
+    const group = groups.get(id);
+    if (group) group.push(recording);
+    else groups.set(id, [recording]);
+  }
+  return groups;
 }

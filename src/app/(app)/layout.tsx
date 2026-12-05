@@ -13,7 +13,7 @@ import { loadDashboard } from "@/server/queries";
 export const maxDuration = 300;
 
 /**
- * The signed-in app (/, /r/[id], /settings, /recording). Logged-out visitors
+ * The signed-in app (/, /f/[id], /r/[id], /settings, /recording). Logged-out visitors
  * get the landing page at "/" (src/proxy.ts has already redirected them away
  * from the other pages).
  *

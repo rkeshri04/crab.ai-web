@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { login, say } from "./support/app";
+import { login, openFolder, say } from "./support/app";
 
 /** Full live-recording flow: start → speak → switch language → stop → saved → viewable. */
 test("live recording is transcribed, saved and viewable", async ({ page }) => {
   await login(page, "riley");
+  await openFolder(page, "Recordings");
 
   // Start
   await page.getByRole("button", { name: "New Recording" }).click();
@@ -54,6 +55,7 @@ test("live recording is transcribed, saved and viewable", async ({ page }) => {
 
 test("reloading the live session goes back to the dashboard", async ({ page }) => {
   await login(page, "nina");
+  await openFolder(page, "Drafts");
   await page.getByRole("button", { name: "New Recording" }).click();
   await page.getByLabel("Recording Title").fill(`Reload ${Date.now()}`);
   await page.getByRole("button", { name: "Start Transcribing" }).click();

@@ -21,6 +21,7 @@ export const folderNameSchema = z
 
 /** Levels of folders, the top level being the first. Mirrors check_folder_parent() in the database. */
 export const MAX_FOLDER_DEPTH = 10;
+export const FOLDER_TOO_DEEP = `Folders can't be nested more than ${MAX_FOLDER_DEPTH} levels deep.`;
 
 /** A folder to put something in; null is the top level (Home). */
 const destinationSchema = idSchema.nullable();

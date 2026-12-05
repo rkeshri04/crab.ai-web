@@ -28,6 +28,16 @@ export async function loadDashboard(): Promise<{ data: DashboardData | null; err
   return { data: parsed.data, error: null };
 }
 
+/** The folder's id as stored, or null when it doesn't exist or isn't the caller's. */
+export async function findFolderId(folderId: string): Promise<string | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("folders").select("id").eq("id", folderId).eq("user_id", user.id).maybeSingle();
+  if (error) throw new Error(`Failed to load folder: ${error.message}`);
+  return data?.id ?? null;
+}
+
 export interface RecordingDetail {
   recording: { id: string; title: string; createdAt: string; duration: string; language: string };
   transcript: string;

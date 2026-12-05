@@ -1,71 +1,56 @@
+import { useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { RecordingCard } from "@/components/recordings/RecordingCard";
-import { useAuth } from "@/hooks/useAuth";
-import { useUserData } from "@/context/UserDataContext";
-import { useState, type ReactNode } from "react";
+import { FolderBreadcrumbs } from "@/components/folder/FolderBreadcrumbs";
+import { FolderCard } from "@/components/folder/FolderCard";
 import { NewFolderModal } from "@/components/folder/NewFolderModal";
-import type { Folder } from "@/lib/dashboard";
-import { useIsClient } from "@/lib/use-is-client";
+import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
-
-interface Recording {
-  id: string;
-  title: string;
-  preview: string;
-  date: string;
-  duration: string;
-  status: "ready" | "processing" | "recording";
-  folder_id?: string | null;
-}
+import { Button } from "@/components/ui/button";
+import { useUserData } from "@/context/UserDataContext";
+import { useAuth } from "@/hooks/useAuth";
+import type { RecordingData } from "@/lib/dashboard";
+import { countContents, pathLabel, pathTo } from "@/lib/folder-tree";
+import { useIsClient } from "@/lib/use-is-client";
+import { FOLDER_TOO_DEEP, MAX_FOLDER_DEPTH } from "@/lib/validation";
 
 interface DashboardProps {
-  recordings: Recording[];
+  /** The open folder, which must be in the tree; null for the top level ("/"). */
+  folderId: string | null;
+  /** Holds back the actions while the page is still loading. */
+  pending?: boolean;
+  /** Every recording; a folder shows those directly in it. */
+  recordings: RecordingData[];
   onNewRecording: () => void;
   onSelectRecording: (id: string) => void;
-  /** Creates the folder (rejects on failure). */
-  onCreateFolder: (name: string) => Promise<void>;
+  /** Creates a folder in the open one. Resolves with the error to show, or null. */
+  onCreateFolder: (name: string) => Promise<string | null>;
   /** Shown above the folders: anything that needs the user's attention. */
   notice?: ReactNode;
 }
 
-export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCreateFolder, notice }: DashboardProps) {
+/**
+ * What is directly in one folder: its subfolders and recordings. At the top
+ * level: the top-level folders and all recordings.
+ */
+export function Dashboard({ folderId, pending, recordings, onNewRecording, onSelectRecording, onCreateFolder, notice }: DashboardProps) {
   const { user } = useAuth();
   const isClient = useIsClient();
-  const {
-    profile,
-    folders,
-    selectedFolderId,
-    setSelectedFolderId,
-    dashboardLoading,
-    dashboardError,
-    refreshDashboard,
-  } = useUserData();
+  const { profile, folderTree, dashboardLoading, dashboardError } = useUserData();
 
   const [isNewFolderOpen, setIsNewFolderOpen] = useState(false);
 
-  const handleCreateFolder = async (name: string) => {
-    try {
-      await onCreateFolder(name);
-      await refreshDashboard();
-      setIsNewFolderOpen(false);
-    } catch (error) {
-      console.error("Failed to create folder:", error);
-    }
-  };
+  const path = pathTo(folderTree, folderId);
+  const folder = path.at(-1);
+  const subfolders = folderTree.childrenOf.get(folderId) ?? [];
+  const contents = useMemo(() => countContents(folderTree, recordings), [folderTree, recordings]);
+  const shownRecordings = folderId === null ? recordings : recordings.filter((r) => r.folder_id === folderId);
+  const hasFolders = folderTree.byId.size > 0;
+  const atMaxDepth = path.length >= MAX_FOLDER_DEPTH;
 
-  const handleFolderClick = (folder: Folder) => {
-    if (folder.id !== selectedFolderId) {
-      setSelectedFolderId(folder.id);
-    }
-  };
-
-  const filteredRecordings = selectedFolderId
-    ? recordings.filter((r) => r.folder_id === selectedFolderId)
-    : recordings;
-
-  const canCreateRecording = folders.length > 0 && !!selectedFolderId;
+  // Why a button is disabled, said next to it.
+  const newFolderHint = atMaxDepth ? FOLDER_TOO_DEEP : null;
+  // A recording is made inside a folder. With no folders at all, the alert below explains.
+  const newRecordingHint = folderId === null && hasFolders ? "Open a folder to record into it." : null;
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -91,25 +76,47 @@ export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCre
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
+      {folder && <FolderBreadcrumbs key={folder.id} path={path} className="mb-4" />}
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">
-            {/* Uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}
-            {isClient ? `${getGreeting()}, ${getUserFirstName()}` : "\u00a0"}
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold text-foreground mb-2 [overflow-wrap:anywhere]">
+            {/* The greeting uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}
+            {folder ? folder.name : isClient ? `${getGreeting()}, ${getUserFirstName()}` : "\u00a0"}
           </h1>
-          <p className="text-muted-foreground">
-            Manage your voice notes and transcripts.
-          </p>
+          {!folder && <p className="text-muted-foreground">Manage your voice notes and transcripts.</p>}
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setIsNewFolderOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            New Folder
-          </Button>
-          <Button size="lg" onClick={onNewRecording} disabled={!canCreateRecording}>
-            <Plus className="w-5 h-5 mr-2" />
-            New Recording
-          </Button>
+        <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setIsNewFolderOpen(true)}
+              disabled={pending || atMaxDepth}
+              aria-describedby={newFolderHint ? "new-folder-hint" : undefined}
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              New Folder
+            </Button>
+            <Button
+              size="lg"
+              onClick={onNewRecording}
+              disabled={pending || folderId === null}
+              aria-describedby={newRecordingHint ? "new-recording-hint" : undefined}
+            >
+              <Plus className="w-5 h-5 mr-2" />
+              New Recording
+            </Button>
+          </div>
+          {newFolderHint && (
+            <p id="new-folder-hint" className="text-xs text-muted-foreground">
+              {newFolderHint}
+            </p>
+          )}
+          {newRecordingHint && (
+            <p id="new-recording-hint" className="text-xs text-muted-foreground">
+              {newRecordingHint}
+            </p>
+          )}
         </div>
       </div>
 
@@ -122,7 +129,7 @@ export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCre
 
       {notice}
 
-      {!dashboardLoading && folders.length === 0 && (
+      {!dashboardLoading && !hasFolders && (
         <Alert className="mb-6" variant="default">
           <AlertTitle>Create a folder first</AlertTitle>
           <AlertDescription>
@@ -131,48 +138,42 @@ export function Dashboard({ recordings, onNewRecording, onSelectRecording, onCre
         </Alert>
       )}
 
-      {folders.length > 0 && (
-        <div className="mb-8">
+      {subfolders.length > 0 && (
+        <section className="mb-8">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold">Folders</h2>
-            {dashboardLoading && (
-              <span className="text-xs text-muted-foreground">Refreshing…</span>
-            )}
+            <h2 id="folders-heading" className="text-lg font-semibold">
+              Folders
+            </h2>
+            {dashboardLoading && <span className="text-xs text-muted-foreground">Refreshing…</span>}
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {folders.map((folder) => (
-              <div
-                key={folder.id}
-                className={cn(
-                  "border rounded-lg p-3 cursor-pointer transition-colors",
-                  selectedFolderId === folder.id ? "bg-accent border-primary" : "hover:bg-accent"
-                )}
-                onClick={() => handleFolderClick(folder)}
-              >
-                <div className="font-medium truncate">{folder.name}</div>
-              </div>
+          <ul aria-labelledby="folders-heading" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {subfolders.map((subfolder) => (
+              <li key={subfolder.id} className="min-w-0">
+                <FolderCard folder={subfolder} contents={contents.get(subfolder.id)!} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {shownRecordings.length > 0 && (
+        <section>
+          <h2 className="text-lg font-semibold mb-3">Recordings</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {shownRecordings.map((recording) => (
+              <RecordingCard key={recording.id} {...recording} onClick={() => onSelectRecording(recording.id)} />
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {filteredRecordings.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredRecordings.map((recording) => (
-            <RecordingCard
-              key={recording.id}
-              {...recording}
-              onClick={() => onSelectRecording(recording.id)}
-            />
-          ))}
-        </div>
+      {folder && subfolders.length === 0 && shownRecordings.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border bg-card/50 p-8 text-center text-muted-foreground">
+          This folder is empty. {atMaxDepth ? "Start a recording" : "Add a folder or start a recording"} to fill it.
+        </p>
       )}
 
-      <NewFolderModal
-        open={isNewFolderOpen}
-        onClose={() => setIsNewFolderOpen(false)}
-        onCreate={handleCreateFolder}
-      />
+      <NewFolderModal open={isNewFolderOpen} onClose={() => setIsNewFolderOpen(false)} location={pathLabel(path)} onCreate={onCreateFolder} />
     </div>
   );
 }

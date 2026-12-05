@@ -4,23 +4,12 @@ import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { DrawerContent } from "@/components/ui/drawer";
-import { Sidebar, type SidebarView } from "./Sidebar";
+import { Sidebar, type SidebarProps } from "./Sidebar";
 
 /** Tailwind's `md` breakpoint: from here up the sidebar is always shown. */
 const WIDE_SCREEN = "(min-width: 768px)";
 
-interface Recording {
-  id: string;
-  title: string;
-}
-
-interface AppLayoutProps {
-  children: ReactNode;
-  recordings: Recording[];
-  activeView: string;
-  activeRecordingId?: string;
-  onNavigate: (view: SidebarView, recordingId?: string) => void;
-}
+type AppLayoutProps = Omit<SidebarProps, "className"> & { children: ReactNode };
 
 /** The sidebar beside the page; on small screens it opens from a top bar instead. */
 export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) {
@@ -49,9 +38,9 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
           <Sidebar
             {...sidebar}
             className="h-full"
-            onNavigate={(view, recordingId) => {
+            onNavigate={(view, id) => {
               setMenuOpen(false);
-              onNavigate(view, recordingId);
+              onNavigate(view, id);
             }}
           />
         </DrawerContent>

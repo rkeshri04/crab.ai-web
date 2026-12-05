@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { login } from "./support/app";
+import { login, openFolder } from "./support/app";
+import { deepFolderName, ids } from "./support/data";
 import { startRecording } from "./support/recording";
 
 /** On a phone the page gets the full width, and the sidebar opens from a menu. */
@@ -44,6 +45,27 @@ test("the dashboard and a recording fit the screen", async ({ page }) => {
   }
 });
 
+test("a deeply nested folder fits the screen, and the menu leads to it", async ({ page }) => {
+  await login(page, "dana");
+  await page.goto(`/f/${ids.dana.chain[9]}`);
+  const main = page.getByRole("main");
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByRole("link", { name: deepFolderName(9) })).toBeVisible();
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await width()).toBe(390);
+  await crumbs.getByRole("button", { name: "Show the full path" }).click();
+  await expect(crumbs.getByRole("link", { name: deepFolderName(2) })).toBeVisible();
+  expect(await width()).toBe(390);
+
+  // The folders leading to the open one are expanded.
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await expect(menu.getByRole("button", { name: deepFolderName(10), exact: true })).toHaveAttribute("aria-current", "page");
+  await menu.getByRole("button", { name: deepFolderName(8), exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page).toHaveURL(`/f/${ids.dana.chain[7]}`);
+});
+
 test("the live recording screen fits, even with a long title", async ({ page }) => {
   await login(page, "uma");
   await startRecording(page, "Organic chemistry, reaction mechanisms and a very long title");
@@ -70,6 +92,7 @@ test("dialogs are bottom sheets", async ({ page }) => {
   await expectBottomSheet(page.getByRole("dialog", { name: "Create new folder" }));
   await page.keyboard.press("Escape");
 
+  await openFolder(page, "Reliability");
   await page.getByRole("button", { name: "New Recording" }).click();
   await expectBottomSheet(page.getByRole("dialog", { name: "New Recording" }));
   await page.keyboard.press("Escape");

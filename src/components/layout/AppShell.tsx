@@ -1,34 +1,36 @@
 "use client";
 
-import { useEffect, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
+import { useEffect, useOptimistic, useTransition, type ReactNode } from "react";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
-import { useUserData } from "@/context/UserDataContext";
+import { folderHref, folderIdFromPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
-function hrefFor(view: SidebarView, recordingId?: string): Route {
-  if (view === "recording" && recordingId) return `/r/${encodeURIComponent(recordingId)}` as Route;
+function hrefFor(view: SidebarView, id?: string): Route {
+  if (view === "folder" && id) return folderHref(id);
+  if (view === "recording" && id) return recordingHref(id);
   if (view === "settings") return "/settings";
   return "/";
 }
 
-function viewFor(pathname: string): { view: SidebarView; recordingId?: string } {
-  const match = /^\/r\/([^/]+)\/?$/.exec(pathname);
-  if (match) return { view: "recording", recordingId: decodeURIComponent(match[1]) };
+function viewFor(pathname: string): { view: SidebarView; id?: string } {
+  const folderId = folderIdFromPath(pathname);
+  if (folderId) return { view: "folder", id: folderId };
+  const recordingId = recordingIdFromPath(pathname);
+  if (recordingId) return { view: "recording", id: recordingId };
   if (pathname === "/settings") return { view: "settings" };
   return { view: "dashboard" };
 }
 
 /**
  * The sidebar shell. It lives in the (app) layout, so it stays mounted across
- * /, /r/[id] and /settings, and the sidebar's expand/collapse state survives
+ * /, /f/[id], /r/[id] and /settings, and the sidebar's expand/collapse state survives
  * navigation. The live session (/recording) is full screen, without it.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { recordings } = useUserData();
 
   // The clicked item highlights immediately, while the server renders the new page.
   const [activePath, setActivePath] = useOptimistic(pathname);
@@ -41,11 +43,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.prefetch("/settings");
   }, [router]);
 
-  const sidebarRecordings = useMemo(() => recordings.map((r) => ({ id: r.id, title: r.title })), [recordings]);
-
   if (pathname === "/recording") return children;
 
-  const { view, recordingId } = viewFor(activePath);
+  const { view, id: activeId } = viewFor(activePath);
 
   const navigate = (next: SidebarView, id?: string) => {
     const href = hrefFor(next, id);
@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AppLayout recordings={sidebarRecordings} activeView={view} activeRecordingId={recordingId} onNavigate={navigate}>
+    <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
       {children}
     </AppLayout>
   );

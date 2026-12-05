@@ -40,7 +40,7 @@ test("sign out returns to the landing page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
 });
 
-for (const path of [`/r/${ids.alice.biology}`, "/settings", "/recording"]) {
+for (const path of [`/f/${ids.alice.lectures}`, `/r/${ids.alice.biology}`, "/settings", "/recording"]) {
   test(`logged-out visit to ${path} shows the landing page at /`, async ({ page }) => {
     await prepare(page);
     await page.goto(path);

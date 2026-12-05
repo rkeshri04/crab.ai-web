@@ -189,6 +189,16 @@ export async function login(page: Page, user: UserKey) {
   await expect(signedInMarker(page, user)).toBeVisible();
 }
 
+/** Opens a folder from its card on the page being shown (without a name: the only card there). */
+export async function openFolder(page: Page, name?: string) {
+  const card = page.getByRole("main").getByRole("list", { name: "Folders" }).getByRole("link", name ? { name } : {});
+  const title = name ?? (await card.locator("[title]").innerText());
+  await card.click();
+  await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+  // The loading state shows the same folder with its actions held back.
+  await expect(page.getByRole("main").getByRole("button", { name: "New Folder" })).toBeEnabled();
+}
+
 const AI_STUB = `http://127.0.0.1:${AI_STUB_PORT}`;
 
 export interface AiRequest {

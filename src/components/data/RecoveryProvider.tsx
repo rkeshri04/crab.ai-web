@@ -10,6 +10,7 @@ import { localChunkStore, localRecordingIds } from "@/lib/recording/indexedDb";
 import { RECORDING_RELEASED_EVENT, withRecordingLock } from "@/lib/recording/recordingLock";
 import { recoverRecordings, takeOver, type RecoveryDeps, type UnfinishedRecording } from "@/lib/recording/recovery";
 import { recordingApi } from "@/lib/recording/serverApi";
+import { isDashboardPath } from "@/lib/routes";
 import { MAX_LOCAL_RECORDINGS } from "@/lib/validation";
 
 /** How soon to look again while a recording is busy elsewhere. */
@@ -63,7 +64,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshDashboard]);
 
-  const onDashboard = pathname === "/";
+  const onDashboard = isDashboardPath(pathname);
   const loaded = useRef(false);
   useEffect(() => {
     if (live || (loaded.current && !onDashboard)) return;

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
+import type { RecordingData, UserProfileData } from "@/lib/dashboard";
+import type { FolderTree } from "@/lib/folder-tree";
 
 export type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
 
@@ -11,9 +12,8 @@ export type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
 export interface UserDataContextValue {
   profile: UserProfileData | null;
   recordings: RecordingData[];
-  folders: Folder[];
-  selectedFolderId: string | null;
-  setSelectedFolderId: (id: string | null) => void;
+  /** The folders as a tree (see src/lib/folder-tree.ts). */
+  folderTree: FolderTree;
   dashboardLoading: boolean;
   dashboardError: string | null;
   /** Re-reads folders and recordings (one get_dashboard_data call). */

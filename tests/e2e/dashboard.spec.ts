@@ -1,18 +1,142 @@
-import { expect, test } from "@playwright/test";
-import { login } from "./support/app";
-import { ids, transcripts } from "./support/data";
+import { expect, test, type Page } from "@playwright/test";
+import { RECORDING_RELEASED_EVENT } from "../../src/lib/recording/recordingLock";
+import { login, openFolder } from "./support/app";
+import { deepFolderName, ids, transcripts } from "./support/data";
+import { adminClient } from "./support/recording";
 
-const main = (page: import("@playwright/test").Page) => page.getByRole("main");
+const main = (page: Page) => page.getByRole("main");
+const sidebarOf = (page: Page) => page.getByRole("complementary");
+const folderCard = (page: Page, name: string) => main(page).getByRole("list", { name: "Folders" }).getByRole("link", { name });
+const breadcrumbs = (page: Page) => main(page).getByRole("navigation", { name: "Breadcrumb" });
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
-test("first folder is auto-selected and filters the recordings", async ({ page }) => {
+/** Creates a folder inside the one being shown. */
+async function createFolder(page: Page, name: string) {
+  await main(page).getByRole("button", { name: "New Folder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create new folder" });
+  await dialog.getByLabel("Folder name").fill(name);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("the top level shows its folders and every recording; a folder shows what is directly in it", async ({ page }) => {
   await login(page, "alice");
-  await expect(main(page).getByText("Intro to Biology")).toBeVisible();
-  await expect(main(page).getByText("Cell Structure")).toBeVisible();
-  await expect(main(page).getByText("Ethics Seminar")).toHaveCount(0);
+  for (const title of ["Intro to Biology", "Cell Structure", "Ethics Seminar", "Lab Safety"]) {
+    await expect(main(page).getByText(title)).toBeVisible();
+  }
+  // Cards count what is in a folder at every depth.
+  await expect(folderCard(page, "Lectures")).toContainText("3 folders · 3 rec.");
+  await expect(folderCard(page, "Seminars")).toContainText("1 rec.");
+  await expect(folderCard(page, "Week 1")).toHaveCount(0);
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeDisabled();
 
-  await main(page).getByText("Seminars", { exact: true }).click();
-  await expect(main(page).getByText("Ethics Seminar")).toBeVisible();
-  await expect(main(page).getByText("Intro to Biology")).toHaveCount(0);
+  await openFolder(page, "Lectures");
+  await expect(page).toHaveURL(`/f/${ids.alice.lectures}`);
+  await expect(breadcrumbs(page).getByText("Lectures")).toHaveAttribute("aria-current", "page");
+  await expect(folderCard(page, "Week 1")).toContainText("1 folder · 1 rec.");
+  await expect(folderCard(page, "Week 2")).toContainText("empty");
+  await expect(main(page).getByText("Intro to Biology")).toBeVisible();
+  await expect(main(page).getByText("Lab Safety")).toHaveCount(0); // two levels further down
+  await expect(main(page).getByText("Ethics Seminar")).toHaveCount(0);
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
+
+  await openFolder(page, "Week 2");
+  await expect(main(page).getByText("This folder is empty.")).toBeVisible();
+});
+
+test("subfolders can be created and moved around in; the URL keeps the place", async ({ page }) => {
+  await login(page, "tess");
+  const top = `test-a ${Date.now()}`;
+
+  await createFolder(page, top);
+  await openFolder(page, top);
+  const topUrl = page.url();
+  await createFolder(page, "sub-a");
+  await openFolder(page, "sub-a");
+  const subUrl = page.url();
+
+  await main(page).getByRole("button", { name: "New Folder" }).click();
+  await expect(page.getByRole("dialog")).toContainText(`It will be created in Home / ${top} / sub-a.`);
+  await page.keyboard.press("Escape");
+  await createFolder(page, "sub-sub-a");
+  await expect(folderCard(page, "sub-sub-a")).toContainText("empty");
+  // The sidebar has it too, once its parent is expanded (the ones above the open folder already are).
+  await sidebarOf(page).getByRole("button", { name: "Expand sub-a", exact: true }).click();
+  await expect(sidebarOf(page).getByRole("button", { name: "sub-sub-a", exact: true })).toBeVisible();
+
+  await openFolder(page, "sub-sub-a");
+  await page.reload();
+  await expect(heading(page, "sub-sub-a")).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(subUrl);
+  await expect(heading(page, "sub-a")).toBeVisible();
+
+  await breadcrumbs(page).getByRole("link", { name: top }).click();
+  await expect(page).toHaveURL(topUrl);
+  await expect(folderCard(page, "sub-a")).toContainText("1 folder");
+  await breadcrumbs(page).getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(folderCard(page, top)).toContainText("2 folders");
+  await expect(folderCard(page, "sub-a")).toHaveCount(0);
+});
+
+test("a duplicate folder name is refused in the dialog", async ({ page }) => {
+  await login(page, "tess");
+  const name = `Twice ${Date.now()}`;
+  await createFolder(page, name);
+
+  await main(page).getByRole("button", { name: "New Folder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create new folder" });
+  await dialog.getByLabel("Folder name").fill(`  ${name.toUpperCase()} `);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("A folder with that name already exists here.");
+
+  // Typing clears the error, and so does reopening.
+  await dialog.getByLabel("Folder name").fill(`${name} b`);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await main(page).getByRole("button", { name: "New Folder" }).click();
+  await expect(dialog.getByLabel("Folder name")).toHaveValue("");
+
+  // The same name is fine one level down.
+  await page.keyboard.press("Escape");
+  await openFolder(page, name);
+  await createFolder(page, name);
+  await expect(folderCard(page, name)).toBeVisible();
+});
+
+test("a folder deleted elsewhere says so once the data is read again", async ({ page }) => {
+  await login(page, "tess");
+  const name = `Short lived ${Date.now()}`;
+  await createFolder(page, name);
+  await openFolder(page, name);
+
+  await adminClient().from("folders").delete().eq("name", name).throwOnError();
+  // Any refresh of the dashboard data will do; leaving a recording causes one.
+  await page.evaluate((event) => void window.dispatchEvent(new Event(event)), RECORDING_RELEASED_EVENT);
+  await expect(main(page).getByRole("alert")).toHaveText("That folder no longer exists.");
+  await main(page).getByRole("link", { name: "Return to Home" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("at the depth limit, New Folder is disabled and says why", async ({ page }) => {
+  await login(page, "dana");
+  await page.goto(`/f/${ids.dana.chain[8]}`);
+  await expect(main(page).getByRole("button", { name: "New Folder" })).toBeEnabled();
+
+  await folderCard(page, deepFolderName(10)).click();
+  await expect(heading(page, deepFolderName(10))).toBeVisible();
+  const create = main(page).getByRole("button", { name: "New Folder" });
+  await expect(create).toBeDisabled();
+  await expect(create).toHaveAccessibleDescription("Folders can't be nested more than 10 levels deep.");
+});
+
+test("a recording in no folder is listed at the top level and below the sidebar tree", async ({ page }) => {
+  await login(page, "dana");
+  await expect(main(page).getByText("Unfiled Note")).toBeVisible();
+  await sidebarOf(page).getByRole("button", { name: "Unfiled Note" }).click();
+  await expect(page.getByRole("heading", { name: "Unfiled Note" })).toBeVisible();
 });
 
 test("recording card shows preview, date, duration and status", async ({ page }) => {
@@ -32,51 +156,63 @@ test("no folders: New Recording is disabled and an alert explains why", async ({
 
 test("creating a folder adds it to the grid and the sidebar", async ({ page }) => {
   await login(page, "mia");
-  await expect(page.getByRole("button", { name: "New Recording" })).toBeDisabled();
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeDisabled();
 
   const name = `Folder ${Date.now()}`;
-  await page.getByRole("button", { name: "New Folder" }).click();
-  await page.getByPlaceholder("Folder name").fill(name);
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await createFolder(page, name);
 
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(main(page).getByText(name)).toBeVisible();
-  await expect(page.getByRole("complementary").getByText(name)).toBeVisible();
-  // Current behavior: a newly created folder is not auto-selected (only the
-  // initial load selects the first folder), so the user must click it first.
-  await expect(page.getByRole("button", { name: "New Recording" })).toBeDisabled();
-  await main(page).getByText(name).click();
-  await expect(page.getByRole("button", { name: "New Recording" })).toBeEnabled();
+  await expect(folderCard(page, name)).toBeVisible();
+  await expect(sidebarOf(page).getByRole("button", { name, exact: true })).toBeVisible();
+  await openFolder(page, name);
+  await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
 });
 
-test("sidebar: sections collapse, and items navigate", async ({ page }) => {
+test("sidebar: sections and folders collapse, and items navigate", async ({ page }) => {
   await login(page, "alice");
-  const sidebar = page.getByRole("complementary");
+  const sidebar = sidebarOf(page);
+  const button = (name: string) => sidebar.getByRole("button", { name, exact: true });
 
-  // Folder collapse hides its recordings
-  await expect(sidebar.getByRole("button", { name: "Intro to Biology" })).toBeVisible();
-  await sidebar.getByRole("button", { name: "Lectures" }).click();
-  await expect(sidebar.getByRole("button", { name: "Intro to Biology" })).toHaveCount(0);
-  await sidebar.getByRole("button", { name: "Lectures" }).click();
+  // Top-level folders start expanded, deeper ones collapsed.
+  await expect(button("Intro to Biology")).toBeVisible();
+  await expect(button("Week 1")).toBeVisible();
+  await expect(button("Day 1")).toHaveCount(0);
+  await expect(button("Collapse Lectures")).toHaveAttribute("aria-expanded", "true");
+  await button("Collapse Lectures").click();
+  await expect(button("Intro to Biology")).toHaveCount(0);
+  await button("Expand Lectures").click();
+  await expect(button("Intro to Biology")).toBeVisible();
 
-  // "Recordings" header collapses all folders
-  await sidebar.getByRole("button", { name: "Recordings", exact: true }).click();
-  await expect(sidebar.getByRole("button", { name: "Lectures" })).toHaveCount(0);
-  await sidebar.getByRole("button", { name: "Recordings", exact: true }).click();
+  // "Recordings" header collapses the whole tree
+  await button("Recordings").click();
+  await expect(button("Lectures")).toHaveCount(0);
+  await button("Recordings").click();
+
+  // A name opens the folder
+  await button("Lectures").click();
+  await expect(page).toHaveURL(`/f/${ids.alice.lectures}`);
+  await expect(button("Lectures")).toHaveAttribute("aria-current", "page");
+  await expect(heading(page, "Lectures")).toBeVisible();
 
   // Navigate to a recording, settings, and back to the dashboard
-  await sidebar.getByRole("button", { name: "Ethics Seminar" }).click();
+  await button("Ethics Seminar").click();
   await expect(page).toHaveURL(/\/r\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Ethics Seminar" })).toBeVisible();
   await expect(page.getByText(transcripts.ethics[0])).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Settings" }).click();
+  await button("Settings").click();
   await expect(page).toHaveURL("/settings");
   await expect(page.getByText("Settings page coming soon...")).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Dashboard" }).click();
+  await button("Dashboard").click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
+});
+
+test("opening a nested recording expands the folders leading to it", async ({ page }) => {
+  await login(page, "alice");
+  await main(page).getByText("Lab Safety").click();
+  await expect(sidebarOf(page).getByRole("button", { name: "Lab Safety" })).toHaveAttribute("aria-current", "page");
+  await expect(sidebarOf(page).getByRole("button", { name: "Collapse Day 1" })).toBeVisible();
 });
 
 test("recording detail joins all chunks in order", async ({ page }) => {
@@ -95,14 +231,15 @@ test("recording detail joins all chunks in order", async ({ page }) => {
 
 test("New Recording creates the recording and opens the live session", async ({ page }) => {
   await login(page, "nina");
+  await openFolder(page, "Drafts");
   const title = `Draft ${Date.now()}`;
   await page.getByRole("button", { name: "New Recording" }).click();
   await page.getByLabel("Recording Title").fill(title);
   await page.getByRole("button", { name: "Start Transcribing" }).click();
   await expect(page).toHaveURL("/recording");
 
-  // The row exists (status "recording") and is in the selected folder.
-  await page.goto("/");
+  // The row exists (status "recording") and is in the open folder.
+  await page.goto(`/f/${ids.nina.folder}`);
   const card = page.getByRole("main").locator(".cursor-pointer", { hasText: title });
   await expect(card).toContainText("recording");
   await expect(page.getByRole("complementary").getByRole("button", { name: title })).toBeVisible();
@@ -118,6 +255,15 @@ test("an unknown or someone else's recording shows the 404 page", async ({ page 
   }
   await page.getByRole("complementary").getByRole("button", { name: "Dashboard" }).click();
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
+});
+
+test("an unknown or someone else's folder shows the 404 page", async ({ page }) => {
+  await login(page, "alice");
+  for (const path of [`/f/${ids.ava.folder}`, "/f/00000000-0000-4000-8000-000000000000", "/f/not-an-id"]) {
+    await page.goto(path);
+    await expect(main(page).getByText("Oops! Page not found")).toBeVisible();
+    await expect(page.getByText("Cell Energy")).toHaveCount(0);
+  }
 });
 
 test("no Content-Security-Policy violations on the signed-in screens", async ({ page }) => {

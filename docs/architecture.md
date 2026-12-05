@@ -87,7 +87,7 @@ sequenceDiagram
    place allowed to refresh: two refreshers could burn the single-use refresh
    token. New cookies are written both to the request (so this render sees
    them) and to the response, together with no-cache headers.
-2. **Route guard.** `/r/*`, `/recording` and `/settings` redirect to `/` when
+2. **Route guard.** `/f/*`, `/r/*`, `/recording` and `/settings` redirect to `/` when
    there's no user. This is a first gate only; everything below checks again.
 3. **CSP.** A fresh nonce per request; `buildCsp()` allows `'self'`, the nonce
    with `'strict-dynamic'`, Supabase (HTTP + websocket) and Cloudflare
@@ -120,6 +120,8 @@ uses `getSession()`, which trusts the cookie without verifying it.
             ├─ Sidebar                   hidden on /recording; a menu below 768 px
             └─ page
                ├─ /            DashboardScreen → Dashboard, UnfinishedRecordings, NewRecordingModal
+               ├─ /f/[id]      the same DashboardScreen, inside a folder
+               │               (loading.tsx shows it from cached data, actions held back)
                ├─ /r/[id]      RecordingDetailScreen → RecordingDetailView
                │               (loading.tsx shows the same view from cached list data)
                ├─ /recording   RecordingSession (full screen)
@@ -132,8 +134,8 @@ uses `getSession()`, which trusts the cookie without verifying it.
   in another tab) and then calls `router.refresh()`, so the server decides who
   the user is.
 - **`UserDataProvider`** exposes `useUserData()`: profile, folders,
-  recordings (formatted by `toRecordingItem`), the selected folder, and
-  `refreshDashboard()`, which re-reads everything with one
+  recordings (formatted by `toRecordingItem`), the folders as a tree
+  (`folderTree`), and `refreshDashboard()`, which re-reads everything with one
   `get_dashboard_data()` RPC from the browser.
 - **`RecoveryProvider`** exposes `useRecovery()`: the unfinished recordings
   and `resume` / `finish` (see [Recovery](#recovery)).
@@ -145,6 +147,24 @@ uses `getSession()`, which trusts the cookie without verifying it.
 - Screen components in `src/app/(app)` (`DashboardScreen`,
   `RecordingDetailScreen`) wire the router, Server Actions and fetch calls to
   the presentational components in `src/components`.
+
+### Folders
+
+Folders nest up to 10 levels. Each row stores only its parent, and
+`buildFolderTree()` (`src/lib/folder-tree.ts`) turns the flat list into a tree in
+memory, so browsing needs no further queries. The database enforces the rules of
+the tree.
+
+- **The URL is the open folder.** `/` shows the top-level folders and every
+  recording; `/f/[id]` shows breadcrumbs, the folder's subfolders and the
+  recordings directly in it. Card counts include subfolders. The page only
+  checks that the folder is the caller's (`notFound()` otherwise). If the cached
+  data doesn't have it, `MissingFolder` reads the data again.
+- **Sidebar.** `SidebarFolders` draws the tree with each folder's recordings, and
+  those in no folder below it. Top-level folders start expanded; opening a folder
+  or recording expands the folders leading to it.
+- **Creating.** A new folder goes into the open one, and a new recording needs an
+  open folder.
 
 Dates and the greeting depend on the viewer's clock, so they're rendered only
 after hydration (`useIsClient`); the server renders empty strings in their
@@ -173,6 +193,7 @@ redirects. A database trigger (`handle_new_user_profile`) creates the user's
 | What | Where | How |
 | --- | --- | --- |
 | Folders + recordings list | `(app)` layout → `loadDashboard()` | `get_dashboard_data()` RPC, parsed with zod (`dashboardDataSchema`). |
+| One folder | `/f/[id]` → `findFolderId()` | Only whether it exists and is the caller's; its contents come from the list above. |
 | Same list, after a change | `UserDataProvider.refreshDashboard()` | Same RPC from the browser client. |
 | One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, all its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found or not yours → `notFound()`. |
 
@@ -185,7 +206,9 @@ thrown, so the message survives production builds).
 
 | Action | Does |
 | --- | --- |
-| `createFolder(name)` | Inserts a top-level folder. |
+| `createFolder({ name, parentId })` | Inserts a folder inside `parentId`, or at the top level (`null`). |
+| `renameFolder`, `moveFolder`, `deleteFolder` | Change a folder; deleting keeps every recording (`delete_folder` RPC). Not in the UI yet. |
+| `moveRecording({ recordingId, folderId })` | Files a recording elsewhere; `null` is Home. Not in the UI yet. |
 | `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
 | `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
 | `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts the chunks not uploaded yet and sets the recording to `ready` with its duration, in one transaction. |
@@ -381,6 +404,8 @@ private.inappropriate_words   (no API access)
 | --- | --- |
 | `folders`, `recordings`, `chunks`, `ai_conversations`, `profiles` | App data. CHECK constraints mirror the zod limits (name ≤ 100, title ≤ 200, language in the 5 supported codes, duration ≤ 24 h, chunk ≤ 200,000 chars). |
 | `get_dashboard_data()` | `SECURITY INVOKER`. Returns the caller's folders and recordings (with a transcript preview) as one JSON object. |
+| `delete_folder(id)` | `SECURITY INVOKER`. Deletes a folder and its subfolders after moving their recordings to its parent. |
+| `check_folder_parent` (trigger) | No cycles, at most 10 levels, parent of the same user. A unique index keeps sibling names apart. |
 | `finalize_recording(id, duration, chunks)` | `SECURITY INVOKER`. Locks the recording, upserts chunks, marks it ready. Raises `P0002` if the recording isn't the caller's. |
 | `filter_inappropriate_words(text)` | `SECURITY DEFINER` so it can read the private word list, which the API never exposes. |
 | `private.is_own_folder(id)` | Helper the folder policies use to check that a parent folder is the caller's. |
@@ -427,6 +452,7 @@ src/
     layout.tsx                 font, getCurrentUser, AuthProvider
     (app)/layout.tsx           landing vs. app, loadDashboard, providers
     (app)/page.tsx             /            → DashboardScreen
+    (app)/f/[id]/              /f/[id]      → page (ownership check), loading → DashboardScreen
     (app)/r/[id]/              /r/[id]      → page (server read), loading, RecordingDetailScreen
     (app)/recording/page.tsx   /recording   → RecordingSession
     (app)/settings/page.tsx    /settings
@@ -444,11 +470,13 @@ src/
     supabase/                  browser, server and proxy clients; DB types
     recording/                 recorder: speech recognition, IndexedDB queue, upload, recovery
     validation.ts              zod schemas shared by client, actions and route
+    folder-tree.ts             the folder tree built from the flat list
+    routes.ts                  folder and recording URLs
     dashboard.ts               RPC schema and display formatting
     transcript.ts, env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
   server/
     auth.ts                    getCurrentUser()
-    queries.ts                 loadDashboard(), getRecordingDetail()
+    queries.ts                 loadDashboard(), findFolderId(), getRecordingDetail()
     chunks.ts                  loadChunks()
     ai.ts                      askWorker()
     actions/                   folders, recordings (create, append, finalize), recovery

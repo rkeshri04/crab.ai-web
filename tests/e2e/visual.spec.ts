@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, prepare, say, shot } from "./support/app";
+import { login, openFolder, prepare, say, shot } from "./support/app";
 import { transcripts } from "./support/data";
 
 /**
@@ -47,6 +47,13 @@ test.describe("logged in", () => {
     await shot(page, "dashboard");
   });
 
+  test("folder", async ({ page }) => {
+    await login(page, "alice");
+    await openFolder(page, "Lectures");
+    await page.mouse.move(0, 0); // off the card that is now where the clicked one was
+    await shot(page, "folder");
+  });
+
   test("new folder modal", async ({ page }) => {
     await login(page, "alice");
     await page.getByRole("button", { name: "New Folder" }).click();
@@ -56,6 +63,7 @@ test.describe("logged in", () => {
 
   test("new recording modal", async ({ page }) => {
     await login(page, "alice");
+    await openFolder(page, "Lectures");
     await page.getByRole("button", { name: "New Recording" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await shot(page, "modal-new-recording");
@@ -97,6 +105,7 @@ test.describe("logged in", () => {
   test("live session and stop dialog", async ({ page }, testInfo) => {
     // A session creates a "recording" row, so each viewport uses its own user.
     await login(page, testInfo.project.name === "mobile" ? "sessionMobile" : "sessionDesktop");
+    await openFolder(page, "Recordings");
     await page.getByRole("button", { name: "New Recording" }).click();
     await page.getByLabel("Recording Title").fill("Visual Session");
     await page.getByRole("button", { name: "Start Transcribing" }).click();

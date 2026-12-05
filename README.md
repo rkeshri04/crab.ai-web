@@ -6,7 +6,7 @@ lets you ask an AI assistant about each transcript.
 - **Live transcription** with the browser's Web Speech API (English, Spanish,
   French, German, Japanese), queued in IndexedDB and uploaded every few seconds
   while recording.
-- **Folders and recordings** on a dashboard, with the full transcript of each recording.
+- **Nested folders and recordings** on a dashboard, with the full transcript of each recording.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
 
@@ -27,7 +27,7 @@ For how the pieces connect (request, auth, recording and AI lifecycles), see
 ```
 src/
   app/                    Routes (App Router)
-    (app)/                Signed-in app: dashboard (/), recording (/r/[id]),
+    (app)/                Signed-in app: dashboard (/), folder (/f/[id]), recording (/r/[id]),
                           live session (/recording), settings
     api/ai/chat/          POST /api/ai/chat, the AI assistant's only entry point
     auth/                 OAuth callback and email-confirmation routes

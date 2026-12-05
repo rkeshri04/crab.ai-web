@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "@/lib/dashboard";
-import { buildFolderTree, countContents, depthOf, descendantsOf, heightOf, pathTo, type FolderTree } from "@/lib/folder-tree";
+import { buildFolderTree, countContents, depthOf, describeContents, descendantsOf, groupByFolder, heightOf, pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
 
 const folder = (id: string, parent_id: string | null = null, name = id): Folder => ({
   id,
@@ -128,5 +128,43 @@ describe("countContents", () => {
 
   it("has an entry for every folder and nothing else", () => {
     expect([...counts.keys()].sort()).toEqual(ids(sample).sort());
+  });
+});
+
+describe("pathLabel", () => {
+  it("names the way from Home to the folder", () => {
+    const tree = buildFolderTree(sample);
+    expect(pathLabel(pathTo(tree, "algebra"))).toBe("Home / school / math / algebra");
+    expect(pathLabel(pathTo(tree, null))).toBe("Home");
+  });
+});
+
+describe("describeContents", () => {
+  it.each([
+    [0, 0, "empty"],
+    [1, 0, "1 folder"],
+    [0, 1, "1 rec."],
+    [2, 5, "2 folders · 5 rec."],
+  ])("%i folders and %i recordings: %s", (folders, recordings, text) => {
+    expect(describeContents({ folders, recordings })).toBe(text);
+  });
+});
+
+describe("groupByFolder", () => {
+  it("lists each folder's own recordings in the order given, with the rest under Home", () => {
+    const groups = groupByFolder(buildFolderTree(sample), [
+      { id: "1", folder_id: "math" },
+      { id: "2", folder_id: null },
+      { id: "3", folder_id: "algebra" },
+      { id: "4", folder_id: "math" },
+      { id: "5", folder_id: "deleted" },
+    ]);
+    expect(new Map([...groups].map(([folder, list]) => [folder, list.map((r) => r.id)]))).toEqual(
+      new Map([
+        ["math", ["1", "4"]],
+        [null, ["2", "5"]],
+        ["algebra", ["3"]],
+      ]),
+    );
   });
 });

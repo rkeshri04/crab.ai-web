@@ -15,22 +15,16 @@ import { cn, LANGUAGES } from "@/lib/utils";
 interface NewRecordingModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onStart: (title: string, language: string, folderId?: string | null) => void;
-  selectedFolderId?: string | null;
+  onStart: (title: string, language: string) => void;
 }
 
-export function NewRecordingModal({
-  open,
-  onOpenChange,
-  onStart,
-  selectedFolderId,
-}: NewRecordingModalProps) {
+export function NewRecordingModal({ open, onOpenChange, onStart }: NewRecordingModalProps) {
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState("en");
 
   const handleStart = () => {
     if (title.trim()) {
-      onStart(title, language, selectedFolderId ?? null);
+      onStart(title, language);
       setTitle("");
       setLanguage("en");
     }

@@ -1,5 +1,5 @@
 import "server-only";
-import { MAX_FOLDER_DEPTH } from "@/lib/validation";
+import { FOLDER_TOO_DEEP } from "@/lib/validation";
 
 /**
  * Turns the database's refusal of a folder change (or of filing a recording in a
@@ -12,7 +12,7 @@ export const RECORDING_GONE = "That recording no longer exists.";
 const MESSAGES = new Map([
   ["23505", "A folder with that name already exists here."], // folders_sibling_name_key
   ["CF001", "A folder can't be moved into itself."], // check_folder_parent
-  ["CF002", `Folders can't be nested more than ${MAX_FOLDER_DEPTH} levels deep.`], // check_folder_parent
+  ["CF002", FOLDER_TOO_DEEP], // check_folder_parent
   ["P0002", FOLDER_GONE], // delete_folder
   // The actions only ever write rows as their owner, so these two mean the
   // target folder isn't there (any more): RLS rejects it, or the foreign key

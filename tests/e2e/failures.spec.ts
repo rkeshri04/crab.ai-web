@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { failSpeech, lastWords, login, recognizers, say } from "./support/app";
+import { failSpeech, lastWords, login, openFolder, recognizers, say } from "./support/app";
 import { startRecording, stored } from "./support/recording";
 
 /** The other ways text could be lost: the last words, a broken local store and failing speech recognition. */
@@ -78,6 +78,7 @@ test("a network failure is shown and retried automatically", async ({ page }) =>
 
 test("a browser without speech recognition says so instead of pretending to record", async ({ page }) => {
   await login(page, "uma");
+  await openFolder(page);
   await page.evaluate(() => Object.assign(window, { SpeechRecognition: undefined, webkitSpeechRecognition: undefined }));
   await page.getByRole("button", { name: "New Recording" }).click();
   await page.getByLabel("Recording Title").fill(`Unsupported ${Date.now()}`);

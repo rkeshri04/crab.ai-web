@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/lib/supabase/database.types";
 import { resolveSupabase } from "./support/env";
-import { ids, LONG_RECORDING_CHUNKS, PASSWORD, transcripts, users, type UserKey } from "./support/data";
+import { deepFolderName, ids, LONG_RECORDING_CHUNKS, PASSWORD, transcripts, users, type UserKey } from "./support/data";
 
 /**
  * Resets and seeds the E2E data set. Runs once per `playwright test`.
@@ -60,12 +60,24 @@ export default async function globalSetup() {
     ]),
   );
 
+  // Nested folders. Inserted level by level: each parent has to exist first.
+  const subfolder = (user: UserKey, id: string, parent_id: string | null, name: string) =>
+    admin.from("folders").insert({ id, user_id: uid[user], parent_id, name, created_at: "2026-01-11T15:00:00Z" });
+  ok(await subfolder("alice", ids.alice.week1, ids.alice.lectures, "Week 1"));
+  ok(await subfolder("alice", ids.alice.week2, ids.alice.lectures, "Week 2"));
+  ok(await subfolder("alice", ids.alice.day1, ids.alice.week1, "Day 1"));
+  for (const [i, id] of ids.dana.chain.entries()) {
+    ok(await subfolder("dana", id, ids.dana.chain[i - 1] ?? null, deepFolderName(i + 1)));
+  }
+
   // 4. Recordings
   ok(
     await admin.from("recordings").insert([
       { id: ids.alice.biology, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Intro to Biology", language: "en", status: "ready", duration: 754, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.alice.cells, user_id: uid.alice, folder_id: ids.alice.lectures, title: "Cell Structure", language: "es", status: "ready", duration: 1260, created_at: "2026-01-13T20:00:00Z" },
       { id: ids.alice.ethics, user_id: uid.alice, folder_id: ids.alice.seminars, title: "Ethics Seminar", language: "en", status: "ready", duration: 300, created_at: "2026-01-14T21:15:00Z" },
+      { id: ids.alice.safety, user_id: uid.alice, folder_id: ids.alice.day1, title: "Lab Safety", language: "en", status: "ready", duration: 200, created_at: "2026-01-11T19:30:00Z" },
+      { id: ids.dana.unfiled, user_id: uid.dana, folder_id: null, title: "Unfiled Note", language: "en", status: "ready", duration: 30, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.uma.longRecording, user_id: uid.uma, folder_id: ids.uma.folder, title: "Very Long Lecture", language: "en", status: "ready", duration: 6000, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
     ]),

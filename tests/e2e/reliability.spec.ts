@@ -155,8 +155,9 @@ test("the Back button asks before leaving the recording", async ({ page }) => {
   await expect
     .poll(() => stored(title))
     .toEqual({ status: "recording", chunks: ["0:before going back", "1:still here", "2:goodbye"] });
+  // Back from there is the folder the recording was started in, not the session.
   await page.goBack();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(`/f/${ids.uma.folder}`);
 });
 
 test("a transcript longer than one page of chunks is shown in full", async ({ page }) => {

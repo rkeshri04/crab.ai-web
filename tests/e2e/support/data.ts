@@ -2,7 +2,7 @@
  * Deterministic test fixtures. Seeded by tests/e2e/global-setup.ts on every run.
  *
  * Each user owns its own data so tests can run in parallel:
- *  - read-only users (alice, erin) back the screenshots and must never be mutated;
+ *  - read-only users (alice, erin, dana) back the screenshots and must never be mutated;
  *  - every mutating flow has a dedicated user.
  */
 export const PASSWORD = "E2e-Password-123";
@@ -12,6 +12,10 @@ export const users = {
   alice: { email: "alice@e2e.test", fullName: "Alice Tester" },
   /** No folders, read-only: the "Create a folder first" state. */
   erin: { email: "erin@e2e.test", fullName: "Erin Empty" },
+  /** Read-only: folders nested to the limit, and a recording that is in no folder. */
+  dana: { email: "dana@e2e.test", fullName: "Dana Deep" },
+  /** Builds nested folders. */
+  tess: { email: "tess@e2e.test", fullName: "Tess Tree" },
   /** Creates folders. */
   mia: { email: "mia@e2e.test", fullName: "Mia Maker" },
   /** Runs the full live-recording flow. */
@@ -42,6 +46,16 @@ export const ids = {
     biology: "a2000000-0000-4000-8000-000000000001",
     cells: "a2000000-0000-4000-8000-000000000002",
     ethics: "a2000000-0000-4000-8000-000000000003",
+    /** Lectures / Week 1 / Day 1, and the empty Lectures / Week 2. */
+    week1: "a1000000-0000-4000-8000-000000000003",
+    day1: "a1000000-0000-4000-8000-000000000004",
+    week2: "a1000000-0000-4000-8000-000000000005",
+    safety: "a2000000-0000-4000-8000-000000000004",
+  },
+  dana: {
+    /** One folder inside the next, from level 1 to level 10. */
+    chain: Array.from({ length: 10 }, (_, i) => `aa000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`),
+    unfiled: "ab000000-0000-4000-8000-000000000001",
   },
   riley: { folder: "b1000000-0000-4000-8000-000000000001" },
   uma: { folder: "f1000000-0000-4000-8000-000000000001", longRecording: "f2000000-0000-4000-8000-000000000001" },
@@ -66,6 +80,9 @@ export const transcripts = {
   ethics: ["This seminar discusses consequentialism versus deontology, with examples from medical ethics."],
   ava: ["The mitochondria is the powerhouse of the cell. ATP is produced through cellular respiration."],
 };
+
+/** The name of Dana's folder on `level` (1 to 10): long enough to need truncating. */
+export const deepFolderName = (level: number) => `Level ${level} of a very long folder name`;
 
 /** Chunks in Uma's seeded long recording. */
 export const LONG_RECORDING_CHUNKS = 1_200;

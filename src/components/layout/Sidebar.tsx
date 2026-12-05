@@ -1,5 +1,6 @@
-import { Home, FileText, Settings, ChevronDown, LogOut, Folder as FolderIcon, ChevronRight } from "lucide-react";
+import { Home, Settings, ChevronDown, LogOut } from "lucide-react";
 import { Brand } from "@/components/layout/Brand";
+import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, getUserName, getUserInitials, getUserAvatar } from "@/lib/utils";
@@ -7,42 +8,29 @@ import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
 
-interface Recording {
-  id: string;
-  title: string;
-}
+export type SidebarView = "dashboard" | "folder" | "recording" | "settings";
 
-export type SidebarView = "dashboard" | "recording" | "settings";
-
-interface SidebarProps {
-  recordings: Recording[];
-  activeView: string;
-  activeRecordingId?: string;
+export interface SidebarProps {
+  activeView: SidebarView;
+  /** The open folder or recording, for those views. */
+  activeId?: string;
   /** Navigates to the view's route. Wired to the router by AppShell. */
-  onNavigate: (view: SidebarView, recordingId?: string) => void;
+  onNavigate: (view: SidebarView, id?: string) => void;
   className?: string;
 }
 
-export function Sidebar({ activeView, activeRecordingId, onNavigate, className }: SidebarProps) {
+export function Sidebar({ activeView, activeId, onNavigate, className }: SidebarProps) {
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
-  const [folderExpandedState, setFolderExpandedState] = useState<Record<string, boolean>>({});
   const { user, signOut } = useAuth();
-  const { profile, folders: contextFolders, recordings: contextRecordings } = useUserData();
+  const { profile, folderTree, recordings } = useUserData();
+  const activeFolderId = activeView === "folder" ? activeId : undefined;
+  const activeRecordingId = activeView === "recording" ? activeId : undefined;
+  // Held here, not in the tree, so it survives collapsing the whole section.
+  const expansion = useFolderExpansion(folderTree, recordings, activeFolderId, activeRecordingId);
 
   const userName = useMemo(() => getUserName(user, profile), [user, profile]);
   const userInitials = useMemo(() => getUserInitials(user, profile), [user, profile]);
   const userAvatar = useMemo(() => getUserAvatar(user, profile), [user, profile]);
-
-  const folders = useMemo(() => {
-    return contextFolders.map((folder) => ({
-      id: folder.id,
-      name: folder.name,
-      expanded: folderExpandedState[folder.id] ?? true,
-      recordings: contextRecordings
-        .filter((rec) => rec.folder_id === folder.id)
-        .map((rec) => ({ id: rec.id, title: rec.title })),
-    }));
-  }, [contextFolders, contextRecordings, folderExpandedState]);
 
   return (
     <aside className={cn("w-72 h-screen bg-sidebar border-r border-sidebar-border flex flex-col", className)}>
@@ -70,48 +58,14 @@ export function Sidebar({ activeView, activeRecordingId, onNavigate, className }
           </button>
 
           {recordingsExpanded && (
-            <div className="mt-1 space-y-1">
-              {folders.map((folder) => (
-                <div key={folder.id} className="space-y-1">
-                  <button
-                    className="w-full flex items-center justify-between px-4 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                    onClick={() =>
-                      setFolderExpandedState((prev) => ({
-                        ...prev,
-                        [folder.id]: !folder.expanded,
-                      }))
-                    }
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <ChevronRight
-                        className={cn(
-                          "w-3 h-3 transition-transform",
-                          folder.expanded && "rotate-90"
-                        )}
-                      />
-                      <FolderIcon className="w-3 h-3" />
-                      <span className="truncate">{folder.name}</span>
-                    </span>
-                  </button>
-
-                  {folder.expanded && folder.recordings.length > 0 && (
-                    <div className="ml-6 space-y-1">
-                      {folder.recordings.map((rec) => (
-                        <Button
-                          key={rec.id}
-                          variant={activeRecordingId === rec.id ? "sidebarActive" : "sidebar"}
-                          className="w-full text-sm justify-start"
-                          onClick={() => onNavigate("recording", rec.id)}
-                        >
-                          <FileText className="w-4 h-4 mr-3" />
-                          <span className="truncate">{rec.title}</span>
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <SidebarFolders
+              tree={folderTree}
+              recordings={recordings}
+              expansion={expansion}
+              activeFolderId={activeFolderId}
+              activeRecordingId={activeRecordingId}
+              onNavigate={onNavigate}
+            />
           )}
         </div>
 

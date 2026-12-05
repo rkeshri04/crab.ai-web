@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, type Page, type Route } from "@playwright/test";
 import type { Database } from "../../../src/lib/supabase/database.types";
+import { openFolder } from "./app";
 import { resolveSupabase } from "./env";
 
 /** Helpers for specs that follow a recording from the live session to the database. */
@@ -23,7 +24,9 @@ export async function stored(title: string) {
   return { status: data.status, chunks: data.chunks.map((c) => `${c.chunk_index}:${c.transcript}`) };
 }
 
+/** Starts a recording. From "/" it first opens the user's only folder, as recordings are made inside one. */
 export async function startRecording(page: Page, name: string) {
+  if (new URL(page.url()).pathname === "/") await openFolder(page);
   const title = `${name} ${Date.now()}`;
   await page.getByRole("button", { name: "New Recording" }).click();
   await page.getByLabel("Recording Title").fill(title);
