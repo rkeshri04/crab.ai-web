@@ -219,6 +219,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       filter_inappropriate_words: { Args: { p_text: string }; Returns: string }
       finalize_recording: {
         Args: { p_chunks: Json; p_duration: number; p_recording_id: string }

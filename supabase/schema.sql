@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261204000000_preview_first_chunk.sql
+-- Last synced with: 20261205000000_nested_folders.sql
 -- =============================================================================
 
 
@@ -51,10 +51,79 @@ CREATE TABLE public.folders (
 
 CREATE INDEX idx_folders_user_id ON public.folders(user_id);
 CREATE INDEX idx_folders_parent_id ON public.folders(parent_id);
+-- Sibling names are unique, ignoring case and surrounding spaces. NULLS NOT
+-- DISTINCT covers top-level folders (parent_id null).
+CREATE UNIQUE INDEX folders_sibling_name_key
+  ON public.folders (user_id, parent_id, lower(btrim(name))) NULLS NOT DISTINCT;
 
 CREATE TRIGGER update_folders_updated_at
 BEFORE UPDATE ON public.folders
 FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+-- The folder tree has no cycles (CF001), at most 10 levels (CF002) and one
+-- owner. Tree changes are serialized per user.
+create or replace function public.check_folder_parent()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  c_max_depth constant int := 10;
+  v_id uuid := new.parent_id;
+  v_next uuid;
+  v_owner uuid;
+  v_ancestors int := 0;
+  v_height int;
+begin
+  if new.parent_id is null then
+    return new;
+  end if;
+
+  -- One tree change per user at a time: otherwise "move A into B" and
+  -- "move B into A" could both pass the check and form a cycle.
+  perform pg_advisory_xact_lock(hashtextextended('folders:' || new.user_id::text, 0));
+
+  -- Walk up from the new parent to the top level.
+  while v_id is not null loop
+    if v_id = new.id then
+      raise exception 'folder cycle' using errcode = 'CF001';
+    end if;
+    v_ancestors := v_ancestors + 1;
+    if v_ancestors >= c_max_depth then
+      raise exception 'folder too deep' using errcode = 'CF002';
+    end if;
+    select f.parent_id, f.user_id into v_next, v_owner
+    from public.folders f where f.id = v_id;
+    -- A folder RLS hides isn't found here; the policy then rejects the write.
+    -- This catches writes that bypass RLS.
+    if found and v_owner <> new.user_id then
+      raise exception 'parent belongs to another user' using errcode = '42501';
+    end if;
+    v_id := v_next;
+  end loop;
+
+  -- A moved folder brings its subtree with it (a new folder has height 1).
+  with recursive sub as (
+    select new.id as id, 1 as height
+    union all
+    select f.id, s.height + 1
+    from public.folders f join sub s on f.parent_id = s.id
+    where s.height <= c_max_depth
+  )
+  select max(height) into v_height from sub;
+
+  if v_ancestors + v_height > c_max_depth then
+    raise exception 'folder too deep' using errcode = 'CF002';
+  end if;
+  return new;
+end $$;
+
+revoke execute on function public.check_folder_parent() from public, anon, authenticated;
+
+create trigger check_folder_parent
+before insert or update of parent_id, user_id on public.folders
+for each row execute function public.check_folder_parent();
 
 -- A folders policy can't query folders directly (infinite recursion), so
 -- parent ownership is checked through this helper.
@@ -122,8 +191,9 @@ CREATE TABLE public.recordings (
 CREATE INDEX idx_recordings_user_id ON public.recordings(user_id);
 CREATE INDEX idx_recordings_folder_id ON public.recordings(folder_id);
 
+
 CREATE TRIGGER update_recordings_updated_at
-BEFORE UPDATE ON public.recordings
+BEFORE UPDATE OF title, language, status, duration ON public.recordings
 FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 ALTER TABLE public.recordings ENABLE ROW LEVEL SECURITY;
@@ -342,11 +412,6 @@ BEGIN
   FROM public.folders f
   WHERE f.user_id = v_uid;
 
-  -- No folders means no recordings are returned.
-  IF v_folders::text = '[]' THEN
-    RETURN json_build_object('folders', '[]'::json, 'recordings', '[]'::json);
-  END IF;
-
   SELECT COALESCE(json_agg(json_build_object(
       'id', r.id, 'title', r.title, 'created_at', r.created_at,
       'duration', COALESCE(r.duration, 0), 'status', r.status,
@@ -384,6 +449,56 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION public.get_dashboard_data(uuid) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.get_dashboard_data(uuid) TO authenticated;
+
+
+-- -----------------------------------------------------------------------------
+-- delete_folder(): deletes a folder and its subfolders and keeps every
+-- recording, moved to the deleted folder's parent. Runs as the caller.
+-- -----------------------------------------------------------------------------
+create or replace function public.delete_folder(p_folder_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_parent uuid;
+  v_subtree uuid[];
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('folders:' || v_uid::text, 0));
+
+  select f.parent_id into v_parent
+  from public.folders f
+  where f.id = p_folder_id and f.user_id = v_uid;
+  if not found then
+    raise exception 'folder not found' using errcode = 'P0002';
+  end if;
+
+  with recursive sub as (
+    select p_folder_id as id
+    union
+    select f.id from public.folders f join sub s on f.parent_id = s.id
+  )
+  select array_agg(sub.id) into v_subtree from sub;
+
+  -- Lock the subtree before moving recordings out of it. A recording being
+  -- filed into it right now then either commits first (and is moved below) or
+  -- fails because its folder is gone, instead of silently landing on Home.
+  perform 1 from public.folders f where f.id = any (v_subtree) for update;
+
+  update public.recordings r
+  set folder_id = v_parent
+  where r.folder_id = any (v_subtree) and r.user_id = v_uid;
+
+  delete from public.folders f where f.id = p_folder_id; -- subfolders cascade
+end $$;
+
+revoke execute on function public.delete_folder(uuid) from public, anon;
+grant execute on function public.delete_folder(uuid) to authenticated;
 
 
 -- -----------------------------------------------------------------------------

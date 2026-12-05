@@ -83,7 +83,7 @@ export async function heartbeatRecording(input: unknown): Promise<ActionResult<{
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid recording." };
 
   const supabase = await createClient();
-  // Any update sets updated_at (database trigger); the status stays as it is.
+  // Setting the status, even unchanged, sets updated_at (database trigger).
   const { data, error } = await supabase
     .from("recordings")
     .update({ status: "recording" })
