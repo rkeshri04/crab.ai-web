@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { aiChatRequestSchema, appendChunksSchema, MAX_CHUNK_INDEX, finalizeRecordingSchema, folderNameSchema, idSchema, newRecordingSchema, parseChatMessages } from "@/lib/validation";
+import {
+  aiChatRequestSchema,
+  appendChunksSchema,
+  createFolderSchema,
+  deleteFolderSchema,
+  finalizeRecordingSchema,
+  folderNameSchema,
+  idSchema,
+  MAX_CHUNK_INDEX,
+  moveFolderSchema,
+  moveRecordingSchema,
+  newRecordingSchema,
+  parseChatMessages,
+  renameFolderSchema,
+} from "@/lib/validation";
 
 const folderId = "a1000000-0000-4000-8000-000000000001";
 
@@ -19,6 +33,41 @@ describe("folderNameSchema", () => {
 
   it("accepts exactly 100 characters (the database limit)", () => {
     expect(folderNameSchema.safeParse("x".repeat(100)).success).toBe(true);
+  });
+});
+
+describe("folder change schemas", () => {
+  const recordingId = "a2000000-0000-4000-8000-000000000001";
+
+  it("create trims the name and accepts a parent or the top level", () => {
+    expect(createFolderSchema.parse({ name: " Week 1 ", parentId: folderId })).toEqual({ name: "Week 1", parentId: folderId });
+    expect(createFolderSchema.parse({ name: "Week 1", parentId: null }).parentId).toBeNull();
+  });
+
+  it("rename trims the name", () => {
+    expect(renameFolderSchema.parse({ folderId, name: " Week 2 " })).toEqual({ folderId, name: "Week 2" });
+  });
+
+  it("moves accept the top level as a destination", () => {
+    expect(moveFolderSchema.safeParse({ folderId, parentId: null }).success).toBe(true);
+    expect(moveRecordingSchema.safeParse({ recordingId, folderId: null }).success).toBe(true);
+  });
+
+  it.each([
+    ["create without a name", createFolderSchema, { name: " ", parentId: null }],
+    // A destination left out is a mistake, not a request for the top level.
+    ["create without a parent", createFolderSchema, { name: "A" }],
+    ["create with only a name", createFolderSchema, "A"],
+    ["create under a bad id", createFolderSchema, { name: "A", parentId: "x" }],
+    ["rename a bad id", renameFolderSchema, { folderId: "x", name: "A" }],
+    ["rename to a long name", renameFolderSchema, { folderId, name: "x".repeat(101) }],
+    ["move without a destination", moveFolderSchema, { folderId }],
+    ["move the top level", moveFolderSchema, { folderId: null, parentId: folderId }],
+    ["move a recording without a destination", moveRecordingSchema, { recordingId }],
+    ["move a recording to a bad id", moveRecordingSchema, { recordingId, folderId: "x" }],
+    ["delete without an id", deleteFolderSchema, {}],
+  ])("rejects: %s", (_, schema, input) => {
+    expect(schema.safeParse(input).success).toBe(false);
   });
 });
 

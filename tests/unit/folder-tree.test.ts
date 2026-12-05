@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import type { Folder } from "@/lib/dashboard";
+import { buildFolderTree, countContents, depthOf, descendantsOf, heightOf, pathTo, type FolderTree } from "@/lib/folder-tree";
+
+const folder = (id: string, parent_id: string | null = null, name = id): Folder => ({
+  id,
+  name,
+  parent_id,
+  created_at: "2026-01-10T14:00:00+00:00",
+  updated_at: "2026-01-10T14:00:00+00:00",
+});
+
+const ids = (folders: readonly Folder[]) => folders.map((f) => f.id);
+const childIds = (tree: FolderTree, id: string | null) => ids(tree.childrenOf.get(id) ?? []);
+
+// school ─┬─ math ─── algebra ─── week1
+//         └─ art
+// work
+const sample = [
+  folder("week1", "algebra"),
+  folder("school"),
+  folder("math", "school"),
+  folder("work"),
+  folder("algebra", "math"),
+  folder("art", "school"),
+];
+
+describe("buildFolderTree", () => {
+  it("handles no folders", () => {
+    const tree = buildFolderTree([]);
+    expect(tree.byId.size).toBe(0);
+    expect(childIds(tree, null)).toEqual([]);
+  });
+
+  it("indexes several roots and their subfolders, whatever the order of the list", () => {
+    const tree = buildFolderTree(sample);
+    expect(childIds(tree, null)).toEqual(["school", "work"]);
+    expect(childIds(tree, "school")).toEqual(["art", "math"]);
+    expect(childIds(tree, "week1")).toEqual([]);
+  });
+
+  it("sorts siblings by name, ignoring case and reading numbers as numbers", () => {
+    const tree = buildFolderTree([folder("a", null, "week 10"), folder("b", null, "Week 2"), folder("c", null, "algebra")]);
+    expect(childIds(tree, null)).toEqual(["c", "b", "a"]);
+  });
+
+  it("treats a folder with a missing parent as top-level", () => {
+    const tree = buildFolderTree([folder("orphan", "gone"), folder("child", "orphan")]);
+    expect(childIds(tree, null)).toEqual(["orphan"]);
+    expect(tree.byId.get("orphan")?.parent_id).toBeNull();
+    expect(ids(pathTo(tree, "child"))).toEqual(["orphan", "child"]);
+  });
+
+  it.each([
+    ["a folder that is its own parent", [folder("a", "a")]],
+    ["two folders inside each other", [folder("a", "b"), folder("b", "a")]],
+    ["a longer cycle with a folder hanging below it", [folder("tail", "a"), folder("a", "c"), folder("b", "a"), folder("c", "b")]],
+  ])("cuts %s, keeping every folder reachable", (_, folders) => {
+    const tree = buildFolderTree(folders);
+    const roots = tree.childrenOf.get(null) ?? [];
+    expect(roots).toHaveLength(1);
+    expect([roots[0].id, ...ids(descendantsOf(tree, roots[0].id))].sort()).toEqual(ids(folders).sort());
+  });
+
+  it("leaves the list it was given alone", () => {
+    const orphan = folder("orphan", "gone");
+    buildFolderTree([orphan]);
+    expect(orphan.parent_id).toBe("gone");
+  });
+});
+
+describe("walking the tree", () => {
+  const tree = buildFolderTree(sample);
+
+  it("pathTo goes from the top level down to the folder", () => {
+    expect(ids(pathTo(tree, "week1"))).toEqual(["school", "math", "algebra", "week1"]);
+    expect(ids(pathTo(tree, "work"))).toEqual(["work"]);
+  });
+
+  it.each([
+    [null, 0],
+    ["unknown", 0],
+    ["school", 1],
+    ["week1", 4],
+  ])("depthOf(%s) is %i", (id, depth) => expect(depthOf(tree, id)).toBe(depth));
+
+  it.each([
+    ["unknown", 0],
+    ["week1", 1],
+    ["math", 3],
+    ["school", 4],
+  ])("heightOf(%s) is %i", (id, height) => expect(heightOf(tree, id)).toBe(height));
+
+  it("descendantsOf lists everything below a folder, nearest first", () => {
+    expect(ids(descendantsOf(tree, "school"))).toEqual(["art", "math", "algebra", "week1"]);
+    expect(descendantsOf(tree, "work")).toEqual([]);
+    expect(descendantsOf(tree, "unknown")).toEqual([]);
+  });
+
+  it("copes with a very deep chain", () => {
+    const chain = Array.from({ length: 2_000 }, (_, i) => folder(`f${i}`, i === 0 ? null : `f${i - 1}`));
+    const deep = buildFolderTree(chain);
+    expect(depthOf(deep, "f1999")).toBe(2_000);
+    expect(heightOf(deep, "f0")).toBe(2_000);
+    expect(descendantsOf(deep, "f0")).toHaveLength(1_999);
+  });
+});
+
+describe("countContents", () => {
+  const tree = buildFolderTree(sample);
+  const counts = countContents(tree, [
+    { folder_id: "week1" },
+    { folder_id: "week1" },
+    { folder_id: "math" },
+    { folder_id: "work" },
+    { folder_id: null },
+    { folder_id: "unknown" },
+    {},
+  ]);
+
+  it.each([
+    ["school", { folders: 4, recordings: 3 }],
+    ["math", { folders: 2, recordings: 3 }],
+    ["week1", { folders: 0, recordings: 2 }],
+    ["art", { folders: 0, recordings: 0 }],
+    ["work", { folders: 0, recordings: 1 }],
+  ])("counts everything under %s", (id, expected) => expect(counts.get(id)).toEqual(expected));
+
+  it("has an entry for every folder and nothing else", () => {
+    expect([...counts.keys()].sort()).toEqual(ids(sample).sort());
+  });
+});

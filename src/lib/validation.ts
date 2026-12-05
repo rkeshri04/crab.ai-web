@@ -19,6 +19,24 @@ export const folderNameSchema = z
   .min(1, "Enter a folder name.")
   .max(100, "Folder name must be at most 100 characters.");
 
+/** Levels of folders, the top level being the first. Mirrors check_folder_parent() in the database. */
+export const MAX_FOLDER_DEPTH = 10;
+
+/** A folder to put something in; null is the top level (Home). */
+const destinationSchema = idSchema.nullable();
+
+export const createFolderSchema = z.object({ name: folderNameSchema, parentId: destinationSchema });
+export const renameFolderSchema = z.object({ folderId: idSchema, name: folderNameSchema });
+export const moveFolderSchema = z.object({ folderId: idSchema, parentId: destinationSchema });
+export const deleteFolderSchema = z.object({ folderId: idSchema });
+export const moveRecordingSchema = z.object({ recordingId: idSchema, folderId: destinationSchema });
+
+export type CreateFolderInput = z.input<typeof createFolderSchema>;
+export type RenameFolderInput = z.input<typeof renameFolderSchema>;
+export type MoveFolderInput = z.input<typeof moveFolderSchema>;
+export type DeleteFolderInput = z.input<typeof deleteFolderSchema>;
+export type MoveRecordingInput = z.input<typeof moveRecordingSchema>;
+
 export const newRecordingSchema = z.object({
   title: z
     .string("Enter a recording title.")

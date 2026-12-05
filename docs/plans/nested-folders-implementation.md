@@ -1,7 +1,7 @@
 # Plan: nested folders
 
-Status: **final**. Phase 1 is completed and pushed to the hosted project;
-Phases 2–5 are not started.
+Status: **final**. Phase 1 is completed and pushed to the hosted project, and
+Phase 2 is completed; Phases 3–5 are not started.
 
 Goal: a user can create folders inside folders (`test-a / sub-a / …`), as many
 as they like, and record into any of them. Folders can be renamed, moved and

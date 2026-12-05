@@ -3,9 +3,10 @@
 import "server-only";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { appendChunksSchema, finalizeRecordingSchema, newRecordingSchema } from "@/lib/validation";
+import { appendChunksSchema, finalizeRecordingSchema, moveRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
 import { pregenerateSummary } from "@/server/summary";
+import { FOLDER_GONE, folderWriteFailed, RECORDING_GONE } from "./folder-errors";
 import { SIGNED_OUT, type ActionResult } from "./result";
 
 /**
@@ -31,7 +32,7 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
       console.error("createRecording: folder lookup failed", error);
       return { error: "Couldn't create the recording. Try again." };
     }
-    if (!folder) return { error: "That folder no longer exists." };
+    if (!folder) return { error: FOLDER_GONE };
   }
 
   const { data, error } = await supabase
@@ -45,6 +46,29 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
     return { error: "Couldn't create the recording. Try again." };
   }
   return { data: { id: data.id } };
+}
+
+/** Files a recording in another folder; null moves it to Home. */
+export async function moveRecording(input: unknown): Promise<ActionResult<null>> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+
+  const parsed = moveRecordingSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid recording." };
+  const { recordingId, folderId } = parsed.data;
+
+  const supabase = await createClient();
+  // RLS only accepts a folder the caller owns.
+  const { data, error } = await supabase
+    .from("recordings")
+    .update({ folder_id: folderId })
+    .eq("id", recordingId)
+    .eq("user_id", user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return folderWriteFailed("moveRecording", error, "Couldn't move the recording. Try again.");
+  return data ? { data: null } : { error: RECORDING_GONE };
 }
 
 /**
@@ -74,7 +98,7 @@ export async function appendChunks(input: unknown): Promise<ActionResult<null>> 
     console.error("appendChunks: recording lookup failed", lookupError);
     return failed;
   }
-  if (!recording) return { error: "That recording no longer exists." };
+  if (!recording) return { error: RECORDING_GONE };
   if (recording.status !== "recording") return { error: "That recording has already been saved." };
 
   const { error } = await supabase.from("chunks").upsert(
@@ -109,7 +133,7 @@ export async function finalizeRecording(input: unknown): Promise<ActionResult<nu
   });
   if (error) {
     console.error("finalizeRecording failed", error);
-    return { error: error.code === "P0002" ? "That recording no longer exists." : "Couldn't save the recording. Try again." };
+    return { error: error.code === "P0002" ? RECORDING_GONE : "Couldn't save the recording. Try again." };
   }
   // Summarize in the background so the first click on Summarize is instant.
   after(() => pregenerateSummary(supabase, user.id, recordingId));

@@ -21,7 +21,7 @@ export function DashboardScreen() {
   const [isCreatingRecording, setIsCreatingRecording] = useState(false);
 
   const handleCreateFolder = async (name: string) => {
-    const result = await createFolder(name);
+    const result = await createFolder({ name, parentId: null });
     if (result.error !== undefined) throw new Error(result.error);
   };
 
