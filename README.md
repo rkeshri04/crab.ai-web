@@ -12,8 +12,9 @@ lets you ask an AI assistant about each transcript.
   restored.
 - **AI assistant** per recording (summaries, action items, free-form questions),
   with the conversation saved.
-- **Chat** across all recordings: saved conversations in the sidebar, answers
-  that stream in and can be stopped or retried, and a daily limit.
+- **Chat** across all recordings, or only the folders and recordings chosen
+  with `@`: saved conversations in the sidebar, answers that stream in, cite
+  their lectures and can be stopped or retried, and a daily limit.
 
 ## Stack
 

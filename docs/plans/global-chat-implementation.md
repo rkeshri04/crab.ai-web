@@ -2,10 +2,11 @@
 
 Status: **agreed**. [Phase 1](#phase-1-database) and
 [Phase 2](#phase-2-server-shared-logic-and-worker) are
-completed. [Phase 3](#phase-3-screens-and-sidebar) is completed, the app not yet
+completed. [Phase 3](#phase-3-screens-and-sidebar) and
+[Phase 4](#phase-4--mentions-and-citations) are completed, the app not yet
 deployed; the visual baselines are still those from before the sidebar's Chat
-section (Phase 5). The database migration and the worker are deployed. Phases 4
-and 5 are not started.
+section (Phase 5). The database migration and the worker are deployed. Phase 5
+is not started.
 
 Goal: a **Chat** in the sidebar that answers questions about all of a user's
 lectures. Typing `@` narrows a question to chosen folders and recordings.

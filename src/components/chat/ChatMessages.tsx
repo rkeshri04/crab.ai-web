@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { AiMarkdown } from "@/components/chat/AiMarkdown";
-import type { ChatThreadMessage } from "@/lib/chats";
+import { MentionChips } from "@/components/chat/MentionChips";
+import { describeAnswerContext, type ChatThreadMessage } from "@/lib/chats";
+import { citationsOf } from "@/lib/citations";
+import { mentionKey, type MentionCatalog } from "@/lib/mentions";
+import type { ChatAnswerContext } from "@/lib/validation";
 
 /** This close to the end counts as being at the bottom. */
 const BOTTOM_SLACK = 40;
@@ -8,13 +12,30 @@ const BOTTOM_SLACK = 40;
 const answerClass =
   "space-y-3 text-sm leading-relaxed [overflow-wrap:anywhere] [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-base [&_h3]:font-bold [&_h4]:font-semibold [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:p-0 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3";
 
-function Answer({ text, note }: { text: string; note?: string }) {
+interface AnswerProps {
+  text: string;
+  context: ChatAnswerContext | null | undefined;
+  catalog: MentionCatalog;
+  note?: string;
+}
+
+function Answer({ text, context, catalog, note }: AnswerProps) {
+  // Recordings deleted since aren't in the catalog, so their numbers aren't linked.
+  const citations = citationsOf(context, (id) => catalog.byKey.get(mentionKey({ type: "recording", id }))?.name);
+  const used = context && describeAnswerContext(context);
+
   return (
     <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
       <span className="sr-only">Answer:</span>
       <div className={answerClass}>
-        <AiMarkdown>{text}</AiMarkdown>
+        <AiMarkdown citations={citations}>{text}</AiMarkdown>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        {used && (
+          <p className="border-t border-border pt-2 text-xs text-muted-foreground">
+            {used.summary}
+            {used.hint && <span className="block">{used.hint}</span>}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -24,6 +45,9 @@ interface ChatMessagesProps {
   messages: ChatThreadMessage[];
   /** An answer that isn't finished, or never was. */
   draft: string;
+  draftContext?: ChatAnswerContext | null;
+  /** The user's folders and recordings, which citations link to. */
+  catalog: MentionCatalog;
   answering: boolean;
   /** Shown after the last message. */
   children?: ReactNode;
@@ -33,7 +57,7 @@ interface ChatMessagesProps {
  * A chat's messages, scrolling above the composer. The view follows new text
  * only while it is already at the bottom, so reading further up isn't disturbed.
  */
-export function ChatMessages({ messages, draft, answering, children }: ChatMessagesProps) {
+export function ChatMessages({ messages, draft, draftContext, catalog, answering, children }: ChatMessagesProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const count = useRef(messages.length);
@@ -66,18 +90,25 @@ export function ChatMessages({ messages, draft, answering, children }: ChatMessa
           {messages.map((message, i) =>
             // By position: messages are only ever added, and a re-read must not announce them again.
             message.role === "user" ? (
-              <div key={i} className="flex justify-end">
+              <div key={i} className="flex flex-col items-end gap-1.5">
                 <div className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground [overflow-wrap:anywhere]">
                   <span className="sr-only">You: </span>
                   {message.content}
                 </div>
+                <MentionChips mentions={message.mentions} label="Asked about" className="max-w-[85%] justify-end" />
               </div>
             ) : (
-              <Answer key={i} text={message.content} note={message.stopped ? "Stopped before the end." : undefined} />
+              <Answer
+                key={i}
+                text={message.content}
+                context={message.context}
+                catalog={catalog}
+                note={message.stopped ? "Stopped before the end." : undefined}
+              />
             ),
           )}
         </div>
-        {draft && <Answer text={draft} />}
+        {draft && <Answer text={draft} context={draftContext} catalog={catalog} />}
         <p role="status" className="text-sm text-muted-foreground">
           {answering ? (draft ? <span className="sr-only">Writing an answer…</span> : "Thinking…") : null}
         </p>

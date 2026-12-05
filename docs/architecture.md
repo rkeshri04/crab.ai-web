@@ -140,8 +140,10 @@ Summaries are generated once per saved recording and then reused.
 
 The chat across all recordings works the same way, with its own route: the
 browser saves a question, then sends only the chat's id. The server claims the
-question, picks as much lecture text as fits a budget and streams the answer.
-Answers are shown without images or raw HTML. Design notes:
+question, picks as much lecture text as fits a budget (from everything, or only
+the folders and recordings mentioned with `@`) and streams the answer. Answers
+are shown without images or raw HTML, and the app builds the links to the
+lectures they cite. Design notes:
 [chat plan](plans/global-chat-implementation.md).
 
 ## Data model

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChatAnswersContext, type ChatAnswersContextValue } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
+import { useUserData } from "@/context/UserDataContext";
 import { readChatAnswer, type ChatAnswerResult } from "@/lib/chat-answer";
 import { answeredThread, askingThread, failedThread, stoppingThread, withDraft, type LiveThread } from "@/lib/chat-thread";
 import type { ChatThreadMessage } from "@/lib/chats";
@@ -21,6 +22,7 @@ const STOP_FAILED = "Couldn't save the stopped answer.";
  */
 export function ChatAnswersProvider({ children }: { children: ReactNode }) {
   const { refresh } = useChatList();
+  const { refreshDashboard } = useUserData();
   const [threads, setThreads] = useState<Record<string, LiveThread>>({});
   const [startedChatId, setStartedChatId] = useState<string | null>(null);
   const clearStartedChat = useCallback(() => setStartedChatId(null), []);
@@ -45,34 +47,37 @@ export function ChatAnswersProvider({ children }: { children: ReactNode }) {
 
       const result = await readChatAnswer(chatId, {
         signal: controller.signal,
-        onText: (text) => change(chatId, (thread) => withDraft(thread, text)),
+        onText: (text, context) => change(chatId, (thread) => withDraft(thread, text, context)),
       });
       if (controller.signal.reason !== DISCARD) {
         const settled = await settle(chatId, result);
         change(chatId, settled);
         void refresh();
+        // What was mentioned may be gone: reading the lists again marks it.
+        if (result.outcome === "failed" && hasMentions(messages.at(-1))) void refreshDashboard();
       }
       // Only now: until the claim is released, asking again would be refused.
       if (running.current.get(chatId) === controller) running.current.delete(chatId);
     },
-    [change, refresh],
+    [change, refresh, refreshDashboard],
   );
 
   const send = useCallback<ChatAnswersContextValue["send"]>(
-    async ({ chatId, message, before }) => {
-      const result = await sendChatMessage({ chatId, message, mentions: [] });
+    async ({ chatId, message, mentions, before }) => {
+      const result = await sendChatMessage({ chatId, message, mentions: mentions.map(({ type, id }) => ({ type, id })) });
       if (result.error !== undefined) {
-        // The chat may have been deleted or answered elsewhere.
+        // The chat may have been deleted or answered elsewhere, or something mentioned in the question.
         void refresh();
+        if (mentions.length > 0) void refreshDashboard();
         return result;
       }
-      const question: ChatThreadMessage = { id: crypto.randomUUID(), role: "user", content: message.trim(), mentions: [] };
+      const question: ChatThreadMessage = { id: crypto.randomUUID(), role: "user", content: message.trim(), mentions };
       if (chatId === null) setStartedChatId(result.data.chatId);
       void answer(result.data.chatId, [...before, question]);
       void refresh();
       return result;
     },
-    [answer, refresh],
+    [answer, refresh, refreshDashboard],
   );
 
   const retry = useCallback((chatId: string, messages: ChatThreadMessage[]) => void answer(chatId, messages), [answer]);
@@ -100,6 +105,8 @@ export function ChatAnswersProvider({ children }: { children: ReactNode }) {
 
   return <ChatAnswersContext.Provider value={value}>{children}</ChatAnswersContext.Provider>;
 }
+
+const hasMentions = (question: ChatThreadMessage | undefined) => question?.role === "user" && question.mentions.length > 0;
 
 /**
  * Finishes off an answer that has stopped arriving, storing or releasing what the

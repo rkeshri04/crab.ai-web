@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ChatThreadMessage } from "@/lib/chats";
 import type { LiveThread } from "@/lib/chat-thread";
+import type { StoredMention } from "@/lib/validation";
 import type { ActionResult } from "@/server/actions/result";
 
 /**
@@ -15,7 +16,12 @@ export interface ChatAnswersContextValue {
   startedChatId: string | null;
   clearStartedChat: () => void;
   /** Saves a question, in a new chat when `chatId` is null, and starts its answer. */
-  send: (question: { chatId: string | null; message: string; before: ChatThreadMessage[] }) => Promise<ActionResult<{ chatId: string }>>;
+  send: (question: {
+    chatId: string | null;
+    message: string;
+    mentions: StoredMention[];
+    before: ChatThreadMessage[];
+  }) => Promise<ActionResult<{ chatId: string }>>;
   /** Asks again for the answer to the question `messages` ends with. */
   retry: (chatId: string, messages: ChatThreadMessage[]) => void;
   /** Stops the answer being written, keeping what has arrived. */

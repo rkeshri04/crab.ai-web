@@ -11,13 +11,19 @@ export interface LiveThread {
   phase: "answering" | "stopping" | "settled";
   /** The part of an answer that isn't in `messages`: still being written, or left over from one that failed. */
   draft: string;
+  /** What the draft is being built from. */
+  draftContext?: ChatAnswerContext | null;
   error: string | null;
 }
 
 /** `messages` ends with the question being answered. */
 export const askingThread = (messages: ChatThreadMessage[]): LiveThread => ({ messages, phase: "answering", draft: "", error: null });
 
-export const withDraft = (thread: LiveThread, draft: string): LiveThread => ({ ...thread, draft });
+export const withDraft = (thread: LiveThread, draft: string, draftContext?: ChatAnswerContext): LiveThread => ({
+  ...thread,
+  draft,
+  draftContext,
+});
 
 export const stoppingThread = (thread: LiveThread): LiveThread => ({ ...thread, phase: "stopping" });
 

@@ -11,6 +11,31 @@ const chet = () => arrange(ids.chet.recording, "recordings");
 const composer = (page: Page) => main(page).getByRole("textbox", { name: "Message" });
 const conversation = (page: Page) => main(page).getByRole("log", { name: "Conversation" });
 const recent = (page: Page) => main(page).getByRole("region", { name: "Recent chats" });
+const menu = (page: Page) => main(page).getByRole("listbox", { name: "Folders and recordings" });
+const option = (page: Page, name: string) => menu(page).getByRole("option", { name });
+const chips = (page: Page) => main(page).getByRole("list", { name: "Mentioned" }).getByRole("listitem");
+const atButton = (page: Page) => main(page).getByRole("button", { name: "Mention a folder or recording" });
+
+/** A folder holding a lecture and, in a subfolder, another; plus one lecture outside it. */
+async function course() {
+  const data = await chet();
+  const folder = data.named("Course");
+  const folderId = await data.folder(folder);
+  const weekId = await data.folder(data.named("Week"), folderId);
+  const lecture = async (name: string, parent: string | null, text: string) => {
+    const title = data.named(name);
+    const id = await data.recording(title, parent);
+    await data.transcript(id, text);
+    return { id, title, text };
+  };
+  return {
+    data,
+    folder,
+    top: await lecture("Top lecture", folderId, "Enzymes speed up reactions."),
+    nested: await lecture("Nested lecture", weekId, "Osmosis moves water across membranes."),
+    outside: await lecture("Outside lecture", null, "Medieval trade routes crossed deserts."),
+  };
+}
 
 async function ask(page: Page, question: string) {
   await composer(page).fill(question);
@@ -222,6 +247,162 @@ test("the view follows new text only from the bottom", async ({ page }) => {
   await ai.release();
   await expect(conversation(page).getByText("The very end.")).toBeAttached();
   expect(await scroller.evaluate((box) => box.scrollTop)).toBe(0);
+});
+
+test("a folder chosen by keyboard sends its lectures and its subfolders', in follow-ups too", async ({ page }) => {
+  const { data, folder, top, nested, outside } = await course();
+  const ai = await stubChatAi({ reply: "Both are about cells." });
+  await login(page, "chet");
+  await page.goto("/chat");
+
+  // An email address opens nothing.
+  await composer(page).fill("mail me@example");
+  await expect(menu(page)).toHaveCount(0);
+
+  await composer(page).fill(`Compare @${folder}`);
+  await expect(option(page, folder).first()).toHaveAttribute("aria-selected", "true");
+  await expect(composer(page)).toHaveAttribute("aria-activedescendant", (await option(page, folder).first().getAttribute("id"))!);
+  await expect(main(page).getByRole("status").filter({ hasText: /\d results?/ })).toBeAttached();
+  // The subfolder matches by its path; Down and Up move between the two.
+  await composer(page).press("ArrowDown");
+  await expect(option(page, folder).nth(1)).toHaveAttribute("aria-selected", "true");
+  await composer(page).press("ArrowUp");
+
+  await composer(page).press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await composer(page).pressSequentially("x");
+  await composer(page).press("Backspace");
+  await expect(menu(page)).toHaveCount(0);
+  // A new "@" opens it again.
+  await composer(page).fill("Compare ");
+  await composer(page).pressSequentially(`@${folder}`);
+  await composer(page).press("Enter");
+
+  await expect(menu(page)).toHaveCount(0);
+  await expect(composer(page)).toHaveValue("Compare ");
+  await expect(composer(page)).toBeFocused();
+  await expect(chips(page)).toHaveText([new RegExp(folder)]);
+  await expect(main(page).getByText("Using: 1 selected")).toBeVisible();
+  // What is chosen isn't offered again; what is inside it still is.
+  await composer(page).pressSequentially(`@${folder}`);
+  await expect(option(page, folder).first()).toBeVisible();
+  await expect(menu(page).getByRole("option", { name: `${folder} Home`, exact: true })).toHaveCount(0);
+  const question = data.named("the lectures");
+  await composer(page).fill(`Compare ${question}`);
+  await composer(page).press("Enter");
+
+  await expect(conversation(page).getByText("Both are about cells.")).toBeVisible();
+  await expect(conversation(page).getByRole("list", { name: "Asked about" })).toContainText(folder);
+  await expect(conversation(page).getByText("Used 2 recordings")).toBeVisible();
+  const sent = (await ai.requests())[0];
+  expect(sent.sources.map((s) => s.title).sort()).toEqual([nested.title, top.title].sort());
+  expect(sent.catalog).not.toContain(outside.title);
+  expect(JSON.stringify(sent.sources)).not.toContain(outside.text);
+
+  // The chip stays for a follow-up, also after a reload.
+  await expect(chips(page)).toHaveText([new RegExp(folder)]);
+  await page.reload();
+  await expect(chips(page)).toHaveText([new RegExp(folder)]);
+  await ask(page, "And then?");
+  await expect(conversation(page).getByText("Both are about cells.")).toHaveCount(2);
+  expect((await ai.requests()).at(-1)!.sources.map((s) => s.title)).toHaveLength(2);
+
+  // Removed, the next question covers everything again.
+  await chips(page).getByRole("button", { name: `Remove ${folder}` }).click();
+  await expect(composer(page)).toBeFocused();
+  await ask(page, "Everything?");
+  await expect(conversation(page).getByText("Both are about cells.")).toHaveCount(3);
+  expect((await ai.requests()).at(-1)!.sources.map((s) => s.title)).toContain(outside.title);
+});
+
+test("the @ button, the mouse and Tab choose mentions", async ({ page }) => {
+  const { top, outside } = await course();
+  await login(page, "chet");
+  await page.goto("/chat");
+
+  await composer(page).fill("About");
+  await atButton(page).click();
+  await expect(composer(page)).toHaveValue("About @");
+  await expect(menu(page).getByRole("group", { name: "Folders" })).toBeVisible();
+  await expect(menu(page).getByRole("group", { name: "Recordings" })).toBeVisible();
+  await composer(page).pressSequentially(top.title);
+  await option(page, top.title).click();
+  await expect(composer(page)).toHaveValue("About ");
+  await expect(composer(page)).toBeFocused();
+
+  await composer(page).pressSequentially(`@${outside.title}`);
+  await composer(page).press("Tab");
+  await expect(composer(page)).toBeFocused();
+  await expect(chips(page)).toHaveText([new RegExp(top.title), new RegExp(outside.title)]);
+  await expect(main(page).getByText("Using: 2 selected")).toBeVisible();
+
+  // Words that name nothing are only words.
+  await composer(page).pressSequentially("@nothing is called this");
+  await expect(menu(page)).toHaveCount(0);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap chooses a mention and keeps the text box focused", async ({ page }) => {
+    const { top } = await course();
+    await login(page, "chet");
+    await page.goto("/chat");
+
+    await atButton(page).tap();
+    await composer(page).pressSequentially(top.title);
+    await option(page, top.title).tap();
+    await expect(chips(page)).toHaveText([new RegExp(top.title)]);
+    await expect(composer(page)).toBeFocused();
+  });
+});
+
+test("something mentioned and then deleted is never widened to everything", async ({ page }) => {
+  const { data, top } = await course();
+  const ai = await stubChatAi({ reply: "Fine." });
+  await login(page, "chet");
+  await page.goto("/chat");
+
+  await composer(page).fill(`@${top.title}`);
+  await composer(page).press("Enter");
+  await data.trashed("recordings", top.id);
+  const question = data.named("What was said?");
+  await composer(page).pressSequentially(question);
+  await composer(page).press("Enter");
+
+  await expect(main(page).getByRole("alert")).toContainText("no longer available");
+  await expect(composer(page)).toHaveValue(question);
+  await expect(chips(page)).toContainText("(no longer available)");
+  expect(await ai.requests()).toHaveLength(0);
+
+  await chips(page).getByRole("button", { name: `Remove ${top.title}` }).click();
+  await composer(page).press("Enter");
+  await expect(conversation(page).getByText("Fine.")).toBeVisible();
+});
+
+test("cited numbers link to their recordings while those exist", async ({ page }) => {
+  const { data, top } = await course();
+  await stubChatAi({ reply: "Enzymes help [1], unlike this [7]." });
+  await login(page, "chet");
+  await page.goto("/chat");
+
+  await composer(page).fill(`@${top.title}`);
+  await composer(page).press("Enter");
+  await ask(page, data.named("What helps?"));
+
+  const source = conversation(page).getByRole("link", { name: `Source 1: ${top.title}` });
+  await expect(source).toHaveText("[1]");
+  await expect(conversation(page).getByRole("link")).toHaveCount(1);
+  await expect(conversation(page).getByText("Used 1 recording")).toBeVisible();
+  await expect(page).toHaveURL(/\/c\//);
+  const chatUrl = page.url();
+  await source.click();
+  await expect(page).toHaveURL(`/r/${top.id}`);
+
+  await data.trashed("recordings", top.id);
+  await page.goto(chatUrl);
+  await expect(conversation(page).getByText("Enzymes help [1], unlike this [7].")).toBeVisible();
+  await expect(conversation(page).getByRole("link")).toHaveCount(0);
 });
 
 test("logged-out visitors are sent to the landing page", async ({ page }) => {

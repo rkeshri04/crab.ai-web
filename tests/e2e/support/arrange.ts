@@ -46,6 +46,10 @@ export async function arrange(anchorId: string, anchorTable: "folders" | "record
         .throwOnError();
       return data!.id;
     },
+    /** Gives a recording a transcript. */
+    async transcript(recordingId: string, text: string) {
+      await admin.from("chunks").insert({ recording_id: recordingId, chunk_index: 0, transcript: text, start_time: 0, end_time: 30 }).throwOnError();
+    },
     /** A saved chat holding `messages`, in order, starting with a question. */
     async chat(title: string, messages: string[] = []) {
       const { data } = await admin.from("chats").insert({ user_id, title }).select("id").single().throwOnError();

@@ -31,6 +31,20 @@ export interface ChatDetail {
   messages: ChatThreadMessage[];
 }
 
+/**
+ * The line under an answer saying what it was built from, and, when something
+ * didn't fit, what the user can do about it.
+ */
+export function describeAnswerContext({ used, shortened, leftOut }: ChatAnswerContext) {
+  const parts = [used === 0 ? "Used no recordings" : `Used ${used} ${used === 1 ? "recording" : "recordings"}`];
+  if (shortened > 0) parts.push(`${shortened} shortened`);
+  if (leftOut > 0) parts.push(`${leftOut} left out`);
+  return {
+    summary: parts.join(" · "),
+    hint: shortened > 0 || leftOut > 0 ? "Type @ to choose fewer, so that more of each is read." : null,
+  };
+}
+
 /** `count` of a user's chats from `offset`. The server and the browser both list them this way. */
 export async function readChats(supabase: SupabaseClient<Database>, userId: string, offset: number, count: number) {
   const { data, error } = await supabase

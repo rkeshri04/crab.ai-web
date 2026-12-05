@@ -134,6 +134,30 @@ test("the chat pages fit the screen, and the menu leads to them", async ({ page 
   expect(await width()).toBe(390);
 });
 
+test("the mention menu fits the screen, above or below the composer", async ({ page }) => {
+  const data = await arrange(ids.chet.recording, "recordings");
+  const name = data.named("Unbrokenfoldernamethatcannotwrapanywhereonitsownatall");
+  await data.folder(name);
+  const id = await data.chat(data.named("Mentioning"), ["Question", "Answer"]);
+  await login(page, "chet");
+  const main = page.getByRole("main");
+  const composer = main.getByRole("textbox", { name: "Message" });
+  const option = main.getByRole("option", { name });
+
+  for (const path of ["/chat", `/c/${id}`]) {
+    await page.goto(path);
+    await composer.fill(`@${name}`);
+    await expect(option).toBeInViewport({ ratio: 1 });
+    const list = (await main.getByRole("listbox").boundingBox())!;
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(390);
+    await option.click();
+    await expect(main.getByRole("button", { name: `Remove ${name}` })).toBeInViewport({ ratio: 1 });
+    await expect(main.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  }
+});
+
 test("dialogs are bottom sheets", async ({ page }) => {
   await login(page, "uma");
 

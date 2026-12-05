@@ -1,4 +1,7 @@
+import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
+import type { Route } from "next";
+import { remarkCitations, type Citations } from "@/lib/citations";
 import { safeLink } from "@/lib/safe-link";
 
 /**
@@ -21,8 +24,32 @@ const components: Components = {
       </>
     );
   },
+  // Only remarkCitations() makes these, with an address the app built.
+  cite: ({ node }) => {
+    const { dataRef, dataHref, dataTitle } = node!.properties;
+    return (
+      <Link
+        href={dataHref as Route}
+        aria-label={`Source ${dataRef}: ${dataTitle}`}
+        title={String(dataTitle)}
+        className="rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        [{String(dataRef)}]
+      </Link>
+    );
+  },
 };
 
-export function AiMarkdown({ children }: { children: string }) {
-  return <ReactMarkdown components={components}>{children}</ReactMarkdown>;
+interface AiMarkdownProps {
+  children: string;
+  /** The lectures its numbers stand for. */
+  citations?: Citations;
+}
+
+export function AiMarkdown({ children, citations }: AiMarkdownProps) {
+  return (
+    <ReactMarkdown components={components} remarkPlugins={citations?.size ? [[remarkCitations, citations]] : []}>
+      {children}
+    </ReactMarkdown>
+  );
 }

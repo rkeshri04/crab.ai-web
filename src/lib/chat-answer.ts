@@ -23,8 +23,8 @@ export type ChatAnswerResult =
 interface ReadOptions {
   /** Aborting it stops the answer. */
   signal: AbortSignal;
-  /** Called with the answer so far, each time more arrives. */
-  onText: (text: string) => void;
+  /** Called with the answer so far, and what it is built from, each time more arrives. */
+  onText: (text: string, context: ChatStreamHeader["context"]) => void;
   fetch?: typeof fetch;
   idleMs?: number;
 }
@@ -76,7 +76,7 @@ export async function readChatAnswer(
       waitForMore();
       received += decoder.decode(value, { stream: true });
       stream = parseChatStream(received);
-      if (stream.header) onText(stream.text);
+      if (stream.header) onText(stream.text, stream.header.context);
     }
     stream = parseChatStream(received + decoder.decode());
 

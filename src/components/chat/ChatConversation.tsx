@@ -3,18 +3,22 @@ import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatCom
 import { ChatMessages } from "@/components/chat/ChatMessages";
 import { Button } from "@/components/ui/button";
 import type { LiveThread } from "@/lib/chat-thread";
+import type { MentionCatalog } from "@/lib/mentions";
+import type { StoredMention } from "@/lib/validation";
 
 interface ChatConversationProps {
   title: string;
   /** What acts on the whole chat. */
   menu?: ReactNode;
   thread: LiveThread;
+  /** The user's folders and recordings, to mention and to cite. */
+  catalog: MentionCatalog;
   /** The server saw an answer being written, which this tab knows nothing about. */
   pendingElsewhere?: boolean;
   /** Set while the page is still loading: nothing can be asked yet. */
   loading?: boolean;
   autoFocus?: boolean;
-  onSend: (message: string) => Promise<string | null>;
+  onSend: (message: string, mentions: StoredMention[]) => Promise<string | null>;
   onStop: () => void;
   onRetry?: () => void;
   onCheckAgain?: () => void;
@@ -26,6 +30,7 @@ export function ChatConversation({
   title,
   menu,
   thread,
+  catalog,
   pendingElsewhere,
   loading,
   autoFocus,
@@ -36,7 +41,8 @@ export function ChatConversation({
   checking,
 }: ChatConversationProps) {
   const composer = useRef<ChatComposerHandle>(null);
-  const { messages, phase, draft, error } = thread;
+  const { messages, phase, draft, draftContext, error } = thread;
+  const lastQuestion = messages.findLast((message) => message.role === "user");
   const answering = phase !== "settled";
   const unanswered = !answering && messages.at(-1)?.role === "user";
 
@@ -51,7 +57,7 @@ export function ChatConversation({
         </div>
       </header>
 
-      <ChatMessages messages={messages} draft={draft} answering={answering}>
+      <ChatMessages messages={messages} draft={draft} draftContext={draftContext} catalog={catalog} answering={answering}>
         {unanswered && (
           <div className="space-y-2 text-sm">
             {error !== null ? (
@@ -93,6 +99,8 @@ export function ChatConversation({
           <ChatComposer
             ref={composer}
             placeholder="Ask a follow-up…"
+            catalog={catalog}
+            initialMentions={lastQuestion?.mentions}
             onSend={onSend}
             answering={answering}
             stopping={phase === "stopping"}

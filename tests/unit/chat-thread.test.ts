@@ -18,6 +18,12 @@ describe("a chat being answered", () => {
     expect(answeredThread(stoppingThread(asked), { ...answer, content: "  ", stopped: true }).messages).toEqual([question]);
   });
 
+  it("remembers what the answer being written is built from", () => {
+    const context = { used: 1, shortened: 0, leftOut: 0, sources: { "1": "r" } };
+    expect(failedThread(withDraft(asked, "Half [1]", context), "Broken", "Half [1]").draftContext).toBe(context);
+    expect(answeredThread(withDraft(asked, "Half", context), answer).draftContext).toBeUndefined();
+  });
+
   it("keeps what had arrived of a failed answer, with the error", () => {
     expect(failedThread(asked, "Broken", "Half")).toEqual({ messages: [question], phase: "settled", draft: "Half", error: "Broken" });
   });

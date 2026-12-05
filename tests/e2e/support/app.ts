@@ -229,6 +229,7 @@ export const failAi = (status: number) => setAi(status, "");
 
 export interface ChatAiRequest {
   sources: { ref: number; title: string; text: string }[];
+  catalog: string;
   history: { role: string; message: string }[];
   message: string;
 }
