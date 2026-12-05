@@ -144,11 +144,16 @@ Summaries are generated once per saved recording and then reused.
 users ─┬─< folders ──────< recordings ─┬─< transcript chunks
        │   (nested)                    ├── AI conversation
        │                               └── filtered transcript + summary
+       ├─< chats ─< chat messages
+       ├─< daily AI usage
        └── profile
 ```
 
 - Every table has Row Level Security: users reach only their own rows.
 - Folders nest up to 10 levels.
+- Chats across all recordings have their tables, but no screen yet. Users can't
+  write messages or usage directly; database functions do, and cap the answers
+  per day. Design notes: [chat plan](plans/global-chat-implementation.md).
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.
   A daily database job removes older ones. Design notes:
   [nested folders plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash).

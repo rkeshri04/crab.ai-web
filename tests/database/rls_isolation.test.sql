@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder and Trash tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash and Chat tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(136);
+select plan(211);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -556,6 +556,227 @@ select ok((select count(*) from expected_ids) >= 2, 'fixture: several recordings
 select is_empty($$ select 1 from public.folders where deleted_at is not null
                    union all select 1 from public.recordings where deleted_at is not null $$,
                 'and no trashed rows are left behind');
+
+-- ---------------------------------------------------------------------------
+-- Chat across all recordings
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email) values
+  ('eeeeeeee-0000-0000-0000-000000000005', 'e@x.test'),
+  ('ffffffff-0000-0000-0000-000000000006', 'f@x.test');
+insert into public.folders (id, user_id, name, parent_id) values
+  ('e1000000-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000005', 'Biology', null),
+  ('e1000000-0000-0000-0000-000000000002', 'eeeeeeee-0000-0000-0000-000000000005', 'Week 1', 'e1000000-0000-0000-0000-000000000001'),
+  ('e1000000-0000-0000-0000-000000000003', 'eeeeeeee-0000-0000-0000-000000000005', 'Binned', null);
+insert into public.recordings (id, user_id, title, folder_id, status, created_at) values
+  ('e2000000-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000005', 'Cells', 'e1000000-0000-0000-0000-000000000001', 'ready', now() - interval '3 days'),
+  ('e2000000-0000-0000-0000-000000000002', 'eeeeeeee-0000-0000-0000-000000000005', 'Unsaved', 'e1000000-0000-0000-0000-000000000002', 'recording', now() - interval '2 days'),
+  ('e2000000-0000-0000-0000-000000000003', 'eeeeeeee-0000-0000-0000-000000000005', 'Loose', null, 'ready', now() - interval '1 day'),
+  ('e2000000-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000005', 'Thrown away', 'e1000000-0000-0000-0000-000000000003', 'ready', now());
+insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time) values
+  ('e2000000-0000-0000-0000-000000000002', 0, 'live darn words', 0, 5),
+  ('e2000000-0000-0000-0000-000000000003', 0, 'raw text', 0, 5);
+insert into public.recording_ai (recording_id, clean_transcript, summary) values
+  ('e2000000-0000-0000-0000-000000000001', 'abcdefghij', 'Sum'),
+  ('e2000000-0000-0000-0000-000000000004', 'binned text', null);
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005","role":"authenticated"}', true);
+select public.trash_folder('e1000000-0000-0000-0000-000000000003');
+
+-- sending
+create temp table chat as select public.send_chat_message(
+  E'  \nCompare the lectures\nin detail  ', null,
+  '[{"type":"folder","id":"e1000000-0000-0000-0000-000000000001"},
+    {"type":"recording","id":"e2000000-0000-0000-0000-000000000003"},
+    {"type":"folder","id":"e1000000-0000-0000-0000-000000000001"}]') as id;
+grant select on chat to authenticated, anon;
+select is((select title from public.chats), 'Compare the lectures', 'a new chat is titled from the first line');
+select is((select content from public.chat_messages), E'Compare the lectures\nin detail', 'the question is stored trimmed');
+select is((select mentions from public.chat_messages),
+  '[{"type":"folder","id":"e1000000-0000-0000-0000-000000000001","name":"Biology"},
+    {"type":"recording","id":"e2000000-0000-0000-0000-000000000003","name":"Loose"}]'::jsonb,
+  'mentions are stored once each, in order, with their names');
+select throws_ok($$ select public.send_chat_message('   ') $$, '22023', null, 'a blank question is refused');
+select throws_ok($$ select public.send_chat_message(repeat('x', 2001)) $$, '22023', null, 'a too long question is refused');
+select throws_ok($$ select public.send_chat_message('q', null, '{}') $$, '22023', null, 'mentions must be an array');
+select throws_ok($$ select public.send_chat_message('q', null, '[{"type":"chat","id":"e2000000-0000-0000-0000-000000000003"}]') $$,
+                 '22023', null, 'an unknown mention type is refused');
+select throws_ok($$ select public.send_chat_message('q', null, (select jsonb_agg(jsonb_build_object('type', 'recording', 'id', 'e2000000-0000-0000-0000-000000000003')) from generate_series(1, 21))) $$,
+                 '22023', null, 'more than 20 mentions are refused');
+select throws_ok($$ select public.send_chat_message('q', null, '[{"type":"folder","id":"e1000000-0000-0000-0000-000000000003"}]') $$,
+                 'CH005', null, 'a folder in Trash cannot be mentioned');
+select throws_ok($$ select public.send_chat_message('q', null, '[{"type":"recording","id":"e2000000-0000-0000-0000-000000000004"}]') $$,
+                 'CH005', null, 'a recording in Trash cannot be mentioned');
+select is((select count(*)::int from public.chats), 1, 'a refused question leaves no chat behind');
+
+-- writes go through the functions only
+select throws_ok($$ insert into public.chats (title) values ('x') $$, '42501', null, 'chats cannot be inserted directly');
+select throws_ok($$ insert into public.chat_messages (chat_id, seq, role, content) select id, 9, 'assistant', 'x' from chat $$,
+                 '42501', null, 'messages cannot be inserted directly');
+select throws_ok($$ update public.chat_messages set content = 'x' $$, '42501', null, 'messages cannot be edited');
+select throws_ok($$ delete from public.chat_messages $$, '42501', null, 'messages cannot be deleted on their own');
+select throws_ok($$ update public.chats set answer_token = null $$, '42501', null, 'the claim cannot be written directly');
+select lives_ok($$ update public.chats set title = 'Renamed' where id = (select id from chat) $$, 'the owner can rename a chat');
+select throws_ok($$ update public.chats set title = '' $$, '23514', null, 'an empty title is rejected');
+
+-- claiming and finishing
+create temp table claim as select public.claim_chat_answer((select id from chat)) as token;
+grant select on claim to authenticated;
+select is((select answers from public.ai_usage), 1, 'a claim counts one answer');
+select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'CH002', null, 'a second claim is refused');
+select throws_ok($$ select public.send_chat_message('another', (select id from chat)) $$, 'CH002', null,
+                 'no new question while an answer is being written');
+select is(public.finish_chat_answer((select id from chat), gen_random_uuid(), 'forged'), false, 'a wrong token stores nothing');
+select is(public.finish_chat_answer((select id from chat), (select token from claim), '  '), true, 'blank content releases the claim');
+select is((select count(*)::int from public.chat_messages), 1, 'and stores no answer');
+select is(public.finish_chat_answer((select id from chat), (select token from claim), 'late'), false, 'a released token is stale');
+
+create temp table claim2 as select public.claim_chat_answer((select id from chat)) as token;
+grant select on claim2 to authenticated, anon;
+select throws_ok($$ select public.finish_chat_answer((select id from chat), (select token from claim2), 'a', 'streaming') $$,
+                 '22023', null, 'an unknown status is refused');
+select is(public.finish_chat_answer((select id from chat), (select token from claim2), 'Partial answer', 'stopped', '{"used":2}'),
+          true, 'the claim holder stores the answer');
+select is(public.finish_chat_answer((select id from chat), (select token from claim2), 'again'), false, 'a second save stores nothing');
+select results_eq($$ select seq, role, content, status, context from public.chat_messages order by seq desc limit 1 $$,
+                  $$ values (2, 'assistant'::text, 'Partial answer'::text, 'stopped'::text, '{"used":2}'::jsonb) $$,
+                  'the answer is stored after the question');
+select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'CH003', null, 'an answered chat has nothing to claim');
+
+-- an expired claim
+select public.send_chat_message('follow-up', (select id from chat));
+create temp table claim3 as select public.claim_chat_answer((select id from chat)) as token;
+grant select on claim3 to authenticated;
+reset role;
+update public.chats set answer_started_at = now() - interval '6 minutes' where id = (select id from chat);
+set local role authenticated;
+select lives_ok($$ select public.send_chat_message('asked again', (select id from chat)) $$, 'an expired claim does not block a question');
+select is(public.finish_chat_answer((select id from chat), (select token from claim3), 'too late'), false,
+          'and its answer can no longer be stored');
+create temp table claim4 as select public.claim_chat_answer((select id from chat)) as token;
+reset role;
+update public.chats set answer_started_at = now() - interval '6 minutes' where id = (select id from chat);
+set local role authenticated;
+select lives_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'an expired claim can be replaced');
+
+-- the daily limit
+reset role;
+update public.chats set answer_token = null, answer_started_at = null where id = (select id from chat);
+update public.ai_usage set answers = private.chat_daily_limit() - 1 where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+insert into public.ai_usage (user_id, day, answers)
+values ('eeeeeeee-0000-0000-0000-000000000005', (now() at time zone 'utc')::date - 1, 50);
+set local role authenticated;
+create temp table claim5 as select public.claim_chat_answer((select id from chat)) as token;
+grant select on claim5 to authenticated;
+select public.finish_chat_answer((select id from chat), (select token from claim5), '');
+select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'CH001', null,
+                 'the daily limit holds, counting today only');
+select is((select answers from public.ai_usage where day = (now() at time zone 'utc')::date), 50, 'a refused claim is not counted');
+select is((select answer_token from public.chats where id = (select id from chat)), null, 'and leaves no claim');
+select throws_ok($$ update public.ai_usage set answers = 0 $$, '42501', null, 'usage cannot be lowered');
+select throws_ok($$ delete from public.ai_usage $$, '42501', null, 'usage cannot be deleted');
+select throws_ok($$ insert into public.ai_usage values (auth.uid(), current_date + 1, 0) $$, '42501', null, 'usage cannot be inserted');
+select throws_ok($$ select private.chat_daily_limit() $$, '42501', null, 'the limit helper is not callable');
+
+-- a full chat
+reset role;
+insert into public.chat_messages (chat_id, seq, role, content)
+select (select id from chat), g, 'user', 'x' from generate_series(100, 100 + 498 - (select count(*)::int from public.chat_messages)) g;
+set local role authenticated;
+select throws_ok($$ select public.send_chat_message('one more', (select id from chat)) $$, 'CH004', null, 'a full chat takes no more');
+
+-- context: sizes
+select is((public.get_chat_sources() ->> 'total')::int, 3, 'no mentions covers everything outside Trash');
+select is(
+  (select array_agg(x ->> 'title') from json_array_elements(public.get_chat_sources() -> 'recordings') x),
+  array['Loose', 'Unsaved', 'Cells'], 'newest first');
+select is(
+  (select array_agg(x ->> 'title') from json_array_elements(public.get_chat_sources(array['e1000000-0000-0000-0000-000000000001']::uuid[]) -> 'recordings') x),
+  array['Unsaved', 'Cells'], 'a folder covers its subfolders and nothing else');
+select is((public.get_chat_sources(array['e1000000-0000-0000-0000-000000000002']::uuid[]) -> 'recordings' -> 0 -> 'path')::jsonb,
+          '["Biology","Week 1"]'::jsonb, 'with the folder path from the top');
+select is((public.get_chat_sources('{}', array['e2000000-0000-0000-0000-000000000001']::uuid[]) -> 'recordings' -> 0)::jsonb
+            - 'created_at' - 'id',
+          '{"title":"Cells","path":["Biology"],"duration":0,"language":"en","status":"ready","chars":10,"summary_chars":3}'::jsonb,
+          'sizes come from the stored transcript and summary');
+select is((public.get_chat_sources('{}', array['e2000000-0000-0000-0000-000000000002']::uuid[]) -> 'recordings' -> 0 ->> 'chars')::int,
+          15, 'an unsaved recording is sized from its chunks');
+select is(public.get_chat_sources(array['e1000000-0000-0000-0000-000000000003']::uuid[], array['e2000000-0000-0000-0000-000000000004']::uuid[])::jsonb,
+          '{"total":0,"recordings":[]}'::jsonb, 'trashed mentions cover nothing, not everything');
+
+-- context: text
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000001","head":20}]')::jsonb,
+          '[{"id":"e2000000-0000-0000-0000-000000000001","head":"abcdefghij","tail":"","cut":false}]'::jsonb,
+          'a transcript that fits comes whole');
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000001","head":3,"tail":2}]')::jsonb,
+          '[{"id":"e2000000-0000-0000-0000-000000000001","head":"abc","tail":"ij","cut":true}]'::jsonb,
+          'a longer one keeps the start and the end');
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000001","summary":true}]') -> 0 ->> 'head', 'Sum',
+          'a summary can be asked for');
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000002","head":100}]') -> 0 ->> 'head', 'live words',
+          'an unsaved recording comes back filtered');
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000004","head":100},
+                                  {"id":"e2000000-0000-0000-0000-000000000003","summary":true}]')::jsonb,
+          '[]'::jsonb, 'trashed recordings and missing summaries are left out');
+select throws_ok($$ select public.get_chat_texts('{}') $$, '22023', null, 'requests must be an array');
+reset role;
+insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time)
+select 'e2000000-0000-0000-0000-000000000002', g,
+       case g when 1 then 'darn ' || repeat('b', 199990) when 6 then repeat('c', 199990) || ' darn' else repeat('m', 200000) end, 5, 6
+from generate_series(1, 6) g;
+set local role authenticated;
+select results_eq(
+  $$ select x ->> 'head', x ->> 'tail', (x ->> 'cut')::boolean
+     from json_array_elements(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000002","head":14,"tail":6}]')) x $$,
+  $$ values ('live words bbb'::text, 'cccccc'::text, true) $$,
+  'a transcript too long to filter at once has both ends filtered');
+
+-- another user
+select set_config('request.jwt.claims', '{"sub":"ffffffff-0000-0000-0000-000000000006","role":"authenticated"}', true);
+select is_empty($$ select 1 from public.chats $$, 'F cannot read E chats');
+select is_empty($$ select 1 from public.chat_messages $$, 'F cannot read E messages');
+select is_empty($$ select 1 from public.ai_usage $$, 'F cannot read E usage');
+update public.chats set title = 'pwned' where id = (select id from chat);
+delete from public.chats where id = (select id from chat);
+select throws_ok($$ select public.send_chat_message('hi', (select id from chat)) $$, 'P0002', null, 'F cannot send to E chat');
+select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'P0002', null, 'F cannot claim in E chat');
+select throws_ok($$ select public.finish_chat_answer((select id from chat), (select token from claim2), 'x') $$,
+                 'P0002', null, 'F cannot finish in E chat');
+select throws_ok($$ select public.send_chat_message('hi', null, '[{"type":"folder","id":"e1000000-0000-0000-0000-000000000001"}]') $$,
+                 'CH005', null, 'F cannot mention E folder');
+select throws_ok($$ select public.send_chat_message('hi', null, '[{"type":"recording","id":"e2000000-0000-0000-0000-000000000001"}]') $$,
+                 'CH005', null, 'F cannot mention E recording');
+select is(public.get_chat_sources(array['e1000000-0000-0000-0000-000000000001']::uuid[], array['e2000000-0000-0000-0000-000000000001']::uuid[])::jsonb,
+          '{"total":0,"recordings":[]}'::jsonb, 'F gets no sources from E ids');
+select is(public.get_chat_texts('[{"id":"e2000000-0000-0000-0000-000000000001","head":100}]')::jsonb, '[]'::jsonb,
+          'F gets no text from E ids');
+
+set local role anon;
+select throws_ok($$ select public.send_chat_message('hi') $$, '42501', null, 'anon cannot send');
+select throws_ok($$ select public.claim_chat_answer(gen_random_uuid()) $$, '42501', null, 'anon cannot claim');
+select throws_ok($$ select public.finish_chat_answer(gen_random_uuid(), gen_random_uuid(), 'x') $$, '42501', null, 'anon cannot finish');
+select throws_ok($$ select public.get_chat_sources() $$, '42501', null, 'anon cannot list sources');
+select throws_ok($$ select public.get_chat_texts('[]') $$, '42501', null, 'anon cannot read texts');
+select throws_ok($$ select 1 from public.chats $$, '42501', null, 'anon has no access to chats');
+
+reset role;
+select results_eq($$ select title from public.chats $$, $$ values ('Renamed'::text) $$, 'F neither renamed nor deleted E chat');
+
+-- deleting
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005","role":"authenticated"}', true);
+delete from public.chats where id = (select id from chat);
+select is_empty($$ select 1 from public.chat_messages $$, 'deleting a chat removes its messages');
+select is((select count(*)::int from public.ai_usage), 2, 'but not the usage count');
+reset role;
+update public.ai_usage set answers = 0 where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+set local role authenticated;
+select public.send_chat_message('last one');
+reset role;
+delete from auth.users where id = 'eeeeeeee-0000-0000-0000-000000000005';
+select is_empty($$ select 1 from public.chats union all select 1 from public.chat_messages
+                   union all select 1 from public.ai_usage $$, 'deleting a user removes everything');
 
 select * from finish();
 rollback;

@@ -44,6 +44,98 @@ export type Database = {
           },
         ]
       }
+      ai_usage: {
+        Row: {
+          answers: number
+          day: string
+          user_id: string
+        }
+        Insert: {
+          answers: number
+          day: string
+          user_id: string
+        }
+        Update: {
+          answers?: number
+          day?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: {
+          chat_id: string
+          content: string
+          context: Json | null
+          created_at: string
+          id: string
+          mentions: Json
+          role: string
+          seq: number
+          status: string
+        }
+        Insert: {
+          chat_id: string
+          content: string
+          context?: Json | null
+          created_at?: string
+          id?: string
+          mentions?: Json
+          role: string
+          seq: number
+          status?: string
+        }
+        Update: {
+          chat_id?: string
+          content?: string
+          context?: Json | null
+          created_at?: string
+          id?: string
+          mentions?: Json
+          role?: string
+          seq?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chats: {
+        Row: {
+          answer_started_at: string | null
+          answer_token: string | null
+          created_at: string
+          id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          answer_started_at?: string | null
+          answer_token?: string | null
+          created_at?: string
+          id?: string
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          answer_started_at?: string | null
+          answer_token?: string | null
+          created_at?: string
+          id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       chunks: {
         Row: {
           chunk_index: number
@@ -231,6 +323,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_chat_answer: { Args: { p_chat_id: string }; Returns: string }
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       delete_forever: { Args: { p_id: string }; Returns: string[] }
       empty_trash: { Args: never; Returns: string[] }
@@ -239,6 +332,21 @@ export type Database = {
         Args: { p_chunks: Json; p_duration: number; p_recording_id: string }
         Returns: undefined
       }
+      finish_chat_answer: {
+        Args: {
+          p_chat_id: string
+          p_content: string
+          p_context?: Json
+          p_status?: string
+          p_token: string
+        }
+        Returns: boolean
+      }
+      get_chat_sources: {
+        Args: { p_folder_ids?: string[]; p_recording_ids?: string[] }
+        Returns: Json
+      }
+      get_chat_texts: { Args: { p_requests: Json }; Returns: Json }
       get_dashboard_data:
         | { Args: never; Returns: Json }
         | { Args: { p_user_id: string }; Returns: Json }
@@ -247,6 +355,10 @@ export type Database = {
       save_recording_summary: {
         Args: { p_recording_id: string; p_summary: string }
         Returns: undefined
+      }
+      send_chat_message: {
+        Args: { p_chat_id?: string; p_content: string; p_mentions?: Json }
+        Returns: string
       }
       trash_folder: { Args: { p_folder_id: string }; Returns: undefined }
       trash_recording: { Args: { p_recording_id: string }; Returns: undefined }
