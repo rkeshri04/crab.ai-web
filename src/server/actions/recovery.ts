@@ -37,7 +37,10 @@ export interface RecordingClaim {
   transcript: string;
 }
 
-/** The caller's recordings in progress, plus any of `localIds` that are theirs. */
+/**
+ * The caller's recordings in progress, plus any of `localIds` that are theirs.
+ * Those in Trash are included, so text left in this browser still reaches them.
+ */
 export async function listRecoverableRecordings(input: unknown): Promise<ActionResult<RecoverableRecording[]>> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT };
@@ -51,7 +54,7 @@ export async function listRecoverableRecordings(input: unknown): Promise<ActionR
   if (localIds.length > 0) filters.push(`id.in.(${localIds.join(",")})`);
   const { data, error } = await supabase
     .from("recordings")
-    .select("id, title, created_at, status, duration, updated_at")
+    .select("id, title, created_at, status, duration, updated_at, deleted_at")
     .eq("user_id", user.id)
     .or(filters.join(","))
     .order("created_at", { ascending: false });
@@ -70,6 +73,7 @@ export async function listRecoverableRecordings(input: unknown): Promise<ActionR
       duration: row.duration ?? 0,
       activityAt: row.updated_at,
       recentlyActive: Date.parse(row.updated_at) > cutoff,
+      trashed: row.deleted_at !== null,
     })),
   };
 }
@@ -102,7 +106,7 @@ export async function heartbeatRecording(input: unknown): Promise<ActionResult<{
 
 /**
  * Before resuming or finishing an unfinished recording: takes it over, unless
- * it may still be live somewhere else. The check and the takeover are one
+ * it is in Trash or may still be live somewhere else. The check and the takeover are one
  * conditional update, so two callers can't both succeed.
  */
 export async function claimRecording(input: unknown): Promise<ActionResult<RecordingClaim>> {
@@ -124,6 +128,7 @@ export async function claimRecording(input: unknown): Promise<ActionResult<Recor
     .eq("id", recordingId)
     .eq("user_id", user.id)
     .eq("status", "recording")
+    .is("deleted_at", null)
     .or(claimable.join(","))
     .select("title, language, updated_at")
     .maybeSingle();
@@ -133,12 +138,18 @@ export async function claimRecording(input: unknown): Promise<ActionResult<Recor
   }
 
   if (!claim.data) {
-    const { data, error } = await supabase.from("recordings").select("status").eq("id", recordingId).eq("user_id", user.id).maybeSingle();
+    const { data, error } = await supabase
+      .from("recordings")
+      .select("status, deleted_at")
+      .eq("id", recordingId)
+      .eq("user_id", user.id)
+      .maybeSingle();
     if (error) {
       console.error("claimRecording: recording lookup failed", error);
       return failed;
     }
     if (!data) return { error: "That recording no longer exists." };
+    if (data.deleted_at) return { error: "That recording is in Trash. Restore it first." };
     if (data.status !== "recording") return { error: "That recording has already been saved." };
     return { error: "That recording is still active in another tab or device. Try again in a few minutes." };
   }

@@ -2,8 +2,8 @@
 
 Status: **agreed**. Phase 1 is completed and pushed to the hosted project, and
 Phases 2 to 5 are completed. Of [Phases 6–8](#phases-68-deleting-recordings-and-trash),
-deleting recordings and Trash, Phase 6 is written and tested locally but not yet
-pushed to the hosted project; Phases 7 and 8 are not started.
+deleting recordings and Trash, Phase 6 is completed and pushed to the hosted
+project, and Phase 7 is completed; Phase 8 is not started.
 
 Goal: a user can create folders inside folders (`test-a / sub-a / …`), as many
 as they like, and record into any of them. Folders can be renamed, moved and
@@ -604,8 +604,33 @@ trashed recording (uploads, isn't listed).
 
 ## Phase 8: delete and Trash in the app
 
+### Database: say which recordings were deleted for good
+
+"Delete forever" and "Empty Trash" also clear this browser's local copy of the
+recordings, but `delete_forever` and `empty_trash` return nothing, and
+`get_trash()` only counts a folder's recordings. So the functions that delete
+report the ids.
+
+One new migration:
+
+- `delete_forever(id)` and `empty_trash()` return the ids of the recordings they
+  deleted (`uuid[]`, empty if there were none). The ids come from the delete
+  itself, so something restored from another device meanwhile is never listed.
+  Reading them beforehand could clear text that hasn't been uploaded yet.
+- `private.delete_trash_entry` hands those ids on, and still tells "no such
+  entry" (`P0002`) apart from an entry without recordings. `purge_trash` ignores
+  them.
+- Changing a return type means dropping and creating the function again, with
+  the same `revoke` and `grant` as before.
+- Update `supabase/schema.sql` and `database.types.ts`. In
+  `rls_isolation.test.sql` (raise `plan()`), check the ids returned for a folder
+  entry, a recording entry, an entry without recordings and `empty_trash`.
+
+### App
+
 | Area | Change |
 | --- | --- |
+| `src/server/actions/trash.ts` | `deleteForever` and `emptyTrash` return `{ recordingIds }`, parsed with zod. |
 | `ItemMenu` | Recordings get **Delete**. Both kinds read "Delete", and the dialog says it goes to Trash. |
 | `DeleteFolderDialog` | "3 subfolders and 5 recordings will move to Trash. You can restore them for 30 days." The button calls `trashFolder`. |
 | New `DeleteRecordingDialog` | Names the recording, with the same promise. Uses `ActionDialog`. |
@@ -614,7 +639,7 @@ trashed recording (uploads, isn't listed).
 | Route `/trash` | A server page reading `loadTrash()`, with `loading.tsx`. Added to `PROTECTED` in `src/proxy.ts` and to `AppShell`'s views. |
 | New `TrashScreen` | Newest first: icon, name, where it was, what's inside, days left. **Restore** and **Delete forever** on each; **Empty Trash** above. An empty state explains the 30 days. |
 | Restoring | Calls the action, `refreshDashboard()`, re-reads the list, and says where the item went, in a live region. |
-| Delete forever, Empty Trash | A confirmation naming what is lost, with a destructive button. This browser's local copy of those recordings is cleared too. |
+| Delete forever, Empty Trash | A confirmation naming what is lost, with a destructive button. This browser's local copy of the recordings the action returns is cleared too. |
 
 Items in Trash can't be opened; restore them first. `/r/[id]` and `/f/[id]` of a
 trashed item show the 404 page.
@@ -655,7 +680,9 @@ For Phases 6–8:
    and creates and deletes only its `@e2e.test` users and their data.
 2. Back up the data again, and check `pg_cron` can be enabled on the project.
 3. Push the Phase 6 migration. The Phase 5 app keeps working with it.
-4. Deploy Phases 7 and 8 together, then push the migration that drops
+4. Push the Phase 8 migration that returns the deleted ids. The Phase 5 app
+   doesn't call those functions.
+5. Deploy Phases 7 and 8 together, then push the migration that drops
    `delete_folder`.
 
 ## Out of scope

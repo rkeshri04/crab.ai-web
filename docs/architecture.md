@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts`, `src/lib/supabase/proxy.ts`, `src/lib/csp.ts` | Runs before every page and Server Action. Verifies and refreshes the Supabase session, sends logged-out visitors away from protected pages, sets a per-request nonce CSP. |
 | Server Components | `src/app/**/layout.tsx`, `page.tsx` | Read data on the server and render the first HTML. |
-| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize, claim and heartbeat a recording). |
+| Server Actions | `src/server/actions/` | Every write the UI makes (create folder, create recording, append transcript chunks, finalize, claim and heartbeat a recording), and the Trash changes. |
 | Route Handlers | `src/app/api/ai/chat/route.ts`, `src/app/auth/*/route.ts` | The AI chat endpoint and the auth landing routes. |
 | Server-only helpers | `src/server/auth.ts`, `queries.ts`, `ai.ts` | Current user, reads, and the AI worker client. All import `server-only`. |
 | Client state | `src/components/auth/AuthProvider.tsx`, `src/components/data/UserDataProvider.tsx` | Hold the user and the user's folders/recordings for the client tree. |
@@ -215,9 +215,10 @@ redirects. A database trigger (`handle_new_user_profile`) creates the user's
 | What | Where | How |
 | --- | --- | --- |
 | Folders + recordings list | `(app)` layout → `loadDashboard()` | `get_dashboard_data()` RPC, parsed with zod (`dashboardDataSchema`). |
-| One folder | `/f/[id]` → `findFolderId()` | Only whether it exists and is the caller's; its contents come from the list above. |
+| One folder | `/f/[id]` → `findFolderId()` | Only whether it exists, is the caller's and isn't in Trash; its contents come from the list above. |
 | Same list, after a change | `UserDataProvider.refreshDashboard()` | Same RPC from the browser client. |
-| One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, all its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found or not yours → `notFound()`. |
+| One recording | `/r/[id]` → `getRecordingDetail()` | Recording row, all its `chunks` in order (joined into the transcript) and its `ai_conversations` row, in parallel. Not found, not yours or in Trash → `notFound()`. |
+| Trash entries | `loadTrash()` (no page yet) | `get_trash()` RPC, parsed with zod (`trashSchema`). The only read that returns items in Trash, apart from recovery. |
 
 ### Writes
 
@@ -231,12 +232,18 @@ thrown, so the message survives production builds).
 | `createFolder({ name, parentId })` | Inserts a folder inside `parentId`, or at the top level (`null`). |
 | `renameFolder`, `moveFolder`, `deleteFolder` | Change a folder; deleting keeps every recording (`delete_folder` RPC). |
 | `moveRecording({ recordingId, folderId })` | Files a recording elsewhere; `null` is Home. |
-| `createRecording({ title, language, folderId })` | Checks the folder is the caller's, inserts a recording with status `recording`. |
+| `createRecording({ title, language, folderId })` | Checks the folder is the caller's and not in Trash, inserts a recording with status `recording`. |
 | `appendChunks({ recordingId, chunks })` | Upserts chunks of a recording that is still `recording`, and leaves it that way. |
 | `finalizeRecording({ recordingId, seconds, chunks })` | Calls the `finalize_recording` RPC: upserts the chunks not uploaded yet and sets the recording to `ready` with its duration, in one transaction. |
 | `heartbeatRecording({ recordingId })` | From a live recorder every 30 s: touches the row, so `updated_at` is its last activity. |
-| `claimRecording({ recordingId, knownActivityAt })` | Takes over an unfinished recording, if it has been idle for 2 minutes or the caller wrote its last activity. Returns where to continue. |
-| `listRecoverableRecordings({ localIds })` | A read: recordings still in progress, plus the state of those with local data. |
+| `claimRecording({ recordingId, knownActivityAt })` | Takes over an unfinished recording that isn't in Trash, if it has been idle for 2 minutes or the caller wrote its last activity. Returns where to continue. |
+| `listRecoverableRecordings({ localIds })` | A read: recordings still in progress, plus the state of those with local data, each saying whether it is in Trash. |
+| `trashFolder({ folderId })`, `trashRecording({ recordingId })` | Move an item, with everything in it, to Trash. Refused while a recording is live. |
+| `restoreFromTrash({ entryId })` | Brings a Trash entry back; returns the folder it landed in and its name. |
+| `deleteForever({ entryId })`, `emptyTrash()` | Delete one Trash entry, or all of them, for good. |
+
+Renaming and moving treat an item in Trash as gone. The Trash actions aren't
+called by the UI yet.
 
 After a write the client calls `refreshDashboard()` to pick up the change
 (except `appendChunks` and `heartbeatRecording`, which run during the
@@ -330,11 +337,12 @@ sequenceDiagram
 reconnecting (never during a live session). The logic is in
 `src/lib/recording/recovery.ts`.
 
-1. Chunks still pending in IndexedDB are uploaded. If their recording was saved
-   from somewhere else meanwhile, they're added to it with `finalizeRecording`.
-   Local data of recordings the server doesn't list for this user is left alone.
-2. The dashboard lists recordings still in `recording`, with **Resume** and
-   **Finish & save**. Nothing is finished automatically.
+1. Chunks still pending in IndexedDB are uploaded, also for recordings in Trash.
+   If their recording was saved from somewhere else meanwhile, they're added to
+   it with `finalizeRecording`. Local data of recordings the server doesn't list
+   for this user is left alone.
+2. The dashboard lists recordings still in `recording` and not in Trash, with
+   **Resume** and **Finish & save**. Nothing is finished automatically.
 3. Either action takes the recording over first: upload leftovers, then
    `claimRecording`.
 
@@ -392,7 +400,8 @@ sequenceDiagram
   The Summarize button sends `action: "summarize"`: the route returns the stored
   summary with no model call, or generates it once and stores it. A background
   job (`after()` in `finalizeRecording`) makes the first summary right after
-  saving. Saving the recording again clears it.
+  saving. Saving the recording again clears it. A recording in Trash gets no
+  summary, and the route answers "not found" for it.
 - **Prompt caching.** The worker sends the recording id as `x-session-affinity`
   and keeps the transcript first in an unchanging system prompt, so follow-up
   questions reuse the model's cached prompt prefix. History is the last 10
@@ -440,8 +449,10 @@ private.inappropriate_words   (no API access)
 
 ### Trash
 
-The database side of Trash is in place; the app doesn't use it yet (Phases 7–8
-of the [plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash)).
+The database and server sides of Trash are in place; the UI doesn't use them yet
+(Phase 8 of the [plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash)).
+Reads skip rows in Trash, while transcript uploads and saving still accept them,
+so a device that was offline loses nothing.
 Deleting marks rows instead of removing them: `deleted_at` is when, and
 `deleted_with` is the id of the item the user deleted. That item is the Trash
 entry, and everything marked with its id is restored or removed with it. Users
@@ -509,14 +520,17 @@ src/
     recording/                 recorder: speech recognition, IndexedDB queue, upload, recovery
     validation.ts              zod schemas shared by client, actions and route
     folder-tree.ts             the folder tree built from the flat list
+    trash.ts                   Trash RPC schemas, days left before deletion
     use-submit.ts              busy and error state of a dialog's submit button
     routes.ts                  folder and recording URLs
     dashboard.ts               RPC schema and display formatting
     transcript.ts, env.ts, csp.ts, safe-redirect.ts, live-session.ts, use-is-client.ts, utils.ts
   server/
     auth.ts                    getCurrentUser()
-    queries.ts                 loadDashboard(), findFolderId(), getRecordingDetail()
+    queries.ts                 loadDashboard(), loadTrash(), findFolderId(), getRecordingDetail(), getAiContext()
     chunks.ts                  loadChunks()
     ai.ts                      askWorker()
-    actions/                   folders, recordings (create, append, finalize), recovery
+    summary.ts                 cached recording summaries
+    actions/                   folders, recordings (create, append, finalize), recovery, trash;
+                               shared: authorize, folder-errors, result
 ```

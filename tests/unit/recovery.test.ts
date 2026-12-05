@@ -12,6 +12,7 @@ const recording = (id: string, overrides: Partial<RecoverableRecording> = {}): R
   duration: 0,
   activityAt: "server-time",
   recentlyActive: false,
+  trashed: false,
   ...overrides,
 });
 
@@ -75,6 +76,24 @@ describe("recoverRecordings", () => {
     expect(queues.get("a")).toHaveLength(1);
     expect(cleared).toEqual([]);
     expect(result).toMatchObject({ uploaded: false, unfinished: [{ id: "a" }] });
+  });
+
+  it("uploads leftover text of a recording in Trash, but doesn't offer it", async () => {
+    const { deps, queues, cleared } = setup([recording("a", { trashed: true })], { a: [chunk(0)] });
+    const result = await recoverRecordings(deps);
+    expect(deps.append).toHaveBeenCalledWith("a", [chunk(0)]);
+    expect(deps.finalize).not.toHaveBeenCalled();
+    expect(queues.get("a")).toEqual([]);
+    expect(cleared).toEqual([]); // it can be restored and resumed here
+    expect(result).toEqual({ uploaded: true, unfinished: [] });
+  });
+
+  it("adds leftover text to a saved recording in Trash too", async () => {
+    const { deps, cleared } = setup([recording("a", { status: "ready", duration: 60, trashed: true })], { a: [chunk(7, 90)] });
+    const result = await recoverRecordings(deps);
+    expect(deps.finalize).toHaveBeenCalledWith("a", 90, [chunk(7, 90)]);
+    expect(cleared).toEqual(["a"]);
+    expect(result.unfinished).toEqual([]);
   });
 
   it("leaves a recording that is open in another tab alone", async () => {

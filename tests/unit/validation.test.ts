@@ -4,6 +4,8 @@ import {
   appendChunksSchema,
   createFolderSchema,
   deleteFolderSchema,
+  deleteForeverSchema,
+  deleteRecordingSchema,
   finalizeRecordingSchema,
   folderNameSchema,
   idSchema,
@@ -13,6 +15,7 @@ import {
   newRecordingSchema,
   parseChatMessages,
   renameFolderSchema,
+  restoreFromTrashSchema,
 } from "@/lib/validation";
 
 const folderId = "a1000000-0000-4000-8000-000000000001";
@@ -113,6 +116,27 @@ describe("parseChatMessages", () => {
 
   it.each([null, undefined, "text", [{ role: "system", message: "x" }], [{ role: "user" }]])("treats %j as no conversation", (value) => {
     expect(parseChatMessages(value)).toEqual([]);
+  });
+});
+
+describe("Trash schemas", () => {
+  it.each([
+    ["delete recording", deleteRecordingSchema, { recordingId: folderId }],
+    ["restore", restoreFromTrashSchema, { entryId: folderId }],
+    ["delete forever", deleteForeverSchema, { entryId: folderId }],
+  ])("%s takes an id", (_, schema, input) => {
+    expect(schema.parse(input)).toEqual(input);
+  });
+
+  it.each([
+    ["delete recording without an id", deleteRecordingSchema, {}],
+    ["delete recording with only an id", deleteRecordingSchema, folderId],
+    ["restore with a bad id", restoreFromTrashSchema, { entryId: "x" }],
+    // Leaving the id out must never read as "everything".
+    ["delete forever without an id", deleteForeverSchema, {}],
+    ["delete forever with a null id", deleteForeverSchema, { entryId: null }],
+  ])("rejects %s", (_, schema, input) => {
+    expect(schema.safeParse(input).success).toBe(false);
   });
 });
 

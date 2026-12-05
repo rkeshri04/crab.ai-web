@@ -22,11 +22,16 @@ export async function cacheSummary(supabase: Supabase, recordingId: string, summ
 
 /**
  * Generates and stores the summary in the background after a recording is
- * saved, so the first click on Summarize is already instant. Never throws: if
+ * saved, so the first click on Summarize is already instant. A recording in
+ * Trash gets none (a device that was offline can still save one). Never throws: if
  * it fails, the first click generates the summary instead.
  */
 export async function pregenerateSummary(supabase: Supabase, userId: string, recordingId: string): Promise<void> {
   try {
+    const recording = await supabase.from("recordings").select("id").eq("id", recordingId).is("deleted_at", null).maybeSingle();
+    if (recording.error) throw recording.error;
+    if (!recording.data) return;
+
     const { data, error } = await supabase
       .from("recording_ai")
       .select("clean_transcript, summary")

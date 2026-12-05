@@ -11,6 +11,7 @@ describe("folderWriteFailed", () => {
     ["23505", "A folder with that name already exists here."],
     ["CF001", "A folder can't be moved into itself."],
     ["CF002", "Folders can't be nested more than 10 levels deep."],
+    ["CF003", "A recording is still in progress. Stop it, or try again in a few minutes."],
     ["P0002", FOLDER_GONE],
     ["42501", FOLDER_GONE],
     ["23503", FOLDER_GONE],

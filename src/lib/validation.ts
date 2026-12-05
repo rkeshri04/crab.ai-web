@@ -32,11 +32,22 @@ export const moveFolderSchema = z.object({ folderId: idSchema, parentId: destina
 export const deleteFolderSchema = z.object({ folderId: idSchema });
 export const moveRecordingSchema = z.object({ recordingId: idSchema, folderId: destinationSchema });
 
+/** How long Trash keeps an entry before it is deleted for good. Mirrors private.purge_trash() in the database. */
+export const TRASH_DAYS = 30;
+
+export const deleteRecordingSchema = z.object({ recordingId: idSchema });
+/** A Trash entry is named by the id of the folder or recording the user deleted. */
+export const restoreFromTrashSchema = z.object({ entryId: idSchema });
+export const deleteForeverSchema = z.object({ entryId: idSchema });
+
 export type CreateFolderInput = z.input<typeof createFolderSchema>;
 export type RenameFolderInput = z.input<typeof renameFolderSchema>;
 export type MoveFolderInput = z.input<typeof moveFolderSchema>;
 export type DeleteFolderInput = z.input<typeof deleteFolderSchema>;
 export type MoveRecordingInput = z.input<typeof moveRecordingSchema>;
+export type DeleteRecordingInput = z.input<typeof deleteRecordingSchema>;
+export type RestoreFromTrashInput = z.input<typeof restoreFromTrashSchema>;
+export type DeleteForeverInput = z.input<typeof deleteForeverSchema>;
 
 export const newRecordingSchema = z.object({
   title: z
@@ -138,6 +149,8 @@ export interface RecoverableRecording {
   activityAt: string;
   /** Active so recently that a recorder may still be running. */
   recentlyActive: boolean;
+  /** In Trash: its text is still uploaded, but it can't be resumed or finished until restored. */
+  trashed: boolean;
 }
 
 /** POST /api/ai/chat. The server loads the transcript and history itself. */

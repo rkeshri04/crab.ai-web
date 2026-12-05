@@ -1,12 +1,11 @@
 "use server";
 
 import "server-only";
-import type { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createFolderSchema, deleteFolderSchema, moveFolderSchema, renameFolderSchema } from "@/lib/validation";
-import { getCurrentUser } from "@/server/auth";
+import { authorize } from "./authorize";
 import { FOLDER_GONE, folderWriteFailed } from "./folder-errors";
-import { SIGNED_OUT, type ActionResult } from "./result";
+import type { ActionResult } from "./result";
 
 /**
  * Folder changes. Server Actions are public POST endpoints, so each one checks
@@ -14,16 +13,6 @@ import { SIGNED_OUT, type ActionResult } from "./result";
  * database enforces the rules of the tree (unique sibling names, no cycles,
  * limited depth).
  */
-
-/** The checks every action starts with: a signed-in user, then valid input. */
-async function authorize<S extends z.ZodType>(schema: S, input: unknown) {
-  const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT };
-
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid folder." };
-  return { user, input: parsed.data };
-}
 
 /** Creates a folder inside `parentId`, or at the top level when it is null. */
 export async function createFolder(input: unknown): Promise<ActionResult<{ id: string }>> {
@@ -53,6 +42,7 @@ export async function renameFolder(input: unknown): Promise<ActionResult<null>> 
     .update({ name })
     .eq("id", folderId)
     .eq("user_id", auth.user.id)
+    .is("deleted_at", null)
     .select("id")
     .maybeSingle();
 
@@ -72,6 +62,7 @@ export async function moveFolder(input: unknown): Promise<ActionResult<null>> {
     .update({ parent_id: parentId })
     .eq("id", folderId)
     .eq("user_id", auth.user.id)
+    .is("deleted_at", null)
     .select("id")
     .maybeSingle();
 

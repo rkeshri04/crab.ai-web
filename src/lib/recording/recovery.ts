@@ -31,6 +31,9 @@ export interface RecoveryDeps {
  * Uploads text left in this browser and returns the recordings still
  * unfinished. Never finishes one by itself.
  *
+ * A recording in Trash gets its leftover text too, so nothing is lost if it is
+ * restored, but it isn't returned.
+ *
  * Local data of a recording the server doesn't list is left alone: it may
  * belong to another account that uses this browser.
  */
@@ -70,7 +73,7 @@ export async function recoverRecordings(deps: RecoveryDeps): Promise<{ unfinishe
       }
     });
 
-    if (status !== "recording") continue;
+    if (status !== "recording" || recording.trashed) continue;
     const activeElsewhere = recording.recentlyActive && recording.activityAt !== deps.activity.get(id);
     unfinished.push({
       id,

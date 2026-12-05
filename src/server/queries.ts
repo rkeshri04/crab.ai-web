@@ -2,6 +2,7 @@ import "server-only";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
+import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { parseChatMessages, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
 import { loadChunks } from "./chunks";
@@ -9,7 +10,8 @@ import { loadChunks } from "./chunks";
 /**
  * Server-side reads. Every query runs as the signed-in user, so Row Level
  * Security limits it to their own rows; the explicit user filters are a second
- * layer, not the only one.
+ * layer, not the only one. Items in Trash read as not found everywhere except
+ * loadTrash().
  */
 
 /** Folders and recordings for the sidebar and dashboard (one get_dashboard_data call). */
@@ -28,12 +30,35 @@ export async function loadDashboard(): Promise<{ data: DashboardData | null; err
   return { data: parsed.data, error: null };
 }
 
-/** The folder's id as stored, or null when it doesn't exist or isn't the caller's. */
+/** The Trash entries, newest first (one get_trash call). */
+export async function loadTrash(): Promise<{ data: TrashEntry[] | null; error: string | null }> {
+  const supabase = await createClient();
+  const failed = { data: null, error: "Failed to load Trash" };
+  const { data, error } = await supabase.rpc("get_trash");
+  if (error) {
+    console.error("get_trash failed", error);
+    return failed;
+  }
+  const parsed = trashSchema.safeParse(data);
+  if (!parsed.success) {
+    console.error("get_trash returned an unexpected shape", parsed.error);
+    return failed;
+  }
+  return { data: parsed.data, error: null };
+}
+
+/** The folder's id as stored, or null when it doesn't exist, isn't the caller's or is in Trash. */
 export async function findFolderId(folderId: string): Promise<string | null> {
   const user = await getCurrentUser();
   if (!user) return null;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("folders").select("id").eq("id", folderId).eq("user_id", user.id).maybeSingle();
+  const { data, error } = await supabase
+    .from("folders")
+    .select("id")
+    .eq("id", folderId)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .maybeSingle();
   if (error) throw new Error(`Failed to load folder: ${error.message}`);
   return data?.id ?? null;
 }
@@ -46,7 +71,7 @@ export interface RecordingDetail {
 
 /**
  * One recording with its full transcript (all chunks, in order) and its AI
- * conversation, or null when it doesn't exist or isn't the caller's.
+ * conversation, or null when it doesn't exist, isn't the caller's or is in Trash.
  */
 export async function getRecordingDetail(recordingId: string): Promise<RecordingDetail | null> {
   const user = await getCurrentUser();
@@ -59,6 +84,7 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
       .select("id, title, created_at, duration, language")
       .eq("id", recordingId)
       .eq("user_id", user.id)
+      .is("deleted_at", null)
       .maybeSingle(),
     loadChunks(supabase, recordingId),
     supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
@@ -98,8 +124,8 @@ export interface AiContext {
 }
 
 /**
- * What the AI route needs, or null when the recording doesn't exist or isn't
- * the caller's. Reads one row of filtered transcript (public.recording_ai,
+ * What the AI route needs, or null when the recording doesn't exist, isn't the
+ * caller's or is in Trash. Reads one row of filtered transcript (public.recording_ai,
  * filled when the recording was saved), not every chunk. Recordings without
  * that row (still recording, or too long to filter at save time) fall back to
  * filtering the chunks now.
@@ -110,7 +136,7 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
   const supabase = await createClient();
 
   const [recording, cache, conversation] = await Promise.all([
-    supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).maybeSingle(),
+    supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).is("deleted_at", null).maybeSingle(),
     supabase.from("recording_ai").select("clean_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
     supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
   ]);

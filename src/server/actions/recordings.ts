@@ -13,8 +13,8 @@ import { SIGNED_OUT, type ActionResult } from "./result";
  * Creates a recording in the "recording" state, before the live session starts.
  *
  * Checks the session, validates the input, and confirms the target folder
- * belongs to the caller (RLS checks that too) so a foreign or deleted folder
- * gets a clear message instead of a policy error.
+ * belongs to the caller (RLS checks that too) and isn't in Trash, so a foreign
+ * or deleted folder gets a clear message instead of a database error.
  */
 export async function createRecording(input: unknown): Promise<ActionResult<{ id: string }>> {
   const user = await getCurrentUser();
@@ -27,7 +27,13 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
   const supabase = await createClient();
 
   if (folderId) {
-    const { data: folder, error } = await supabase.from("folders").select("id").eq("id", folderId).eq("user_id", user.id).maybeSingle();
+    const { data: folder, error } = await supabase
+      .from("folders")
+      .select("id")
+      .eq("id", folderId)
+      .eq("user_id", user.id)
+      .is("deleted_at", null)
+      .maybeSingle();
     if (error) {
       console.error("createRecording: folder lookup failed", error);
       return { error: "Couldn't create the recording. Try again." };
@@ -41,10 +47,8 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
     .select("id")
     .single();
 
-  if (error) {
-    console.error("createRecording failed", error);
-    return { error: "Couldn't create the recording. Try again." };
-  }
+  // The folder can still be deleted or trashed between the lookup and the insert.
+  if (error) return folderWriteFailed("createRecording", error, "Couldn't create the recording. Try again.");
   return { data: { id: data.id } };
 }
 
@@ -64,6 +68,7 @@ export async function moveRecording(input: unknown): Promise<ActionResult<null>>
     .update({ folder_id: folderId })
     .eq("id", recordingId)
     .eq("user_id", user.id)
+    .is("deleted_at", null)
     .select("id")
     .maybeSingle();
 
