@@ -572,3 +572,51 @@ describe("going offline", () => {
     expect(engines).toEqual([]);
   });
 });
+
+describe("muting", () => {
+  it("stops listening, keeping the last words", async () => {
+    const { session, text } = setup();
+    FakeRecognition.lastWords = "before muting";
+    await finish(session.setMuted(true));
+    expect(text()).toBe("before muting");
+    await wait(MAX_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(1);
+  });
+
+  it("starts nothing while muted, whatever asks", async () => {
+    const { session } = setup();
+    await finish(session.setMuted(true));
+    session.retry();
+    session.restart(0);
+    session.reconnected();
+    await finish(session.changeLanguage("es"));
+    await wait(MAX_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(1);
+
+    await finish(session.setMuted(false));
+    expect(FakeRecognition.all).toHaveLength(2);
+    expect(latest().lang).toBe("es-ES");
+  });
+
+  it("listens again when unmuted before the last words arrive", async () => {
+    const { session } = setup();
+    const muting = session.setMuted(true);
+    const unmuting = session.setMuted(false);
+    await finish(Promise.all([muting, unmuting]).then(() => {}));
+    expect(FakeRecognition.all).toHaveLength(2);
+  });
+
+  it("clears a speech problem, as nothing is meant to be heard", async () => {
+    const { session, problems } = setup();
+    latest().fail("network");
+    await finish(session.setMuted(true));
+    expect(problems).toEqual(["network", null]);
+  });
+
+  it("doesn't start listening after the recording has stopped", async () => {
+    const { session } = setup();
+    await finish(session.stop());
+    await finish(session.setMuted(false));
+    expect(FakeRecognition.all).toHaveLength(1);
+  });
+});

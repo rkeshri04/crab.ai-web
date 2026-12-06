@@ -7,7 +7,7 @@ import { AI_STUB_PORT } from "./env";
 /**
  * Makes a page deterministic before it loads:
  *  - Date is frozen at FIXED_NOW (timers keep running), so the greeting and dates are stable;
- *  - Math.random is seeded (the Waveform uses it while rendering);
+ *  - Math.random is seeded, so anything random renders the same;
  *  - the Web Speech API is replaced by a controllable mock (see `say`);
  *  - so is the Screen Wake Lock API (see `wakeLocks`).
  */
@@ -258,7 +258,7 @@ export async function stubChatAi({ reply = "", status = 200, hold = false }) {
  */
 export async function shot(page: Page, name: string, { mask = [] as ReturnType<Page["locator"]>[], asShown = false } = {}) {
   // Let enter animations (dialogs sliding/fading in) finish first; infinite
-  // ones (waveform, recording pulse) never finish and are excluded.
+  // ones (recording pulse) never finish and are excluded.
   await page.waitForFunction(() =>
     document
       .getAnimations()

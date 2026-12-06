@@ -71,6 +71,8 @@ export interface LiveTranscribeSession {
   /** Stops listening, waiting for the last words, and saves all unsaved text. */
   stop: () => Promise<void>;
   changeLanguage: (lang: LiveLanguage) => Promise<void>;
+  /** Muting stops listening, keeping the last words; unmuting starts again. */
+  setMuted: (muted: boolean) => Promise<void>;
   /** Saves any unsaved final text now. */
   flush: () => Promise<void>;
   /** Starts listening now if no recognizer is running, without waiting for the next retry. */
@@ -117,6 +119,8 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   /** A stop or language change is in progress, so nothing else may start a recognizer. */
   let held = false;
   let stopped = false;
+  /** The user muted the microphone: no recognizer may run. */
+  let muted = false;
   let onDevice = false;
   let offline = false;
   /** Network errors since the last result. */
@@ -208,6 +212,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
   function start() {
     clearTimeout(nextStart);
+    if (muted) return;
     const rec = new Recognition!();
     const local = onDevice;
     if (local) rec.processLocally = true;
@@ -220,7 +225,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
     rec.onaudiostart = () => {
       if (problem === "mic-blocked" || problem === "no-microphone") working();
-      onListening?.();
+      if (!muted) onListening?.();
     };
 
     rec.onresult = (event) => {
@@ -375,6 +380,26 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       void switchToOnDevice(); // still offline: no event will say so again
     });
 
+  const setMuted = (next: boolean) => {
+    muted = next; // at once, so nothing starts a recognizer in the meantime
+    return transition(async () => {
+      if (stopped) return;
+      held = true;
+      // `next`, not `muted`: after a quick unmute the old recognizer must still be
+      // replaced, as only a new one reopens the meter.
+      if (next) {
+        await finishRecognition();
+        await flush();
+        working(); // nothing is wrong with listening that isn't meant to happen
+      }
+      held = false;
+      if (!muted && !recognition) {
+        failures = 0;
+        start();
+      }
+    });
+  };
+
   const retry = () => {
     if (held || stopped || recognition) return;
     failures = 0;
@@ -428,5 +453,5 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   start();
   const flushIntervalId = window.setInterval(() => void flush(), FLUSH_INTERVAL_MS);
 
-  return { stop, changeLanguage, flush, retry, disconnected, reconnected, restart, micSample };
+  return { stop, changeLanguage, setMuted, flush, retry, disconnected, reconnected, restart, micSample };
 }

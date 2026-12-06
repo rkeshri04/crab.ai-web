@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 export type RecordingState =
   | "recording"
+  /** The user muted the microphone. */
+  | "muted"
   /** Recording, but speech isn't being transcribed. */
   | "not-listening"
   | "saving"
@@ -17,6 +19,7 @@ export type RecordingState =
 
 const BADGE: Record<RecordingState, { label: string; variant: BadgeProps["variant"] }> = {
   recording: { label: "RECORDING", variant: "destructive" },
+  muted: { label: "MUTED", variant: "outline" },
   "not-listening": { label: "NOT LISTENING", variant: "outline" },
   saving: { label: "STOPPED", variant: "secondary" },
   unsaved: { label: "NOT SAVED", variant: "outline" },
@@ -25,6 +28,7 @@ const BADGE: Record<RecordingState, { label: string; variant: BadgeProps["varian
 
 const BUTTON_LABEL: Record<RecordingState, string> = {
   recording: "Stop & Save",
+  muted: "Stop & Save",
   "not-listening": "Stop & Save",
   saving: "Saving...",
   unsaved: "Retry save",
@@ -43,7 +47,7 @@ interface RecordingHeaderProps {
 /** One row on wide screens; below `lg`, the controls go under the title. */
 export function RecordingHeader({ title, language, seconds, state, onStopClick, onLanguageChange }: RecordingHeaderProps) {
   const badge = BADGE[state];
-  const listening = state === "recording" || state === "not-listening";
+  const live = state === "recording" || state === "muted" || state === "not-listening";
 
   return (
     <header className="flex flex-col gap-3 border-b border-border bg-card px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-6 lg:py-4">
@@ -61,7 +65,7 @@ export function RecordingHeader({ title, language, seconds, state, onStopClick, 
           <span className="hidden lg:inline">
             Language: <span className="text-foreground">{getLanguageLabel(language)}</span>
           </span>
-          <Select value={language} onValueChange={onLanguageChange} disabled={!listening}>
+          <Select value={language} onValueChange={onLanguageChange} disabled={!live}>
             <SelectTrigger aria-label="Spoken language" className="w-[110px] h-8 text-xs lg:w-[140px]">
               <SelectValue placeholder="Select language" />
             </SelectTrigger>

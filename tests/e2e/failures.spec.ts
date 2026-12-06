@@ -98,14 +98,14 @@ test("speech recognition that stops responding is replaced, and the gap is shown
       mic.open++;
       return { getTracks: () => [track] } as unknown as MediaStream;
     };
-    let reads = 0;
     class TalkingContext {
       state = "running";
       sampleRate = 48_000;
       createAnalyser = () => ({
         fftSize: 2048,
         getFloatTimeDomainData: (samples: Float32Array) => {
-          const level = reads++ % 5 ? 0.2 : 0.002;
+          // By time, not by reads: the wave reads far more often than speech is judged.
+          const level = Math.floor(performance.now() / 200) % 5 ? 0.2 : 0.002;
           samples.forEach((_, i) => (samples[i] = level * Math.sin((2 * Math.PI * 150 * i) / 48_000)));
         },
       });

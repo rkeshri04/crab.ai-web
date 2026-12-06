@@ -154,8 +154,8 @@ test.describe("logged in", () => {
     await page.getByRole("button", { name: "Start Transcribing" }).click();
     await expect(page.getByText("Listening...")).toBeVisible();
 
-    // The timer and the randomized waveform bars change constantly, so they're masked.
-    const volatile = [page.getByText(/^\d\d:\d\d$/), page.locator("div:has(> .animate-waveform)")];
+    // The timer changes constantly, so it's masked. The wave stays flat: there is no microphone.
+    const volatile = [page.getByText(/^\d\d:\d\d$/)];
     await shot(page, "session-listening", { mask: volatile });
 
     await say(page, "Today we will talk about photosynthesis and how plants make energy from light.");

@@ -4,10 +4,11 @@ import type { RecordingGap } from "@/lib/recording/gap";
 import type { LiveLanguage, SpeechProblem } from "@/lib/recording/handleLiveTranscribe";
 import { startRecorder, type Recorder, type ResumePoint } from "@/lib/recording/recorder";
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
+import { createLevelFeed } from "@/lib/recording/levelFeed";
 import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
 import type { FinalChunk } from "@/lib/validation";
-import { Waveform } from "@/components/recordings/Waveform";
+import { RecordingControls } from "@/components/recordings/RecordingControls";
 import { RecordingHeader, type RecordingState } from "@/components/recordings/RecordingHeader";
 import { RecordingProblems } from "@/components/recordings/RecordingProblems";
 import { TranscriptArea } from "@/components/recordings/TranscriptArea";
@@ -50,6 +51,8 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
   const [speechProblem, setSpeechProblem] = useState<SpeechProblem | "unsupported" | null>(null);
   const [noLocalCopy, setNoLocalCopy] = useState(false);
   const [onDevice, setOnDevice] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [levels] = useState(createLevelFeed);
   const leaveGuard = useLeaveGuard();
 
   // Read from the clock, not counted: timers pause during sleep and slow down in
@@ -85,6 +88,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         onGap: (gap) => setGaps((earlier) => [...earlier, gap]),
         onSpeechProblem: setSpeechProblem,
         onOnDevice: setOnDevice,
+        onMicLevel: levels.push,
         onLocalCopy: (kept) => setNoLocalCopy(!kept),
       });
     }
@@ -97,7 +101,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         void recorder?.stop();
       }, 0);
     };
-  }, [recordingId, language, resume, onUpload, onHeartbeat]);
+  }, [recordingId, language, resume, onUpload, onHeartbeat, levels]);
 
   async function save() {
     const recorder = recorderRef.current;
@@ -134,6 +138,11 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
     await recorderRef.current?.changeLanguage(casted);
   };
 
+  const toggleMute = () => {
+    recorderRef.current?.setMuted(!muted);
+    setMuted(!muted);
+  };
+
   const state: RecordingState =
     saving.phase === "running"
       ? "saving"
@@ -141,9 +150,11 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         ? "unsaved"
         : speechProblem === "unsupported"
           ? "unsupported"
-          : speechProblem
-            ? "not-listening"
-            : "recording";
+          : muted
+            ? "muted"
+            : speechProblem
+              ? "not-listening"
+              : "recording";
 
   return (
     <div className="h-dvh flex flex-col">
@@ -156,21 +167,17 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         onLanguageChange={handleLanguageChange}
       />
       <div className="flex-1 min-h-0 flex flex-col dotted-background">
-        <RecordingStatus screen={idle ? null : screenAwake} onDevice={onDevice && !idle} gaps={gaps} onDismissGaps={() => setGaps([])}>
+        <RecordingStatus screen={idle ? null : screenAwake} onDevice={onDevice && !idle && !muted} gaps={gaps} onDismissGaps={() => setGaps([])}>
           <RecordingProblems
-            speech={stopped ? null : speechProblem}
+            speech={stopped || muted ? null : speechProblem}
             noLocalCopy={noLocalCopy}
             saveError={saving.phase === "failed" ? saving.error : null}
             onRetryListening={() => recorderRef.current?.retryListening()}
             onExit={onExit}
           />
         </RecordingStatus>
-        <TranscriptArea transcript={transcript} />
-        <div className="pb-6 md:pb-12 flex justify-center">
-          <div className="bg-card rounded-full px-8 py-4 shadow-lg border border-border">
-            <Waveform isActive={state === "recording"} />
-          </div>
-        </div>
+        <TranscriptArea transcript={transcript} muted={state === "muted"} />
+        <RecordingControls levels={levels} listening={state === "recording"} muted={muted} disabled={idle} onToggleMute={toggleMute} />
         <StopRecordingDialog
           open={showConfirm}
           onOpenChange={setShowConfirm}

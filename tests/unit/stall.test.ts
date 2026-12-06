@@ -197,6 +197,40 @@ describe("createMicLevelMeter", () => {
     expect(onSample.mock.calls).toEqual([[false], [false], [false]]);
   });
 
+  it("reports the loudness often, and falls to nothing when paused", async () => {
+    const onLevel = vi.fn<(level: number) => void>();
+    const meter = createMicLevelMeter(vi.fn(), onLevel);
+    meter.open();
+    await wait(0);
+    FakeAudioContext.level = 0.1;
+    await wait(200);
+    expect(onLevel).toHaveBeenCalledTimes(4);
+    expect(onLevel.mock.lastCall![0]).toBeCloseTo(0.1, 2);
+
+    meter.pause();
+    expect(onLevel.mock.lastCall).toEqual([0]);
+    expect(tracks[0].stop).toHaveBeenCalled();
+  });
+
+  it("can be opened again after a pause", async () => {
+    const { meter, onSample } = await openMeter();
+    meter.pause();
+    await wait(1_000);
+    expect(onSample).not.toHaveBeenCalled();
+    meter.open();
+    await wait(200);
+    expect(onSample).toHaveBeenCalled();
+  });
+
+  it("releases a microphone that arrives after pausing", async () => {
+    const meter = createMicLevelMeter(vi.fn());
+    meter.open();
+    meter.pause();
+    await wait(0);
+    expect(tracks[0].stop).toHaveBeenCalled();
+    expect(FakeAudioContext.all).toHaveLength(0);
+  });
+
   it("opens the microphone once, however often asked", async () => {
     const { meter } = await openMeter();
     meter.open();

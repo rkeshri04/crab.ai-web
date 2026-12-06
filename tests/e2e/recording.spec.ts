@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { login, openFolder, say } from "./support/app";
+import { lastWords, login, openFolder, recognizers, say } from "./support/app";
 import { ids } from "./support/data";
-import { adminClient, stopAndSave } from "./support/recording";
+import { adminClient, startRecording, stopAndSave, stored } from "./support/recording";
 
 /** Full live-recording flow: start → speak → switch language → stop → saved → viewable. */
 test("live recording is transcribed, saved and viewable", async ({ page }) => {
@@ -146,4 +146,27 @@ test("reloading the live session goes back to the dashboard", async ({ page }) =
   // Opening /recording directly does the same.
   await page.goto("/recording");
   await expect(page).toHaveURL("/");
+});
+
+test("the microphone can be muted and unmuted from the keyboard, on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "uma");
+  const title = await startRecording(page, "Muted");
+  const mute = page.getByRole("button", { name: "Mute microphone" });
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await expect(mute).toBeInViewport({ ratio: 1 });
+
+  await lastWords(page, "said before muting");
+  await mute.press("Enter");
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("MUTED", { exact: true })).toBeVisible();
+  await expect(page.getByText("said before muting")).toBeVisible();
+
+  const before = await recognizers(page);
+  await mute.press("Enter");
+  await expect.poll(() => recognizers(page)).toBe(before + 1);
+  await expect(page.getByText("RECORDING", { exact: true })).toBeVisible();
+  await say(page, "and after");
+  await stopAndSave(page, ids.uma.folder);
+  expect((await stored(title)).chunks.join(" ")).toMatch(/said before muting.*and after/);
 });

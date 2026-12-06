@@ -44,12 +44,16 @@ export interface RecorderOptions {
   onSpeechProblem: (problem: SpeechProblem | "unsupported" | null) => void;
   /** Speech is being transcribed on this device, as the browser's server can't be reached. */
   onOnDevice: (onDevice: boolean) => void;
+  /** The microphone's loudness, many times a second while it is listening. */
+  onMicLevel: (level: number) => void;
   /** Whether the text is also being kept on this device. */
   onLocalCopy: (kept: boolean) => void;
 }
 
 export interface Recorder {
   changeLanguage(language: LiveLanguage): Promise<void>;
+  /** Stops or resumes listening. The recording and its clock carry on. */
+  setMuted(muted: boolean): void;
   /** Tries to listen again after a speech problem. */
   retryListening(): void;
   /** Stops listening and lets go of the recording. Text not yet on the server stays queued locally. */
@@ -65,7 +69,7 @@ export interface Recorder {
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
 export function startRecorder(options: RecorderOptions): Recorder | null {
-  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onLocalCopy } = options;
+  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
   const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
   const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
@@ -73,7 +77,8 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     sync().catch((error: unknown) => console.warn("Couldn't upload the transcript yet; will retry.", error));
 
   const reportGap = (cause: GapCause, fromMs: number, toMs: number) => onGap(toGap(cause, startMs, fromMs, toMs));
-  const meter = createMicLevelMeter((speech) => transcription?.micSample(speech));
+  const meter = createMicLevelMeter((speech) => transcription?.micSample(speech), onMicLevel);
+  let muted = false;
 
   const transcription = handleLiveTranscribe({
     language,
@@ -110,7 +115,8 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     transcription.restart(fromMs);
     void transcription.flush();
     beat(); // tell other devices at once that this recording is still going
-    reportGap("sleep", fromMs, toMs);
+    // Nothing said while muted was going to be transcribed anyway.
+    if (!muted) reportGap("sleep", fromMs, toMs);
   });
 
   // A hidden page may be closed or frozen without further warning.
@@ -154,6 +160,11 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   return {
     changeLanguage: transcription.changeLanguage,
     retryListening: transcription.retry,
+    setMuted(next) {
+      muted = next;
+      if (muted) meter.pause(); // the recognizer's next audio opens it again
+      void transcription.setMuted(muted);
+    },
     async stop() {
       if (released) return;
       await stopListening();
