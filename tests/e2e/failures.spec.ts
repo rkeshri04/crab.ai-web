@@ -101,7 +101,14 @@ test("speech recognition that stops responding is replaced, and the gap is shown
     let reads = 0;
     class TalkingContext {
       state = "running";
-      createAnalyser = () => ({ fftSize: 32, getFloatTimeDomainData: (samples: Float32Array) => samples.fill(reads++ % 5 ? 0.2 : 0.002) });
+      sampleRate = 48_000;
+      createAnalyser = () => ({
+        fftSize: 2048,
+        getFloatTimeDomainData: (samples: Float32Array) => {
+          const level = reads++ % 5 ? 0.2 : 0.002;
+          samples.forEach((_, i) => (samples[i] = level * Math.sin((2 * Math.PI * 150 * i) / 48_000)));
+        },
+      });
       createMediaStreamSource = () => ({ connect: () => {} });
       resume = async () => {};
       close = async () => {};
@@ -114,22 +121,28 @@ test("speech recognition that stops responding is replaced, and the gap is shown
 
   // The page's clock stands still in tests, so it is moved on while the meter samples.
   let now = await page.evaluate(() => Date.now());
-  const gap = page.getByRole("group", { name: "Part of this recording is missing" });
-  await expect(async () => {
-    await page.clock.setFixedTime((now += 500));
-    await expect(gap).toBeVisible({ timeout: 250 });
-  }).toPass({ intervals: [0], timeout: 30_000 });
+  const gap = page.getByRole("group", { name: /^Part of this recording (may be|is) missing$/ });
+  const lines = gap.getByRole("listitem");
+  const talkUntil = (count: number) =>
+    expect(async () => {
+      await page.clock.setFixedTime((now += 500));
+      await expect(lines).toHaveCount(count, { timeout: 250 });
+    }).toPass({ intervals: [0], timeout: 30_000 });
+  await talkUntil(1);
 
   await expect.poll(() => recognizers(page)).toBe(before + 1);
-  const lines = gap.getByRole("listitem");
   await expect(lines).toHaveText([/^About \d+ seconds at \d\d:\d\d: speech recognition stopped responding$/]);
-  const announced = problem(page, "Part of this recording is missing");
+  const announced = problem(page, "Part of this recording may be missing");
   const announcement = await announced.innerText();
 
-  // A second gap adds a line, but leaves what screen readers announced untouched.
-  await page.clock.setFixedTime((now += 5 * 60_000));
-  await expect(lines).toHaveText([/speech recognition stopped responding/, /the computer slept or the page was paused/]);
+  // Hanging again adds a line, but leaves what screen readers announced untouched.
+  await talkUntil(2);
   expect(await announced.innerText()).toBe(announcement);
+
+  // Sleep certainly loses speech, so the heading then says so.
+  await page.clock.setFixedTime((now += 5 * 60_000));
+  await expect(lines.last()).toContainText("the computer slept or the page was paused");
+  await expect(problem(page, "Part of this recording is missing")).toBeVisible();
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // The list can be scrolled from the keyboard, and Dismiss is the next stop.
@@ -143,4 +156,81 @@ test("speech recognition that stops responding is replaced, and the gap is shown
   await stopAndSave(page, ids.uma.folder);
   expect((await stored(title)).chunks.join(" ")).toMatch(/then the recognizer.*carried on/);
   expect(await page.evaluate(() => (window as unknown as { __mic: { open: number } }).__mic.open)).toBe(0);
+});
+
+/** Gives the mock recognizer Chrome's on-device calls, with a pack that isn't installed yet. */
+function offerOnDevice(page: Page) {
+  return page.evaluate(() => {
+    const pack = { state: "downloadable", installs: 0 };
+    Object.assign((window as unknown as { SpeechRecognition: object }).SpeechRecognition, {
+      available: async () => pack.state,
+      install: async () => {
+        pack.installs++;
+        pack.state = "available";
+        return true;
+      },
+    });
+    Object.assign(window, { __pack: pack });
+  });
+}
+
+const installs = (page: Page) => page.evaluate(() => (window as unknown as { __pack: { installs: number } }).__pack.installs);
+const onDevice = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __speech: { active: { processLocally?: boolean } | null } }).__speech.active?.processLocally === true);
+
+async function submitNewRecording(page: Page, title: string) {
+  await page.getByRole("button", { name: "New Recording" }).click();
+  await page.getByLabel("Recording Title").fill(title);
+  await page.getByRole("button", { name: "Start Transcribing" }).click();
+}
+
+test("the language pack is offered before recording, and takes over when the speech service is lost", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "uma");
+  await openFolder(page);
+  await offerOnDevice(page);
+  await submitNewRecording(page, `On device ${Date.now()}`);
+
+  const offer = page.getByRole("dialog", { name: "Keep transcribing without internet?" });
+  await expect(offer).toBeVisible();
+  expect(await recognizers(page)).toBe(0);
+  await offer.getByRole("button", { name: "Download" }).press("Enter");
+  await expect(page.getByText("Listening...")).toBeVisible();
+  expect(await installs(page)).toBe(1);
+
+  const notice = page.getByRole("status").filter({ hasText: "this device is transcribing" });
+  await expect(notice).toHaveCount(0);
+  // Going offline is enough, with no error from the recognizer.
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(notice).toBeVisible();
+  await expect.poll(() => onDevice(page)).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(notice).toHaveCount(0);
+
+  // So are repeated network errors while the browser believes it is online.
+  await failSpeech(page, "network");
+  await failSpeech(page, "network");
+  await expect(notice).toBeVisible();
+  await expect.poll(() => onDevice(page)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(notice).toHaveCount(0);
+  await expect.poll(() => onDevice(page)).toBe(false);
+});
+
+test("a declined language pack isn't offered again", async ({ page }) => {
+  await login(page, "uma");
+  await openFolder(page);
+  await offerOnDevice(page);
+  await submitNewRecording(page, `Declined ${Date.now()}`);
+  await page.getByRole("dialog", { name: "Keep transcribing without internet?" }).getByRole("button", { name: "No thanks" }).click();
+  await expect(page.getByText("Listening...")).toBeVisible();
+
+  await page.goto("/");
+  await openFolder(page);
+  await offerOnDevice(page);
+  await submitNewRecording(page, `Not asked ${Date.now()}`);
+  await expect(page.getByText("Listening...")).toBeVisible();
+  expect(await installs(page)).toBe(0);
 });

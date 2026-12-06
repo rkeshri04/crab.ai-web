@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMicLevelMeter, createSpeechDetector } from "@/lib/recording/micLevel";
+import { createMicLevelMeter, createSpeechDetector, isVoiced } from "@/lib/recording/micLevel";
 import { createStallWatch, QUIET_RESET_MS, STALL_SPEECH_MS } from "@/lib/recording/stallWatch";
 
 describe("createStallWatch", () => {
@@ -42,11 +42,13 @@ describe("createStallWatch", () => {
     expect(watch.sample(true, 600_200)).toBeNull();
   });
 
-  it("still works when a hidden page samples only once a second", () => {
+  it("counts a hidden page's rare samples as one reading each, not the time between them", () => {
     const watch = createStallWatch();
-    let since: number | null = null;
-    for (let ms = 0; ms <= STALL_SPEECH_MS; ms += 1_000) since = watch.sample(true, ms);
-    expect(since).toBe(0);
+    const readings = STALL_SPEECH_MS / 200;
+    const found: (number | null)[] = [];
+    for (let i = 0; i <= readings; i++) found.push(watch.sample(true, i * 1_000));
+    expect(found.slice(0, -1).every((since) => since === null)).toBe(true);
+    expect(found.at(-1)).toBe(0);
   });
 });
 
@@ -78,6 +80,49 @@ describe("createSpeechDetector", () => {
   });
 });
 
+const RATE = 48_000;
+
+/** The samples the meter reads at once, made from their times in seconds. */
+const sound = (at: (seconds: number, index: number) => number, length = 2048) => Float32Array.from({ length }, (_, i) => at(i / RATE, i));
+const tone = (hz: number, level = 0.1) => sound((t) => level * Math.SQRT2 * Math.sin(2 * Math.PI * hz * t));
+
+/** Repeatable noise between -1 and 1. */
+function noise() {
+  let seed = 7;
+  return () => ((seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647) * 2 - 1;
+}
+
+describe("isVoiced", () => {
+  it.each([80, 120, 220, 350])("hears a voice pitched at %i Hz", (hz) => {
+    expect(isVoiced(tone(hz), RATE)).toBe(true);
+  });
+
+  it("hears a vowel, whose overtones are louder than its pitch", () => {
+    const wave = (hz: number, t: number) => Math.sin(2 * Math.PI * hz * t);
+    const hiss = noise();
+    expect(isVoiced(sound((t) => 0.03 * wave(130, t) + 0.08 * wave(650, t) + 0.04 * wave(1040, t) + 0.01 * hiss()), RATE)).toBe(true);
+  });
+
+  it("ignores hiss, such as a fan or rustling paper", () => {
+    const hiss = noise();
+    expect(isVoiced(sound(() => 0.2 * hiss()), RATE)).toBe(false);
+  });
+
+  it("ignores a key click", () => {
+    const hiss = noise();
+    expect(isVoiced(sound((_, i) => (i < 600 ? 0 : 0.5 * hiss() * Math.exp(-(i - 600) / 150))), RATE)).toBe(false);
+  });
+
+  it("ignores a knock that rings and dies away", () => {
+    expect(isVoiced(sound((t) => 0.5 * Math.sin(2 * Math.PI * 900 * t) * Math.exp(-t / 0.003)), RATE)).toBe(false);
+  });
+
+  it("ignores silence and a constant offset", () => {
+    expect(isVoiced(sound(() => 0), RATE)).toBe(false);
+    expect(isVoiced(sound(() => 0.2), RATE)).toBe(false);
+  });
+});
+
 describe("createMicLevelMeter", () => {
   class FakeTrack extends EventTarget {
     stop = vi.fn();
@@ -85,11 +130,19 @@ describe("createMicLevelMeter", () => {
   class FakeAudioContext {
     static all: FakeAudioContext[] = [];
     static level = 0;
+    static hiss = false;
     state = "running";
+    sampleRate = RATE;
     constructor() {
       FakeAudioContext.all.push(this);
     }
-    createAnalyser = () => ({ fftSize: 32, getFloatTimeDomainData: (samples: Float32Array) => samples.fill(FakeAudioContext.level) });
+    createAnalyser = () => ({
+      fftSize: 2048,
+      getFloatTimeDomainData: (samples: Float32Array) => {
+        const hiss = noise();
+        samples.set(FakeAudioContext.hiss ? sound(() => FakeAudioContext.level * hiss()) : tone(150, FakeAudioContext.level));
+      },
+    });
     createMediaStreamSource = () => ({ connect: () => {} });
     resume = vi.fn(async () => void (this.state = "running"));
     close = vi.fn(async () => {});
@@ -106,7 +159,7 @@ describe("createMicLevelMeter", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 0 });
     tracks = [];
-    Object.assign(FakeAudioContext, { all: [], level: 0.002 });
+    Object.assign(FakeAudioContext, { all: [], level: 0.002, hiss: false });
     getUserMedia.mockClear();
     vi.stubGlobal("window", { setInterval, clearInterval });
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
@@ -134,6 +187,14 @@ describe("createMicLevelMeter", () => {
     FakeAudioContext.level = 0.1;
     await wait(200);
     expect(onSample.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it("doesn't take a loud noise without a voice's pitch for speech", async () => {
+    const { onSample } = await openMeter();
+    await wait(200);
+    Object.assign(FakeAudioContext, { level: 0.3, hiss: true });
+    await wait(400);
+    expect(onSample.mock.calls).toEqual([[false], [false], [false]]);
   });
 
   it("opens the microphone once, however often asked", async () => {

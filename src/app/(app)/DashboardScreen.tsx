@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { MissingFolder } from "@/components/folder/MissingFolder";
 import { NewRecordingModal } from "@/components/recordings/NewRecordingModal";
+import { OfflineSpeechDialog } from "@/components/recordings/OfflineSpeechDialog";
 import { UnfinishedRecordings } from "@/components/recordings/UnfinishedRecordings";
 import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
+import type { LiveLanguage } from "@/lib/recording/speechApi";
+import { useOfflineSpeechOffer } from "@/lib/recording/useOfflineSpeechOffer";
 import { recordingHref } from "@/lib/routes";
 import type { NewRecordingInput } from "@/lib/validation";
 import { createFolder } from "@/server/actions/folders";
@@ -27,6 +30,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   const { recordings, folderTree, refreshDashboard } = useUserData();
   const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
+  const offlineSpeech = useOfflineSpeechOffer();
 
   /** Creates a folder in the open one. Resolves with the error to show, or null. */
   const handleCreateFolder = async (name: string) => {
@@ -38,6 +42,8 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
 
   /** Creates a recording and opens the live session. Resolves with the error to show, or null. */
   const handleStartRecording = async (input: NewRecordingInput) => {
+    // Asked first, so that no recording runs behind the question.
+    await offlineSpeech.offer(input.language as LiveLanguage);
     const result = await createRecording(input);
     if (result.error !== undefined) {
       // The folder may have been deleted elsewhere: bring the picker up to date.
@@ -80,6 +86,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
         currentFolderId={folderId}
         onStart={handleStartRecording}
       />
+      <OfflineSpeechDialog {...offlineSpeech.dialog} />
     </>
   );
 }

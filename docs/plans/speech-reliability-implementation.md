@@ -1,14 +1,11 @@
 # Plan: reliable speech recognition
 
-Status: [Phase 1](#phase-1-stall-watchdog) and
-[Phase 2](#phase-2-show-the-gap-tune-safari)'s gap notice are built, and their
-automated checks pass; the manual Chrome run of Phase 1 is still to do.
-[Phase 0](#phase-0-measure) was skipped, so nothing logs recognition events, the
-thresholds are untuned and the second microphone stream is untried in real
-browsers. **Still to do later:** Phase 2's Safari tuning (restart pause and
-thresholds), which needs logs from real Safari lectures; Safari runs with the
-same values as Chrome until then. [Phase 3](#phase-3-chrome-on-device-fallback-only-if-phase-0-says-so)
-depends on those logs too.
+Status: [Phase 1](#phase-1-stall-watchdog),
+[Phase 2](#phase-2-show-the-gap-tune-safari)'s gap notice and
+[Phase 3](#phase-3-chrome-on-device-fallback) are built, and their automated
+checks pass. [Phase 0](#phase-0-measure) was skipped. The manual browser runs and
+the Safari tuning are still to do, together with
+[Phase 4](#phase-4-finish) at the end.
 
 Goal: live transcription loses less text when the browser's speech recognition
 hangs, and the user can see when it did. Recognition stays the browser's own
@@ -27,7 +24,7 @@ See [architecture.md](../architecture.md) for how recording works today and
 | 4 | Speakers | No diarization. A lecture has one main voice. |
 | 5 | Browsers | Chrome must work. Safari should work, with more tolerance for restarts. Firefox 160 and later uses its own on-device engine through the same code. |
 | 6 | Dependencies | None new. |
-| 7 | Cause before cure | Phase 0 measures why recognition stops. Phase 3 is built only if it shows network failures are common. |
+| 7 | Cause before cure | Phase 0 was to measure why recognition stops, and Phase 3 to depend on it. Phase 0 was skipped and Phase 3 built anyway. |
 
 ## Where we start
 
@@ -47,7 +44,9 @@ Our own microphone level shows speech, but the recognizer has delivered no
 result (interim or final) for a while. Silence is not a stall: a quiet room
 produces no results and that is correct.
 
-The level comes from a second microphone stream read through an `AnalyserNode`.
+Speech is a sound louder than the room with the pitch of a voice, so typing and
+knocks don't count. It comes from a second microphone stream read through an
+`AnalyserNode`.
 Nothing is recorded or stored, and nothing leaves the page.
 
 ### What happens on a stall
@@ -118,16 +117,15 @@ silence is not; results resetting the clock; back-off after repeated stalls; a
 stall while stopping or changing language is ignored; no meter means no
 watchdog and no error.
 
-**Done when** those and the full verification pass, and a manual run in Chrome
-shows a stall (forced by blocking the network mid-sentence) is replaced within the
-threshold.
+**Done when** those and the full verification pass. The manual Chrome run is in
+[Phase 4](#phase-4-finish).
 
 ## Phase 2: show the gap, tune Safari
 
 | Area | Change |
 | --- | --- |
 | `RecordingSession.tsx` | Shows a stall gap the way a sleep gap shows today: where it began and how long. |
-| `handleLiveTranscribe.ts` | Safari-specific tuning from the Phase 0 logs: restart pause and thresholds, in one place, with a comment saying why. |
+| `handleLiveTranscribe.ts` | Safari-specific tuning: restart pause and thresholds, in one place, with a comment saying why. Left for [Phase 4](#phase-4-finish). |
 
 The gap is shown on the recording screen only. It isn't written into the saved
 transcript (see [Out of scope](#out-of-scope)).
@@ -138,35 +136,48 @@ repeatedly) if the existing recording stub can fake a stall.
 
 **Done when** those and the full verification pass.
 
-## Phase 3: Chrome on-device fallback (only if Phase 0 says so)
+## Phase 3: Chrome on-device fallback
 
-Build this only if the logs show network failures are a common cause. Chrome's
-server engine stays the default. The on-device engine is a fallback, because it
-needs a language pack and is probably less accurate.
+Chrome's server engine stays the default. The on-device engine is a fallback,
+because it needs a language pack and is probably less accurate.
 
 | Area | Change |
 | --- | --- |
-| `src/lib/recording/onDeviceSpeech.ts` | Feature-detects `SpeechRecognition.available()` and `install()`, with `processLocally`. Returns "not offered" where unsupported. |
-| `handleLiveTranscribe.ts` | After repeated `network` errors, switches to the on-device recognizer if its pack is installed. |
-| `RecordingSession.tsx` | Offers the language-pack download once, in plain words, and says which engine is running. |
+| `src/lib/recording/onDeviceSpeech.ts` | Feature-detects `SpeechRecognition.available()` and `install()`, with `processLocally`. Says "unavailable" where unsupported. |
+| `handleLiveTranscribe.ts` | When the browser goes offline, or after 2 `network` errors with no result between them, switches to the on-device recognizer if its pack is installed. Switches back when the browser is online again, on a language change, or if the on-device engine fails. |
+| `OfflineSpeechDialog.tsx`, `DashboardScreen.tsx` | Before a new recording starts, offers the language-pack download (a dialog; a bottom sheet on phones). Not asked once installed or declined; the refusal is kept on the device, per language. |
+| `RecordingStatus.tsx` | Says when this device is transcribing. |
+
+If only the speech server is unreachable while the browser stays online, no
+`online` event fires, so the recording stays on the device until it ends.
 
 **Tests:** unit tests with a fake `SpeechRecognition`: the switch happens only
 after repeated network errors, only when available, switches back when online, and
-nothing changes where unsupported.
+nothing changes where unsupported. A browser test of the offer and the notice at
+390 px.
 
-**Done when** those and the full verification pass, and a manual run in Chrome
-(offline mid-recording) keeps transcribing.
+**Done when** those and the full verification pass. The manual run is in
+[Phase 4](#phase-4-finish).
 
 ## Phase 4: finish
 
-- **Remove all Phase 0 logging:** delete `speechLog.ts` and its test, every call
-  to it in `handleLiveTranscribe.ts`, `stallWatch.ts`, `recorder.ts` and the
-  other files that write to it, and the `localStorage` flag. Check with
-  `grep -rn speechLog src tests` that nothing is left. Existing `console.warn`
-  calls for failures stay as they were.
-- `docs/agents/recording.md`: the watchdog, the gap notice and, if built, the
-  fallback, in the present tense. It doesn't mention the log. Add new files to the source map in
-  `docs/agents/index.md`.
+Left over from the earlier phases:
+
+- **Chrome, stall:** block the network mid-sentence; the hung recognizer is
+  replaced within the threshold.
+- **Chrome, on-device:** download the pack from the offer, then go offline
+  mid-recording; transcription carries on, and returns to the server when online.
+- **Safari tuning:** restart pause and thresholds, from real Safari lectures. It
+  runs with Chrome's values until then. Without Phase 0's log there is nothing to
+  tune from, so build the log first or tune by hand.
+- The checks under [To verify](#to-verify).
+
+Then:
+
+- **Remove any temporary logging** (`speechLog.ts` and its calls), if it was
+  built for the tuning above.
+- `docs/agents/recording.md` and the source map in `docs/agents/index.md` match
+  the code.
 - No privacy page change: no audio is stored or sent, and the level meter reads
   the microphone only on the device. Re-check this if Phase 1 ends up storing
   anything.

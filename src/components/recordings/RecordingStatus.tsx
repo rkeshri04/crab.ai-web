@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
-import { Coffee, TriangleAlert } from "lucide-react";
+import { Coffee, TriangleAlert, WifiOff } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { describeGap, type RecordingGap } from "@/lib/recording/gap";
+import { describeGap, gapsTitle, type RecordingGap } from "@/lib/recording/gap";
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
 
 const KEEP_OPEN = "Keep this tab visible and the lid open.";
@@ -17,14 +17,16 @@ const SCREEN_TEXT: Record<ScreenAwakeStatus, string> = {
 interface RecordingStatusProps {
   /** Null once the recording has stopped, when sleep no longer matters. */
   screen: ScreenAwakeStatus | null;
+  /** The browser is transcribing on this device, as its speech server can't be reached. */
+  onDevice: boolean;
   gaps: RecordingGap[];
   onDismissGaps: () => void;
   /** Alerts shown above the gaps. */
   children?: ReactNode;
 }
 
-/** Whether the computer is being kept awake, problems, and anything missed while it was recording. */
-export function RecordingStatus({ screen, gaps, onDismissGaps, children }: RecordingStatusProps) {
+/** Whether the computer is being kept awake, which engine is transcribing, problems, and anything missed while it was recording. */
+export function RecordingStatus({ screen, onDevice, gaps, onDismissGaps, children }: RecordingStatusProps) {
   const Icon = screen === "unavailable" ? TriangleAlert : Coffee;
 
   return (
@@ -36,6 +38,15 @@ export function RecordingStatus({ screen, gaps, onDismissGaps, children }: Recor
             {SCREEN_TEXT[screen]}
           </p>
         )}
+        {/* Always there: screen readers announce changes to a live region, not its arrival. */}
+        <div role="status" className="text-sm text-muted-foreground empty:!m-0">
+          {onDevice && (
+            <p className="flex items-center justify-center gap-2">
+              <WifiOff className="w-4 h-4 shrink-0" aria-hidden />
+              Can&apos;t reach the speech service, so this device is transcribing. It may be less accurate.
+            </p>
+          )}
+        </div>
         {children}
         {gaps.length > 0 && <MissingParts gaps={gaps} onDismiss={onDismissGaps} />}
       </div>
@@ -54,7 +65,7 @@ function MissingParts({ gaps, onDismiss }: { gaps: RecordingGap[]; onDismiss: ()
   return (
     <Alert role="group" aria-labelledby={titleId} variant="destructive" className="bg-card">
       <div role="alert">
-        <AlertTitle id={titleId}>Part of this recording is missing</AlertTitle>
+        <AlertTitle id={titleId}>{gapsTitle(gaps)}</AlertTitle>
         <AlertDescription>Recording has carried on.</AlertDescription>
       </div>
       <AlertDescription className="flex flex-wrap items-end justify-between gap-3">

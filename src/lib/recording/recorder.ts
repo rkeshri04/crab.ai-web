@@ -42,6 +42,8 @@ export interface RecorderOptions {
   onGap: (gap: RecordingGap) => void;
   /** Speech isn't being transcribed, for this reason, or (null) is again. */
   onSpeechProblem: (problem: SpeechProblem | "unsupported" | null) => void;
+  /** Speech is being transcribed on this device, as the browser's server can't be reached. */
+  onOnDevice: (onDevice: boolean) => void;
   /** Whether the text is also being kept on this device. */
   onLocalCopy: (kept: boolean) => void;
 }
@@ -63,7 +65,7 @@ export interface Recorder {
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
 export function startRecorder(options: RecorderOptions): Recorder | null {
-  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onLocalCopy } = options;
+  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onLocalCopy } = options;
   const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
   const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
@@ -84,6 +86,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     // Opened only now, so the meter never asks for the microphone a second time.
     onListening: meter.open,
     onStall: (fromMs, toMs) => reportGap("stall", fromMs, toMs),
+    onEngine: onOnDevice,
   });
   if (!transcription) {
     onSpeechProblem("unsupported");
@@ -116,12 +119,14 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   };
   const flushNow = () => void transcription.flush();
   const reconnected = () => {
-    transcription.retry();
+    transcription.reconnected();
     void syncInBackground();
   };
+  const disconnected = () => transcription.disconnected();
   document.addEventListener("visibilitychange", flushIfHidden);
   window.addEventListener("pagehide", flushNow);
   window.addEventListener("online", reconnected);
+  window.addEventListener("offline", disconnected);
 
   /** The recording's length, fixed when it stops. */
   let stoppedSeconds: number | null = null;
@@ -133,6 +138,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     document.removeEventListener("visibilitychange", flushIfHidden);
     window.removeEventListener("pagehide", flushNow);
     window.removeEventListener("online", reconnected);
+    window.removeEventListener("offline", disconnected);
     stoppedSeconds ??= elapsedSeconds(startMs, Date.now());
     await transcription!.stop();
   }

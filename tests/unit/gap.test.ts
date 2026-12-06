@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeGap, toGap } from "@/lib/recording/gap";
+import { describeGap, toGap, gapsTitle } from "@/lib/recording/gap";
 
 describe("toGap", () => {
   it("says where in the recording it began and how long it lasted", () => {
@@ -32,5 +32,17 @@ describe("describeGap", () => {
     [4_500, "75 min"],
   ])("words %i s as %s", (durationSeconds, length) => {
     expect(describeGap({ cause: "stall", atSeconds: 0, durationSeconds })).toContain(`About ${length} at`);
+  });
+});
+
+describe("gapsTitle", () => {
+  const gap = (cause: "sleep" | "stall") => ({ cause, atSeconds: 0, durationSeconds: 5 });
+
+  it("only says something may be missing when recognition merely seemed to hang", () => {
+    expect(gapsTitle([gap("stall"), gap("stall")])).toBe("Part of this recording may be missing");
+  });
+
+  it("says it is missing once the computer has slept", () => {
+    expect(gapsTitle([gap("stall"), gap("sleep")])).toBe("Part of this recording is missing");
   });
 });

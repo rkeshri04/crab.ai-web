@@ -24,6 +24,12 @@ const CAUSES: Record<GapCause, string> = {
   stall: "speech recognition stopped responding",
 };
 
+/** A hang is only inferred from the microphone, so on its own it may have cost nothing. */
+export function gapsTitle(gaps: RecordingGap[]): string {
+  const certain = gaps.some((gap) => gap.cause === "sleep");
+  return `Part of this recording ${certain ? "is" : "may be"} missing`;
+}
+
 /** "About": neither cause can say exactly which word was the last one heard. */
 export function describeGap({ cause, atSeconds, durationSeconds }: RecordingGap): string {
   const length = durationSeconds < 60 ? `${durationSeconds} seconds` : `${Math.round(durationSeconds / 60)} min`;

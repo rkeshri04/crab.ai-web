@@ -3,6 +3,7 @@ import {
   handleLiveTranscribe,
   LAST_WORDS_TIMEOUT_MS,
   MAX_RETRY_MS,
+  NETWORK_ERRORS_BEFORE_ON_DEVICE,
   WORKING_AFTER_MS,
   type SpeechProblem,
 } from "@/lib/recording/handleLiveTranscribe";
@@ -24,6 +25,7 @@ class FakeRecognition {
   continuous = false;
   interimResults = false;
   onaudiostart: Handler = null;
+  processLocally?: boolean;
   onresult: Handler<unknown> = null;
   onerror: Handler<{ error: string }> = null;
   onend: Handler = null;
@@ -79,6 +81,7 @@ function setup() {
   let shown = "";
   const onStall = vi.fn();
   const onListening = vi.fn();
+  const engines: boolean[] = [];
   const session = handleLiveTranscribe({
     language: "en",
     saveSegment: async (segment) => void saved.push(segment),
@@ -87,9 +90,10 @@ function setup() {
     onProblem: (problem) => problems.push(problem),
     onStall,
     onListening,
+    onEngine: (onDevice) => engines.push(onDevice),
   })!;
   const text = () => saved.map((s) => s.text).join(" | ");
-  return { session, saved, problems, text, onStall, onListening, shown: () => shown };
+  return { session, saved, problems, text, onStall, onListening, engines, shown: () => shown };
 }
 
 /** Runs `pending` to completion under fake timers. */
@@ -366,5 +370,205 @@ describe("a recognizer that hangs", () => {
     expect(onListening).not.toHaveBeenCalled();
     latest().onaudiostart!();
     expect(onListening).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("falling back to on-device recognition", () => {
+  const available = vi.fn<(options: unknown) => Promise<string>>();
+  class OnDeviceRecognition extends FakeRecognition {
+    static available = available;
+    static install = vi.fn(async () => true);
+  }
+
+  beforeEach(() => {
+    available.mockReset().mockResolvedValue("available");
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: OnDeviceRecognition });
+  });
+
+  /** Fails as often as it takes to look for another engine, and lets the switch happen. */
+  async function loseTheServer() {
+    for (let i = 0; i < NETWORK_ERRORS_BEFORE_ON_DEVICE; i++) {
+      latest().fail("network");
+      await wait(i === NETWORK_ERRORS_BEFORE_ON_DEVICE - 1 ? 0 : MAX_RETRY_MS);
+    }
+  }
+
+  it("switches only after repeated network errors, and says so", async () => {
+    const { engines, problems } = setup();
+    latest().fail("network");
+    await wait(1_000);
+    expect(latest().processLocally).toBeUndefined();
+    expect(available).not.toHaveBeenCalled();
+
+    latest().fail("network");
+    await wait(0);
+    expect(latest().processLocally).toBe(true);
+    expect(available).toHaveBeenCalledWith({ langs: ["en-US"], processLocally: true });
+    expect(engines).toEqual([true]);
+    expect(problems).toEqual(["network", null]);
+    // The retry that was waiting doesn't add a second recognizer.
+    await wait(MAX_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(3);
+  });
+
+  it("forgets earlier errors once results arrive", async () => {
+    const { engines } = setup();
+    latest().fail("network");
+    await wait(1_000);
+    latest().say("the server is fine");
+    latest().fail("network");
+    await wait(MAX_RETRY_MS);
+    expect(engines).toEqual([]);
+  });
+
+  it.each(["downloadable", "downloading", "unavailable"])("keeps retrying the server when the pack is %s", async (state) => {
+    available.mockResolvedValue(state);
+    const { engines, problems } = setup();
+    await loseTheServer();
+    await wait(MAX_RETRY_MS);
+    expect(latest().processLocally).toBeUndefined();
+    expect(FakeRecognition.all).toHaveLength(NETWORK_ERRORS_BEFORE_ON_DEVICE + 1);
+    expect(engines).toEqual([]);
+    expect(problems[0]).toBe("network");
+  });
+
+  it("changes nothing in a browser without on-device recognition", async () => {
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: FakeRecognition });
+    const { engines } = setup();
+    await loseTheServer();
+    await wait(MAX_RETRY_MS);
+    expect(latest().processLocally).toBeUndefined();
+    expect(engines).toEqual([]);
+  });
+
+  it("stays on the device when its recognizer ends by itself", async () => {
+    setup();
+    await loseTheServer();
+    latest().onend!();
+    await wait(100);
+    expect(latest().processLocally).toBe(true);
+  });
+
+  it("goes back to the server when online, keeping the last words", async () => {
+    const { session, engines, text } = setup();
+    await loseTheServer();
+    FakeRecognition.lastWords = "said while offline";
+    session.reconnected();
+    await wait(1_000);
+    await session.flush();
+    expect(latest().processLocally).toBeUndefined();
+    expect(engines).toEqual([true, false]);
+    expect(text()).toBe("said while offline");
+  });
+
+  it("tries the server at once when online and not on the device", async () => {
+    const { session } = setup();
+    latest().fail("network");
+    session.reconnected();
+    expect(FakeRecognition.all).toHaveLength(2);
+  });
+
+  it("goes back to the server, for good, when the on-device engine fails", async () => {
+    const { engines, problems } = setup();
+    await loseTheServer();
+    latest().fail("language-not-supported");
+    await wait(1_000);
+    expect(latest().processLocally).toBeUndefined();
+    expect(problems.at(-1)).toBe("failed");
+    await loseTheServer();
+    await wait(MAX_RETRY_MS);
+    expect(engines).toEqual([true, false]);
+  });
+
+  it("stays on the device through a microphone problem", async () => {
+    const { engines, problems } = setup();
+    await loseTheServer();
+    latest().fail("audio-capture");
+    await wait(1_000);
+    expect(latest().processLocally).toBe(true);
+    expect(engines).toEqual([true]);
+    expect(problems.at(-1)).toBe("no-microphone");
+  });
+
+  it("starts the next language on the server", async () => {
+    const { session, engines } = setup();
+    await loseTheServer();
+    await finish(session.changeLanguage("fr"));
+    expect(latest().lang).toBe("fr-FR");
+    expect(latest().processLocally).toBeUndefined();
+    expect(engines).toEqual([true, false]);
+  });
+
+  it("doesn't switch after the recording has stopped", async () => {
+    let answer: (state: string) => void = () => {};
+    available.mockReturnValue(new Promise<string>((resolve) => (answer = resolve)));
+    const { session, engines } = setup();
+    await loseTheServer();
+    await finish(session.stop());
+    const count = FakeRecognition.all.length;
+    answer("available");
+    await wait(MAX_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(count);
+    expect(engines).toEqual([]);
+  });
+});
+
+describe("going offline", () => {
+  const available = vi.fn<(options: unknown) => Promise<string>>();
+  class OnDeviceRecognition extends FakeRecognition {
+    static available = available;
+    static install = vi.fn(async () => true);
+  }
+
+  beforeEach(() => {
+    available.mockReset().mockResolvedValue("available");
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: OnDeviceRecognition });
+  });
+
+  it("moves to the device at once, without waiting for errors, keeping unfinished words", async () => {
+    const { session, engines, text } = setup();
+    latest().say("mid sentence", false);
+    session.disconnected();
+    await wait(0);
+    await session.flush();
+    expect(latest().processLocally).toBe(true);
+    expect(engines).toEqual([true]);
+    expect(text()).toBe("mid sentence");
+  });
+
+  it("changes nothing when the pack isn't installed", async () => {
+    available.mockResolvedValue("downloadable");
+    const { session, engines } = setup();
+    session.disconnected();
+    await wait(0);
+    expect(FakeRecognition.all).toHaveLength(1);
+    expect(engines).toEqual([]);
+  });
+
+  it("doesn't switch if the network returns while it is checking", async () => {
+    const { session, engines } = setup();
+    session.disconnected();
+    session.reconnected();
+    await wait(0);
+    expect(engines).toEqual([]);
+  });
+
+  it("stays on the device after a language change", async () => {
+    const { session, engines } = setup();
+    session.disconnected();
+    await wait(0);
+    await finish(session.changeLanguage("fr"));
+    expect(latest().lang).toBe("fr-FR");
+    expect(latest().processLocally).toBe(true);
+    expect(engines).toEqual([true, false, true]);
+  });
+
+  it("leaves a blocked microphone for the user to fix", async () => {
+    const { session, engines } = setup();
+    latest().fail("not-allowed");
+    session.disconnected();
+    await wait(0);
+    expect(FakeRecognition.all).toHaveLength(1);
+    expect(engines).toEqual([]);
   });
 });

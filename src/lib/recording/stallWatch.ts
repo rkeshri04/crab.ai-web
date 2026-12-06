@@ -3,15 +3,18 @@
 // or reporting an error. Silence is not a stall.
 
 /**
- * This much speech without a single result is a stall. Only loud moments count,
- * so it is roughly 8 to 10 seconds of talking; results normally arrive within 2.
+ * This much speech without a single result is a stall. Only voiced moments count,
+ * so it is 10 seconds of talking or more; results normally arrive within 2.
  * Not yet tuned against real lectures.
  */
 export const STALL_SPEECH_MS = 5_000;
 /** A pause this long starts the count over, so scattered noises never add up. */
 export const QUIET_RESET_MS = 5_000;
-/** The most one sample counts for, as a slowed or frozen page samples rarely. */
-const MAX_SAMPLE_MS = 1_000;
+/**
+ * The most one sample counts for. A hidden or frozen page samples rarely, and one
+ * reading says nothing about the time since the last.
+ */
+const MAX_SAMPLE_MS = 200;
 
 export interface StallWatch {
   /**

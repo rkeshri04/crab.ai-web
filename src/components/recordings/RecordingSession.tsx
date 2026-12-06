@@ -49,6 +49,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
   const [gaps, setGaps] = useState<RecordingGap[]>([]);
   const [speechProblem, setSpeechProblem] = useState<SpeechProblem | "unsupported" | null>(null);
   const [noLocalCopy, setNoLocalCopy] = useState(false);
+  const [onDevice, setOnDevice] = useState(false);
   const leaveGuard = useLeaveGuard();
 
   // Read from the clock, not counted: timers pause during sleep and slow down in
@@ -83,6 +84,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         onScreenAwake: setScreenAwake,
         onGap: (gap) => setGaps((earlier) => [...earlier, gap]),
         onSpeechProblem: setSpeechProblem,
+        onOnDevice: setOnDevice,
         onLocalCopy: (kept) => setNoLocalCopy(!kept),
       });
     }
@@ -154,7 +156,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         onLanguageChange={handleLanguageChange}
       />
       <div className="flex-1 min-h-0 flex flex-col dotted-background">
-        <RecordingStatus screen={idle ? null : screenAwake} gaps={gaps} onDismissGaps={() => setGaps([])}>
+        <RecordingStatus screen={idle ? null : screenAwake} onDevice={onDevice && !idle} gaps={gaps} onDismissGaps={() => setGaps([])}>
           <RecordingProblems
             speech={stopped ? null : speechProblem}
             noLocalCopy={noLocalCopy}
