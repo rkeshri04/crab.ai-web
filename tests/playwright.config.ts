@@ -25,7 +25,7 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   outputDir: path.join(OUTPUT, "results"),
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  workers: process.env.CI ? 2 : 2,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { open: "never", outputFolder: path.join(OUTPUT, "report") }]],
   timeout: 45_000,
@@ -39,6 +39,9 @@ export default defineConfig({
     locale: "en-US",
     colorScheme: "light",
     trace: "retain-on-failure",
+    launchOptions: {
+      args: ["--disable-dev-shm-usage", "--disable-gpu"],
+    },
   },
   projects: [
     // Signs each test user in once and saves the session (see e2e/auth.setup.ts).
