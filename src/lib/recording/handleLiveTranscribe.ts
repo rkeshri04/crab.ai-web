@@ -1,7 +1,9 @@
 // Live transcription with the Web Speech API. Final text is saved in small timed
 // segments every few seconds. A recognizer that ends is replaced; one that fails
-// is reported, and retried unless only the user can fix it.
+// is reported, and retried unless only the user can fix it. One that hangs while
+// the microphone hears speech is replaced too.
 
+import { createStallWatch } from "./stallWatch";
 import { createTranscriptBuffer, type TranscriptSegment } from "./transcriptBuffer";
 
 export type LiveLanguage = "en" | "es" | "fr" | "de" | "ja";
@@ -58,6 +60,10 @@ export interface LiveTranscribeOptions {
   onTextUpdate: (text: string) => void;
   /** Speech stopped being transcribed for this reason, or (null) is working again. */
   onProblem: (problem: SpeechProblem | null) => void;
+  /** The recognizer is running and hearing the microphone, so access to it is granted. */
+  onListening?: () => void;
+  /** The recognizer hung and is being replaced; speech between these times is missing. */
+  onStall?: (fromMs: number, toMs: number) => void;
 }
 
 export interface LiveTranscribeSession {
@@ -73,6 +79,8 @@ export interface LiveTranscribeSession {
    * it hadn't finalized are kept, as heard at `heardUntilMs`.
    */
   restart: (heardUntilMs: number) => void;
+  /** Whether the microphone hears speech right now. Without these, hangs go unnoticed. */
+  micSample: (speech: boolean) => void;
 }
 
 /** The parts of the Web Speech API's SpeechRecognition this module uses (not in TypeScript's DOM types). */
@@ -92,7 +100,7 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 /** Starts listening, or returns null when the browser has no speech recognition. */
 export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTranscribeSession | null {
-  const { saveSegment, onFlush, onTextUpdate, onProblem } = options;
+  const { saveSegment, onFlush, onTextUpdate, onProblem, onListening, onStall } = options;
 
   const speechWindow = window as unknown as {
     SpeechRecognition?: SpeechRecognitionConstructor;
@@ -111,6 +119,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   // Segment times continue from where the earlier part ended.
   const unsaved = createTranscriptBuffer(Date.now() - (options.earlier?.seconds ?? 0) * 1000);
   let flushing: Promise<void> = Promise.resolve();
+  const stallWatch = createStallWatch();
 
   /** The running recognizer, if any. */
   let recognition: SpeechRecognitionLike | null = null;
@@ -156,7 +165,12 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     nextStart = setTimeout(start, delayMs);
   }
 
-  const retryLater = () => scheduleStart(Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures++));
+  /** Starts again after a pause that grows with each failure in a row, and returns that pause. */
+  function retryLater() {
+    const delayMs = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures++);
+    scheduleStart(delayMs);
+    return delayMs;
+  }
 
   /** Lets go of the running recognizer; its late events are ignored. */
   function detach() {
@@ -179,6 +193,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
     rec.onaudiostart = () => {
       if (problem === "mic-blocked" || problem === "no-microphone") working();
+      onListening?.();
     };
 
     rec.onresult = (event) => {
@@ -197,6 +212,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       }
 
       working();
+      stallWatch.reset();
       if (newFinalText.trim() || interimTranscript.trim()) unsaved.heard(Date.now());
       if (newFinalText.trim()) keepFinal(newFinalText, Date.now());
 
@@ -229,6 +245,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       return;
     }
     recognition = rec;
+    stallWatch.reset();
     if (problem) workingCheck = setTimeout(working, WORKING_AFTER_MS);
   }
 
@@ -330,9 +347,22 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     start();
   };
 
+  const micSample = (speech: boolean) => {
+    // Nothing to judge while no recognizer is meant to be delivering results.
+    if (held || stopped || !recognition) return;
+    const now = Date.now();
+    const stalledSince = stallWatch.sample(speech, now);
+    if (stalledSince === null) return;
+    console.warn("Speech recognition stopped responding; replacing it.");
+    abort(stalledSince);
+    // Not at once: a recognizer started right after a hung one often hangs too.
+    const delayMs = retryLater();
+    onStall?.(stalledSince, now + delayMs);
+  };
+
   // boot the recognition + periodic flusher immediately
   start();
   const flushIntervalId = window.setInterval(() => void flush(), FLUSH_INTERVAL_MS);
 
-  return { stop, changeLanguage, flush, retry, restart };
+  return { stop, changeLanguage, flush, retry, restart, micSample };
 }

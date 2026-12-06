@@ -26,7 +26,7 @@ interface RecordingStatusProps {
   children?: ReactNode;
 }
 
-/** Whether the computer is being kept awake, problems, and anything missed because it slept. */
+/** Whether the computer is being kept awake, problems, and anything missed while it was recording. */
 export function RecordingStatus({ screen, gaps, onDismissGaps, children }: RecordingStatusProps) {
   const Icon = screen === "unavailable" ? TriangleAlert : Coffee;
 
@@ -45,7 +45,7 @@ export function RecordingStatus({ screen, gaps, onDismissGaps, children }: Recor
             <AlertTitle>Part of this recording is missing</AlertTitle>
             <AlertDescription className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p>The computer slept or the page was paused. Recording has carried on.</p>
+                <p>The computer slept, the page was paused or speech recognition stopped responding. Recording has carried on.</p>
                 <ul>
                   {gaps.map((gap, index) => (
                     <li key={index}>

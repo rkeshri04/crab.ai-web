@@ -1,11 +1,12 @@
-// A live recording: speech recognition, the local queue, the upload to the
-// server, and keeping the computer awake.
+// A live recording: speech recognition and the watch for it hanging, the local
+// queue, the upload to the server, and keeping the computer awake.
 
 import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
 import { handleLiveTranscribe, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
 import { localChunkStore } from "./indexedDb";
+import { createMicLevelMeter } from "./micLevel";
 import { holdRecordingLock } from "./recordingLock";
 import { createRecordingStore } from "./recordingStore";
 import { keepScreenAwake, type ScreenAwakeStatus } from "./screenWakeLock";
@@ -24,7 +25,7 @@ export interface ResumePoint {
   transcript: string;
 }
 
-/** A stretch in which nothing was transcribed because the page wasn't running. */
+/** A stretch in which nothing was transcribed: the page wasn't running, or recognition hung. */
 export interface RecordingGap {
   /** Seconds into the recording where it began. */
   atSeconds: number;
@@ -43,7 +44,7 @@ export interface RecorderOptions {
   onTextUpdate: (text: string) => void;
   /** Whether the screen is being kept awake. */
   onScreenAwake: (status: ScreenAwakeStatus) => void;
-  /** The computer slept or the page was frozen; recording has carried on since. */
+  /** The computer slept, the page was frozen or recognition hung; recording has carried on since. */
   onGap: (gap: RecordingGap) => void;
   /** Speech isn't being transcribed, for this reason, or (null) is again. */
   onSpeechProblem: (problem: SpeechProblem | "unsupported" | null) => void;
@@ -75,6 +76,10 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   const syncInBackground = () =>
     sync().catch((error: unknown) => console.warn("Couldn't upload the transcript yet; will retry.", error));
 
+  const reportGap = (fromMs: number, toMs: number) =>
+    onGap({ atSeconds: elapsedSeconds(startMs, fromMs), durationSeconds: Math.round((toMs - fromMs) / 1000) });
+  const meter = createMicLevelMeter((speech) => transcription?.micSample(speech));
+
   const transcription = handleLiveTranscribe({
     language,
     earlier: resume,
@@ -83,6 +88,9 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     onFlush: () => void syncInBackground(),
     onTextUpdate,
     onProblem: onSpeechProblem,
+    // Opened only now, so the meter never asks for the microphone a second time.
+    onListening: meter.open,
+    onStall: reportGap,
   });
   if (!transcription) {
     onSpeechProblem("unsupported");
@@ -106,7 +114,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     transcription.restart(fromMs);
     void transcription.flush();
     beat(); // tell other devices at once that this recording is still going
-    onGap({ atSeconds: elapsedSeconds(startMs, fromMs), durationSeconds: Math.round((toMs - fromMs) / 1000) });
+    reportGap(fromMs, toMs);
   });
 
   // A hidden page may be closed or frozen without further warning.
@@ -127,6 +135,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
 
   async function stopListening() {
     stopWatching();
+    meter.close();
     releaseScreen();
     document.removeEventListener("visibilitychange", flushIfHidden);
     window.removeEventListener("pagehide", flushNow);

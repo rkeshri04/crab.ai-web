@@ -1,7 +1,12 @@
 # Plan: reliable speech recognition
 
-Status: **not started**. Nothing in this plan is built. [Phase 0](#phase-0-measure)
-is next.
+Status: [Phase 1](#phase-1-stall-watchdog) is built, ahead of Phase 0, and its
+automated checks pass; the manual Chrome run is still to do.
+[Phase 0](#phase-0-measure) is next. Until it is done, the thresholds are untuned,
+the second microphone stream is untried in real browsers, and nothing writes the
+stall to a log (Phase 0 adds that call along with the log). The gap notice names
+speech recognition among the possible causes; telling the causes apart is left to
+Phase 2.
 
 Goal: live transcription loses less text when the browser's speech recognition
 hangs, and the user can see when it did. Recognition stays the browser's own

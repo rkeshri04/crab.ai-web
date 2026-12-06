@@ -85,3 +85,43 @@ test("a browser without speech recognition says so instead of pretending to reco
   await alert.getByRole("button", { name: "Back to dashboard" }).click();
   await expect(page).toHaveURL("/");
 });
+
+test("speech recognition that stops responding is replaced, and the gap is shown", async ({ page }) => {
+  await login(page, "uma");
+  const title = await startRecording(page, "Hung recognizer");
+  // A microphone that keeps hearing someone talk, with the short dips of speech.
+  await page.evaluate(() => {
+    const mic = { open: 0 };
+    const track = { stop: () => void mic.open--, addEventListener: () => {} };
+    navigator.mediaDevices.getUserMedia = async () => {
+      mic.open++;
+      return { getTracks: () => [track] } as unknown as MediaStream;
+    };
+    let reads = 0;
+    class TalkingContext {
+      state = "running";
+      createAnalyser = () => ({ fftSize: 32, getFloatTimeDomainData: (samples: Float32Array) => samples.fill(reads++ % 5 ? 0.2 : 0.002) });
+      createMediaStreamSource = () => ({ connect: () => {} });
+      resume = async () => {};
+      close = async () => {};
+    }
+    Object.assign(window, { __mic: mic, AudioContext: TalkingContext });
+  });
+  await say(page, "then the recognizer", false);
+  const before = await recognizers(page);
+  await page.evaluate(() => (window as unknown as { __speech: { active: { onaudiostart(): void } } }).__speech.active.onaudiostart());
+
+  // The page's clock stands still in tests, so it is moved on while the meter samples.
+  let now = await page.evaluate(() => Date.now());
+  const gap = problem(page, "Part of this recording is missing");
+  await expect(async () => {
+    await page.clock.setFixedTime((now += 500));
+    await expect(gap).toBeVisible({ timeout: 250 });
+  }).toPass({ intervals: [0], timeout: 30_000 });
+
+  await expect.poll(() => recognizers(page)).toBe(before + 1);
+  await say(page, "carried on");
+  await stopAndSave(page, ids.uma.folder);
+  expect((await stored(title)).chunks.join(" ")).toMatch(/then the recognizer.*carried on/);
+  expect(await page.evaluate(() => (window as unknown as { __mic: { open: number } }).__mic.open)).toBe(0);
+});
