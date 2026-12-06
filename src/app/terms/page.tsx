@@ -42,6 +42,13 @@ const SECTIONS: LegalSection[] = [
     ],
   },
   {
+    id: "live-transcription",
+    title: "Live transcription",
+    body: [
+      "Live transcription uses your browser's speech recognition, which Crab.ai does not control. Depending on your browser and settings, your audio may be sent to the browser's provider (for example, Google for Chrome) to be turned into text, under that provider's terms. Crab.ai does not receive or store the audio.",
+    ],
+  },
+  {
     id: "ai-output",
     title: "AI-generated output",
     body: [
@@ -76,7 +83,7 @@ export default function TermsPage() {
     <LegalPage
       title="Terms of Service"
       summary="The rules for using Crab.ai. Please read them carefully: by using the Service, you agree to them."
-      lastUpdated="December 1, 2026"
+      lastUpdated="December 6, 2026"
       sections={SECTIONS}
       related={{ href: "/privacy", label: "Privacy Policy" }}
     />

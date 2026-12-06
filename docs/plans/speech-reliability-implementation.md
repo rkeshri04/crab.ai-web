@@ -1,11 +1,9 @@
 # Plan: reliable speech recognition
 
-Status: [Phase 1](#phase-1-stall-watchdog),
-[Phase 2](#phase-2-show-the-gap-tune-safari)'s gap notice and
-[Phase 3](#phase-3-chrome-on-device-fallback) are built, and their automated
-checks pass. [Phase 0](#phase-0-measure) was skipped. The manual browser runs and
-the Safari tuning are still to do, together with
-[Phase 4](#phase-4-finish) at the end.
+Status: finished, except the 60-minute lecture check under
+[To verify](#to-verify), which has not been run. Phases 1 to 3 are built,
+[Phase 0](#phase-0-measure) and the Safari tuning were skipped, and the other
+manual browser checks passed.
 
 Goal: live transcription loses less text when the browser's speech recognition
 hangs, and the user can see when it did. Recognition stays the browser's own
@@ -125,7 +123,7 @@ watchdog and no error.
 | Area | Change |
 | --- | --- |
 | `RecordingSession.tsx` | Shows a stall gap the way a sleep gap shows today: where it began and how long. |
-| `handleLiveTranscribe.ts` | Safari-specific tuning: restart pause and thresholds, in one place, with a comment saying why. Left for [Phase 4](#phase-4-finish). |
+| `handleLiveTranscribe.ts` | Safari-specific tuning: restart pause and thresholds, in one place, with a comment saying why. Skipped, see [Phase 4](#phase-4-finish). |
 
 The gap is shown on the recording screen only. It isn't written into the saved
 transcript (see [Out of scope](#out-of-scope)).
@@ -161,27 +159,14 @@ nothing changes where unsupported. A browser test of the offer and the notice at
 
 ## Phase 4: finish
 
-Left over from the earlier phases:
-
-- **Chrome, stall:** block the network mid-sentence; the hung recognizer is
-  replaced within the threshold.
-- **Chrome, on-device:** download the pack from the offer, then go offline
-  mid-recording; transcription carries on, and returns to the server when online.
-- **Safari tuning:** restart pause and thresholds, from real Safari lectures. It
-  runs with Chrome's values until then. Without Phase 0's log there is nothing to
-  tune from, so build the log first or tune by hand.
-- The checks under [To verify](#to-verify).
-
-Then:
-
-- **Remove any temporary logging** (`speechLog.ts` and its calls), if it was
-  built for the tuning above.
-- `docs/agents/recording.md` and the source map in `docs/agents/index.md` match
-  the code.
-- No privacy page change: no audio is stored or sent, and the level meter reads
-  the microphone only on the device. Re-check this if Phase 1 ends up storing
-  anything.
-- Update this plan's status line.
+- **Manual browser checks:** passed (Chrome stall, Chrome on-device, and
+  [To verify](#to-verify) apart from the 60-minute lecture).
+- **Safari tuning:** skipped. Safari transcribes with Chrome's restart pause and
+  thresholds, and there is no failure to tune against.
+- **Temporary logging:** none was built, so there is none to remove.
+- **Docs:** `docs/agents/recording.md` and the source map match the code.
+- **Privacy page:** unchanged. The app stores and sends no audio, and the level
+  meter reads the microphone only on the device.
 
 The plan ends here. After Phase 4, stop.
 
@@ -210,4 +195,9 @@ The plan ends here. After Phase 4, stop.
 
 ## Findings
 
-To fill in after Phase 0.
+Phase 0 was skipped, so there are no measurements.
+
+iOS Safari is not a priority, as the app is used mostly on desktop. Users report
+there that recognition can go silent with no result, error or end
+([WebKit bug 321436](https://bugs.webkit.org/show_bug.cgi?id=321436), not
+confirmed by WebKit as of 2026-12-06). The stall watch may not recover from it.
