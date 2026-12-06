@@ -1,12 +1,14 @@
 # Plan: reliable speech recognition
 
-Status: [Phase 1](#phase-1-stall-watchdog) is built, ahead of Phase 0, and its
-automated checks pass; the manual Chrome run is still to do.
-[Phase 0](#phase-0-measure) is next. Until it is done, the thresholds are untuned,
-the second microphone stream is untried in real browsers, and nothing writes the
-stall to a log (Phase 0 adds that call along with the log). The gap notice names
-speech recognition among the possible causes; telling the causes apart is left to
-Phase 2.
+Status: [Phase 1](#phase-1-stall-watchdog) and
+[Phase 2](#phase-2-show-the-gap-tune-safari)'s gap notice are built, and their
+automated checks pass; the manual Chrome run of Phase 1 is still to do.
+[Phase 0](#phase-0-measure) was skipped, so nothing logs recognition events, the
+thresholds are untuned and the second microphone stream is untried in real
+browsers. **Still to do later:** Phase 2's Safari tuning (restart pause and
+thresholds), which needs logs from real Safari lectures; Safari runs with the
+same values as Chrome until then. [Phase 3](#phase-3-chrome-on-device-fallback-only-if-phase-0-says-so)
+depends on those logs too.
 
 Goal: live transcription loses less text when the browser's speech recognition
 hangs, and the user can see when it did. Recognition stays the browser's own

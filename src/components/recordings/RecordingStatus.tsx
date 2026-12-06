@@ -1,10 +1,9 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Coffee, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { RecordingGap } from "@/lib/recording/recorder";
+import { describeGap, type RecordingGap } from "@/lib/recording/gap";
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
-import { formatTime } from "@/lib/utils";
 
 const KEEP_OPEN = "Keep this tab visible and the lid open.";
 
@@ -14,8 +13,6 @@ const SCREEN_TEXT: Record<ScreenAwakeStatus, string> = {
   off: KEEP_OPEN,
   unavailable: `Couldn't keep the screen awake: stop your computer from sleeping yourself. ${KEEP_OPEN}`,
 };
-
-const formatGap = (seconds: number) => (seconds < 60 ? `${seconds} seconds` : `${Math.round(seconds / 60)} min`);
 
 interface RecordingStatusProps {
   /** Null once the recording has stopped, when sleep no longer matters. */
@@ -40,27 +37,37 @@ export function RecordingStatus({ screen, gaps, onDismissGaps, children }: Recor
           </p>
         )}
         {children}
-        {gaps.length > 0 && (
-          <Alert variant="destructive" className="bg-card">
-            <AlertTitle>Part of this recording is missing</AlertTitle>
-            <AlertDescription className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p>The computer slept, the page was paused or speech recognition stopped responding. Recording has carried on.</p>
-                <ul>
-                  {gaps.map((gap, index) => (
-                    <li key={index}>
-                      About {formatGap(gap.durationSeconds)} at {formatTime(gap.atSeconds)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <Button variant="outline" size="sm" onClick={onDismissGaps}>
-                Dismiss
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
+        {gaps.length > 0 && <MissingParts gaps={gaps} onDismiss={onDismissGaps} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * What the transcript lacks. Only the heading is announced, once: a recognizer
+ * that keeps hanging adds a line each time, which would otherwise be read again
+ * and again over the lecture.
+ */
+function MissingParts({ gaps, onDismiss }: { gaps: RecordingGap[]; onDismiss: () => void }) {
+  const titleId = useId();
+
+  return (
+    <Alert role="group" aria-labelledby={titleId} variant="destructive" className="bg-card">
+      <div role="alert">
+        <AlertTitle id={titleId}>Part of this recording is missing</AlertTitle>
+        <AlertDescription>Recording has carried on.</AlertDescription>
+      </div>
+      <AlertDescription className="flex flex-wrap items-end justify-between gap-3">
+        {/* Scrolls, so a long list can't push the transcript off a small screen. */}
+        <ul aria-label="Missing parts" tabIndex={0} className="max-h-24 min-w-0 flex-1 basis-60 overflow-y-auto">
+          {gaps.map((gap, index) => (
+            <li key={index}>{describeGap(gap)}</li>
+          ))}
+        </ul>
+        <Button variant="outline" size="sm" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </AlertDescription>
+    </Alert>
   );
 }

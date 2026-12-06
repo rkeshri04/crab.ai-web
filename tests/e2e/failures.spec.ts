@@ -87,6 +87,7 @@ test("a browser without speech recognition says so instead of pretending to reco
 });
 
 test("speech recognition that stops responding is replaced, and the gap is shown", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "uma");
   const title = await startRecording(page, "Hung recognizer");
   // A microphone that keeps hearing someone talk, with the short dips of speech.
@@ -113,13 +114,31 @@ test("speech recognition that stops responding is replaced, and the gap is shown
 
   // The page's clock stands still in tests, so it is moved on while the meter samples.
   let now = await page.evaluate(() => Date.now());
-  const gap = problem(page, "Part of this recording is missing");
+  const gap = page.getByRole("group", { name: "Part of this recording is missing" });
   await expect(async () => {
     await page.clock.setFixedTime((now += 500));
     await expect(gap).toBeVisible({ timeout: 250 });
   }).toPass({ intervals: [0], timeout: 30_000 });
 
   await expect.poll(() => recognizers(page)).toBe(before + 1);
+  const lines = gap.getByRole("listitem");
+  await expect(lines).toHaveText([/^About \d+ seconds at \d\d:\d\d: speech recognition stopped responding$/]);
+  const announced = problem(page, "Part of this recording is missing");
+  const announcement = await announced.innerText();
+
+  // A second gap adds a line, but leaves what screen readers announced untouched.
+  await page.clock.setFixedTime((now += 5 * 60_000));
+  await expect(lines).toHaveText([/speech recognition stopped responding/, /the computer slept or the page was paused/]);
+  expect(await announced.innerText()).toBe(announcement);
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The list can be scrolled from the keyboard, and Dismiss is the next stop.
+  await gap.getByRole("list", { name: "Missing parts" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(gap.getByRole("button", { name: "Dismiss" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(gap).toHaveCount(0);
+
   await say(page, "carried on");
   await stopAndSave(page, ids.uma.folder);
   expect((await stored(title)).chunks.join(" ")).toMatch(/then the recognizer.*carried on/);

@@ -4,6 +4,7 @@
 import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
+import { toGap, type GapCause, type RecordingGap } from "./gap";
 import { handleLiveTranscribe, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
 import { localChunkStore } from "./indexedDb";
 import { createMicLevelMeter } from "./micLevel";
@@ -23,13 +24,6 @@ export interface ResumePoint {
   /** Seconds recorded so far. */
   seconds: number;
   transcript: string;
-}
-
-/** A stretch in which nothing was transcribed: the page wasn't running, or recognition hung. */
-export interface RecordingGap {
-  /** Seconds into the recording where it began. */
-  atSeconds: number;
-  durationSeconds: number;
 }
 
 export interface RecorderOptions {
@@ -76,8 +70,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   const syncInBackground = () =>
     sync().catch((error: unknown) => console.warn("Couldn't upload the transcript yet; will retry.", error));
 
-  const reportGap = (fromMs: number, toMs: number) =>
-    onGap({ atSeconds: elapsedSeconds(startMs, fromMs), durationSeconds: Math.round((toMs - fromMs) / 1000) });
+  const reportGap = (cause: GapCause, fromMs: number, toMs: number) => onGap(toGap(cause, startMs, fromMs, toMs));
   const meter = createMicLevelMeter((speech) => transcription?.micSample(speech));
 
   const transcription = handleLiveTranscribe({
@@ -90,7 +83,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     onProblem: onSpeechProblem,
     // Opened only now, so the meter never asks for the microphone a second time.
     onListening: meter.open,
-    onStall: reportGap,
+    onStall: (fromMs, toMs) => reportGap("stall", fromMs, toMs),
   });
   if (!transcription) {
     onSpeechProblem("unsupported");
@@ -114,7 +107,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     transcription.restart(fromMs);
     void transcription.flush();
     beat(); // tell other devices at once that this recording is still going
-    reportGap(fromMs, toMs);
+    reportGap("sleep", fromMs, toMs);
   });
 
   // A hidden page may be closed or frozen without further warning.

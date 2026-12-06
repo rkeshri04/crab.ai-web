@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { ActionError } from "@/lib/recording/actionError";
+import type { RecordingGap } from "@/lib/recording/gap";
 import type { LiveLanguage, SpeechProblem } from "@/lib/recording/handleLiveTranscribe";
-import { startRecorder, type Recorder, type RecordingGap, type ResumePoint } from "@/lib/recording/recorder";
+import { startRecorder, type Recorder, type ResumePoint } from "@/lib/recording/recorder";
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
 import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";

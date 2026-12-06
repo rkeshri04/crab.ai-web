@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { describeGap, toGap } from "@/lib/recording/gap";
+
+describe("toGap", () => {
+  it("says where in the recording it began and how long it lasted", () => {
+    expect(toGap("stall", 10_000, 210_000, 221_600)).toEqual({ cause: "stall", atSeconds: 200, durationSeconds: 12 });
+  });
+
+  it("never places a gap before the recording began", () => {
+    expect(toGap("sleep", 10_000, 9_000, 69_000).atSeconds).toBe(0);
+  });
+});
+
+describe("describeGap", () => {
+  it("names a recognizer that stopped responding", () => {
+    expect(describeGap({ cause: "stall", atSeconds: 200, durationSeconds: 12 })).toBe(
+      "About 12 seconds at 03:20: speech recognition stopped responding",
+    );
+  });
+
+  it("names sleep or a paused page", () => {
+    expect(describeGap({ cause: "sleep", atSeconds: 0, durationSeconds: 300 })).toBe(
+      "About 5 min at 00:00: the computer slept or the page was paused",
+    );
+  });
+
+  it.each([
+    [59, "59 seconds"],
+    [60, "1 min"],
+    [89, "1 min"],
+    [90, "2 min"],
+    [4_500, "75 min"],
+  ])("words %i s as %s", (durationSeconds, length) => {
+    expect(describeGap({ cause: "stall", atSeconds: 0, durationSeconds })).toContain(`About ${length} at`);
+  });
+});

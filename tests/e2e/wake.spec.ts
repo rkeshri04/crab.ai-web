@@ -61,8 +61,8 @@ test("after the computer sleeps, recording restarts and the gap is shown", async
 
   // The clock jumps ahead, as it does across sleep.
   await page.clock.setFixedTime(new Date(FIXED_NOW.getTime() + 5 * 60_000));
-  const warning = page.getByRole("alert").filter({ hasText: "Part of this recording is missing" });
-  await expect(warning).toContainText("About 5 min at 00:00");
+  const warning = page.getByRole("group", { name: "Part of this recording is missing" });
+  await expect(warning).toContainText("About 5 min at 00:00: the computer slept or the page was paused");
   await expect.poll(() => recognizers(page)).toBe(before + 1);
   await warning.getByRole("button", { name: "Dismiss" }).click();
   await expect(warning).toHaveCount(0);
