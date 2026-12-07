@@ -18,3 +18,10 @@ export const rowButtonClass = "flex h-9 min-w-0 flex-1 items-center gap-2 rounde
  */
 export const rowMenuClass =
   "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100";
+
+/**
+ * The Chat and Recordings sections: the heading stays and the list scrolls under
+ * it. Under 40rem tall there is no room for that, so the sidebar scrolls whole.
+ */
+export const sectionClass = "flex min-h-0 flex-col pt-4";
+export const sectionListClass = "min-h-0 overflow-y-auto";

@@ -1,9 +1,10 @@
-import { CalendarCheck, Home, Settings, ChevronDown, LogOut, Trash2 } from "lucide-react";
+import { CalendarCheck, Home, ChevronDown, Trash2 } from "lucide-react";
+import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Brand } from "@/components/layout/Brand";
 import { SidebarChats } from "@/components/layout/SidebarChats";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
+import { sectionClass, sectionListClass } from "@/components/layout/sidebar-rows";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, getUserName, getUserInitials, getUserAvatar } from "@/lib/utils";
 import { useState, useMemo } from "react";
 import { useChatList } from "@/context/ChatListContext";
@@ -44,58 +45,65 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
         <Brand />
       </div>
 
-      <nav className="flex-1 min-h-0 overflow-y-auto px-4 space-y-1">
-        <Button
-          variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"}
-          className="w-full"
-          onClick={() => onNavigate("dashboard")}
-        >
-          <Home className="w-4 h-4 mr-3" />
-          Dashboard
-        </Button>
-        <Button
-          variant={activeView === "planner" ? "sidebarActive" : "sidebar"}
-          className="w-full"
-          onClick={() => onNavigate("planner")}
-        >
-          <CalendarCheck className="w-4 h-4 mr-3" />
-          Planner
-        </Button>
-
-        <SidebarChats
-          chats={chats}
-          error={chatsError}
-          expanded={chatsExpanded}
-          onToggle={() => setChatsExpanded(!chatsExpanded)}
-          active={activeView === "chat"}
-          activeChatId={activeView === "savedChat" ? activeId : undefined}
-          onNavigate={onNavigate}
-          onItemAction={onItemAction}
-        />
-
-        <div className="pt-4">
-          <button
-            className="w-full flex items-center justify-between px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
-            onClick={() => setRecordingsExpanded(!recordingsExpanded)}
+      <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4">
+        <div className="shrink-0 space-y-1">
+          <Button
+            variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"}
+            className="w-full"
+            onClick={() => onNavigate("dashboard")}
           >
-            Recordings
-            <ChevronDown className={cn("w-4 h-4 transition-transform", recordingsExpanded && "rotate-180")} />
-          </button>
-
-          {recordingsExpanded && (
-            <SidebarFolders
-              tree={folderTree}
-              recordings={recordings}
-              expansion={expansion}
-              activeFolderId={activeFolderId}
-              activeRecordingId={activeRecordingId}
-              onNavigate={onNavigate}
-              onItemAction={onItemAction}
-            />
-          )}
+            <Home className="w-4 h-4 mr-3" />
+            Dashboard
+          </Button>
+          <Button
+            variant={activeView === "planner" ? "sidebarActive" : "sidebar"}
+            className="w-full"
+            onClick={() => onNavigate("planner")}
+          >
+            <CalendarCheck className="w-4 h-4 mr-3" />
+            Planner
+          </Button>
         </div>
 
-        <div className="space-y-1 pt-4">
+        {/* Grid rows share the height evenly, but a short list takes only what it needs. */}
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,auto)_minmax(0,auto)] content-start [@media(min-height:40rem)]:min-h-0 [@media(min-height:40rem)]:shrink">
+          <SidebarChats
+            chats={chats}
+            error={chatsError}
+            expanded={chatsExpanded}
+            onToggle={() => setChatsExpanded(!chatsExpanded)}
+            active={activeView === "chat"}
+            activeChatId={activeView === "savedChat" ? activeId : undefined}
+            onNavigate={onNavigate}
+            onItemAction={onItemAction}
+          />
+
+          <div className={sectionClass}>
+            <button
+              className="w-full flex items-center justify-between px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
+              onClick={() => setRecordingsExpanded(!recordingsExpanded)}
+            >
+              Recordings
+              <ChevronDown className={cn("w-4 h-4 transition-transform", recordingsExpanded && "rotate-180")} />
+            </button>
+
+            {recordingsExpanded && (
+              <div className={sectionListClass}>
+                <SidebarFolders
+                  tree={folderTree}
+                  recordings={recordings}
+                  expansion={expansion}
+                  activeFolderId={activeFolderId}
+                  activeRecordingId={activeRecordingId}
+                  onNavigate={onNavigate}
+                  onItemAction={onItemAction}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 py-4">
           <Button
             variant={activeView === "trash" ? "sidebarActive" : "sidebar"}
             className="w-full"
@@ -104,36 +112,18 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
             <Trash2 className="w-4 h-4 mr-3" />
             Trash
           </Button>
-          <Button
-            variant={activeView === "settings" ? "sidebarActive" : "sidebar"}
-            className="w-full"
-            onClick={() => onNavigate("settings")}
-          >
-            <Settings className="w-4 h-4 mr-3" />
-            Settings
-          </Button>
         </div>
       </nav>
 
-      <div className="p-4 border-t border-sidebar-border">
-        <div className="flex items-center gap-3 mb-3">
-          <Avatar className="h-10 w-10">
-            <AvatarImage src={userAvatar} />
-            <AvatarFallback>{userInitials}</AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-foreground truncate">{userName}</p>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start text-muted-foreground hover:text-foreground"
-          onClick={signOut}
-        >
-          <LogOut className="w-4 h-4 mr-2" />
-          Sign out
-        </Button>
+      <div className="p-2 border-t border-sidebar-border">
+        <AccountMenu
+          name={userName}
+          initials={userInitials}
+          avatar={userAvatar}
+          settingsActive={activeView === "settings"}
+          onSettings={() => onNavigate("settings")}
+          onSignOut={signOut}
+        />
       </div>
     </aside>
   );

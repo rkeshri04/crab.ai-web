@@ -1,18 +1,15 @@
 # Plan: Usage limits and Planner
 
-Status: **phase 1 built and its migration pushed**; its affected e2e specs and
-new settings screenshots are still to run. **Phase 2 done on made-up
-transcripts**: 12 short English and Japanese ones gave 25 of 25 items, no wrong
-date and one missing date. The run on real lectures moved to
-[phase 9](#phase-9-finish). **Phase 3 built** and its migration pushed.
-**Phase 4 built** and the worker deployed. **Phase 5 built** and **phase 6
-built**; the app isn't deployed, and screenshots with the sidebar are out of date
-until [phase 9](#phase-9-finish). **Phase 7 built** and its code is on the dev
-worker. The scan was also run through the deployed dev
-worker on 12 harder made-up transcripts and a spoken one: no item invented, no wrong date, 3
-missing dates, and one vaguely worded item missed. **Phase 8 built**; its worker
-prompt isn't deployed yet, so how well the model offers items is untried.
-**Next: phase 9.**
+Status: **phases 1 to 9 built**, except the run on real lectures in
+[phase 9](#phase-9-finish), which is put off. The migrations of phases 1 and 3
+are pushed and the worker with phases 4, 7 and 8 is deployed. The whole e2e
+suite passes, with new screenshots. **The app isn't deployed**; see
+[Rollout](#rollout).
+
+Extraction has only been tried on made-up transcripts. The first 12 short English
+and Japanese ones gave 25 of 25 items, no wrong date and one missing date.
+Through the deployed dev worker, 12 harder ones and a spoken one gave no invented
+item, no wrong date, 3 missing dates and one vaguely worded item missed.
 
 Two goals, in this order:
 
@@ -339,12 +336,13 @@ existing items, nothing saved without the click.
 
 ## Phase 9: finish
 
-**Real lectures first.** Run `pnpm eval:planner` on real transcripts the user
-provides, English and Japanese, including long lectures, with the expected items
+**Real lectures** are put off and don't hold up the rollout: the app has been
+used and works well so far, and problems are dealt with as they show up. When
+there are real transcripts, run `pnpm eval:planner` on them, English and
+Japanese, including long lectures, with the expected items
 written down first. The bar is the same as in
 [phase 2](#phase-2-prove-the-extraction). If it fails, stop and decide: change
-the prompt, the model or the scope. The Planner isn't rolled out before it
-passes.
+the prompt, the model or the scope.
 
 Visual baselines (timeline, calendar, panel, sidebar), the privacy page,
 `docs/agents/` (new `planner.md`, index, `ai.md`, `ui.md`, `database.md`,

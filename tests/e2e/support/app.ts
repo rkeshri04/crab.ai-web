@@ -260,6 +260,14 @@ export async function stubChatAi({ reply = "", status = 200, hold = false }) {
   };
 }
 
+/** The user's name at the foot of the sidebar. */
+export const accountButton = (page: Page) => page.getByRole("button", { name: /^Account:/ });
+
+export async function chooseFromAccountMenu(page: Page, item: "Settings" | "Sign out") {
+  await accountButton(page).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 /**
  * Full-page screenshot compared against tests/e2e/__baseline__/<project>/<name>.png.
  * Waits for enter animations and resets scroll first so captures are deterministic.

@@ -1,7 +1,7 @@
 # Architecture
 
 How Crab.ai is put together: the pieces, how a request travels, and what happens
-from a new recording to an AI answer. For setup, see the [README](../README.md).
+from a new recording to an AI answer and the Planner. For setup, see the [README](../README.md).
 
 ## The pieces
 
@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- | --- |
 | Proxy | `src/proxy.ts` | Verifies and refreshes the session, guards signed-in pages, sets the Content-Security-Policy. |
 | Pages | `src/app/` | Server Components read data and render. |
-| Server Actions | `src/server/actions/` | Changes to folders, recordings and chats. |
+| Server Actions | `src/server/actions/` | Changes to folders, recordings, chats and the Planner. |
 | UI | `src/components/` | The interface. |
 | Recording engine | `src/lib/recording/` | Speech recognition, local queue, upload and recovery. |
 | Database | `supabase/` | Auth, tables, Row Level Security and SQL functions. |
@@ -148,9 +148,30 @@ lectures they cite. An answer can offer a new Planner item as a card; it is
 saved only when the user presses **Add**. Design notes:
 [chat plan](plans/global-chat-implementation.md).
 
-After a recording is saved, its transcript is also scanned in the background for
-exams, quizzes, assignments and class preparation, which are stored as
-suggestions for the user to check.
+## Planner lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SA as Server
+  participant DB as Postgres
+  participant W as AI worker
+  participant UI as Planner page
+
+  SA->>DB: claim the saved recording (counted)
+  SA->>DB: read the filtered transcript and upcoming items
+  SA->>W: a piece of the transcript at a time
+  W-->>SA: what was said, as JSON
+  SA->>SA: check quotes, work out dates, match existing items
+  SA->>DB: store suggestions, hints and proposed date changes
+  UI->>DB: confirm, edit or dismiss
+```
+
+The scan runs in the background after saving; the page can run it for lectures
+not checked yet. Its output is untrusted, since something said in a lecture can
+steer the model: it can only suggest items or propose a new date, never confirm,
+change or delete one. An entry is kept only if its quote is in the transcript,
+and the app, not the model, works out the date.
 
 ## Data model
 
@@ -169,8 +190,9 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 - Folders nest up to 10 levels.
 - Users can't write chat messages, plans or usage counts; database functions
   do.
-- The scan fills the [Planner](plans/usage-limits-and-planner-implementation.md)'s
-  tables. Users can't write what an item quotes from a lecture.
+- Users can't write what a Planner item quotes from a lecture; only the scan's
+  database functions do. Design notes:
+  [planner plan](plans/usage-limits-and-planner-implementation.md).
 - Each user is on a plan. The database enforces its limits on new recordings and
   AI requests, and one daily limit on AI requests for all users together.
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.

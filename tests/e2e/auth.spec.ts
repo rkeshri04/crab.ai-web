@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, loginViaForm, prepare } from "./support/app";
+import { accountButton, chooseFromAccountMenu, login, loginViaForm, prepare } from "./support/app";
 import { ids, users } from "./support/data";
 import { isRemote } from "./support/env";
 
@@ -36,7 +36,7 @@ test("sign up asks the user to confirm their email", async ({ page }) => {
 
 test("sign out returns to the landing page", async ({ page }) => {
   await login(page, "otto");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await chooseFromAccountMenu(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
 });
 
@@ -53,7 +53,7 @@ test("a signed-in session survives a reload (cookie session, verified on the ser
   // Not otto: the sign-out test revokes all of otto's sessions (global scope).
   await login(page, "alice");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toHaveCount(0);
 });
 
@@ -83,7 +83,7 @@ test("no Content-Security-Policy violations while signing in and out", async ({ 
   expect(response?.headers()["content-security-policy"]).toContain("'strict-dynamic'");
   await loginViaForm(page, "cleo");
   await page.reload();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await chooseFromAccountMenu(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
 
   violations.push(...(await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? [])));

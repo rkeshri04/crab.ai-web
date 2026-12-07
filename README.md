@@ -1,7 +1,8 @@
 # Crab.ai web
 
 Crab.ai records lectures and meetings in the browser, transcribes them live, and
-lets you ask an AI assistant about each transcript.
+lets you ask an AI assistant about them. Deadlines mentioned in a lecture are
+collected in a planner.
 
 - **Live transcription** with the browser's Web Speech API (English, Spanish,
   French, German, Japanese), queued in IndexedDB and uploaded every few seconds
@@ -15,6 +16,9 @@ lets you ask an AI assistant about each transcript.
 - **Chat** across all recordings, or only the folders and recordings chosen
   with `@`: saved conversations in the sidebar, answers that stream in, cite
   their lectures and can be stopped or retried.
+- **Planner** with the exams, quizzes, assignments and class preparation
+  mentioned in lectures, found after saving and checked by the user. A timeline
+  and a calendar by course; the chat knows what is there and can offer new items.
 - **Usage limits** per plan on new recordings and AI requests, enforced by the
   database and shown under Settings.
 
@@ -84,6 +88,7 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
 | `pnpm e2e:report` | Open the last E2E report |
 | `pnpm e2e:baseline` | Re-capture the screenshot baselines after an intended UI change |
 | `pnpm test:db` | pgTAP database tests (local Supabase) |
+| `pnpm eval:planner` | The Planner scan against the real model (see [tests/planner-eval](tests/planner-eval/README.md)) |
 
 ## Supabase
 
@@ -112,8 +117,8 @@ Source: `workers/ai/index.js`, configured by `workers/ai/wrangler.toml`.
 
 - Accepts only `POST` with `Authorization: Bearer <CRAB_AI_WORKER_SECRET>` and
   an `X-Crab-User-Id` header. It takes a question about one recording or about
-  many, caps the size of the body and of each field, and calls
-  `@cf/google/gemma-4-26b-a4b-it`.
+  many, or a piece of a transcript to scan for the Planner, caps the size of the
+  body and of each field, and calls `@cf/google/gemma-4-26b-a4b-it`.
 - Optional variable `AI_GATEWAY_ID` routes calls through a Cloudflare AI
   Gateway. Turn that gateway's logging off: prompts contain transcripts.
 - Bindings: `WORKER_AI_BIND` (Workers AI) and `AI_RATE_LIMITER` (Rate Limiting,
@@ -127,7 +132,7 @@ Source: `workers/ai/index.js`, configured by `workers/ai/wrangler.toml`.
 ## Tests
 
 ```sh
-pnpm test       # unit: validation schemas, dashboard transform, AI client, worker
+pnpm test       # unit: validation, actions, AI client, worker, Planner helpers
 pnpm e2e        # end-to-end and visual (Playwright)
 pnpm test:db    # pgTAP RLS tests (local Supabase)
 ```

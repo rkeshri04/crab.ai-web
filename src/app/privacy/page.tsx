@@ -19,7 +19,7 @@ const SECTIONS: LegalSection[] = [
       [
         "Account information: your email address and, if you sign in with Google, your name and profile picture.",
         "Content:transcripts, notes, folders, and messages you send to the AI assistant.",
-        "Planner items: the exams, quizzes, assignments, class preparation and exam hints found in your transcripts, each with the words it was found in.",
+        "Planner items: the exams, quizzes, assignments, class preparation and exam hints found in your transcripts, each with the words it was found in, and the items you add yourself with your notes.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
         "Usage counts: how many recordings you start, how many AI answers and summaries you ask for and how many lectures are checked for the Planner each day, so that the limits of your plan can be applied. They contain none of your content.",
       ],
@@ -56,7 +56,7 @@ const SECTIONS: LegalSection[] = [
         "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
         "A Chat question also sends today's date on your device and the Planner items it covers: their types, titles, course folder names, dates, times and whether they are done or still suggested. Your notes on them are not sent.",
         "A summary of a recording may be generated from its transcript after you save it.",
-        "After you save a recording, its transcript may also be checked for exams and deadlines. This sends the transcript, the date of the lecture, and the types, titles, course folder names and dates of items already in your Planner.",
+        "After you save a recording, or when you ask for older ones to be checked, its transcript may be checked for exams and deadlines. This sends the transcript, the date of the lecture, and the types, titles, course folder names and dates of items already in your Planner, including ones you dismissed.",
       ],
       "Your questions and the answers are saved to your account. Deleting a chat removes it permanently. Deleting a recording does not change answers already saved in a chat, which may still quote or describe it. AI answers can be wrong, so check anything important against your transcript.",
     ],
@@ -73,7 +73,8 @@ const SECTIONS: LegalSection[] = [
     title: "Data retention",
     body: [
       "We keep your content for as long as your account is active. When you delete a recording or your account, we delete the associated data within a reasonable period, except where we are required to keep it by law.",
-      "Deleting a recording removes the exam hints and unconfirmed Planner items found in it. Items you confirmed or dismissed stay, without the quote from the lecture.",
+      "Deleting a Planner item you added removes it. One found in a lecture is kept as dismissed instead, hidden from your Planner, so that it is not suggested again.",
+      "Deleting a recording removes the exam hints and unconfirmed Planner items found in it. Items you confirmed or dismissed stay, without the quote from the lecture but with the words the lecturer used for the date, such as \"after the break\".",
       "Usage counts stay when you delete a recording or a chat, and are removed with your account.",
     ],
   },

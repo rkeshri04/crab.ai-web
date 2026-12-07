@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { RECORDING_RELEASED_EVENT } from "../../src/lib/recording/recordingLock";
-import { login, openFolder } from "./support/app";
+import { chooseFromAccountMenu, login, openFolder } from "./support/app";
 import { deepFolderName, ids, transcripts } from "./support/data";
 import { adminClient } from "./support/recording";
 
@@ -217,7 +217,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
   await expect(page.getByRole("heading", { name: "Ethics Seminar" })).toBeVisible();
   await expect(page.getByText(transcripts.ethics[0])).toBeVisible();
 
-  await button("Settings").click();
+  await chooseFromAccountMenu(page, "Settings");
   await expect(page).toHaveURL("/settings");
   await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
 
@@ -296,7 +296,7 @@ test("no Content-Security-Policy violations on the signed-in screens", async ({ 
   await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
   await page.reload(); // a full server render of the detail page (streamed)
   await expect(main(page).getByText(transcripts.biology[2])).toBeVisible();
-  await page.getByRole("complementary").getByRole("button", { name: "Settings" }).click();
+  await chooseFromAccountMenu(page, "Settings");
   await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
   await page.goto("/this-page-does-not-exist");
   await expect(page.getByText("Oops! Page not found")).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { login, openFolder } from "./support/app";
+import { chooseFromAccountMenu, login, openFolder } from "./support/app";
 import { arrange } from "./support/arrange";
 import { deepFolderName, ids } from "./support/data";
 import { adminClient, startRecording } from "./support/recording";
@@ -23,6 +23,14 @@ test("the menu opens, navigates and closes", async ({ page }) => {
   await open.click();
   await menu.getByRole("button", { name: "Close menu" }).click();
   await expect(menu).toHaveCount(0);
+});
+
+test("the account menu works inside the phone menu", async ({ page }) => {
+  await login(page, "alice");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await chooseFromAccountMenu(page, "Settings");
+  await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+  await expect(page).toHaveURL("/settings");
 });
 
 test("the menu closes when the window becomes wide", async ({ page }) => {

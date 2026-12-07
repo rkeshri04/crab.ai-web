@@ -1,6 +1,6 @@
 import { ChevronDown, MessageSquare } from "lucide-react";
 import { ChatMenu } from "@/components/chat/ChatMenu";
-import { rowButtonClass, rowClass, rowMenuClass } from "@/components/layout/sidebar-rows";
+import { rowButtonClass, rowClass, rowMenuClass, sectionClass, sectionListClass } from "@/components/layout/sidebar-rows";
 import type { SidebarView } from "@/components/layout/Sidebar";
 import { CHAT_PAGE_SIZE, type ChatListItem } from "@/lib/chats";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,7 @@ interface SidebarChatsProps {
 /** The Chat section: its name opens /chat, and the arrow beside it shows or hides the recent chats. */
 export function SidebarChats({ chats, error, expanded, onToggle, active, activeChatId, onNavigate, onItemAction }: SidebarChatsProps) {
   return (
-    <div className="pt-4">
+    <div className={sectionClass}>
       <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <button
           type="button"
@@ -45,7 +45,7 @@ export function SidebarChats({ chats, error, expanded, onToggle, active, activeC
       </div>
 
       {expanded && (
-        <ul className="mt-1 space-y-1">
+        <ul className={cn("mt-1 space-y-1", sectionListClass)}>
           {chats.slice(0, CHAT_PAGE_SIZE).map((chat) => {
             const current = activeChatId === chat.id;
             return (

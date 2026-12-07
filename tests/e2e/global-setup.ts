@@ -165,4 +165,77 @@ export default async function globalSetup() {
       },
     ]),
   );
+
+  // 8. Alice's Planner: something in every group of the timeline around FIXED_NOW
+  // (Thursday 15 January 2026), a suggestion with hints and a proposed date. Two
+  // lectures have been checked, so two are left.
+  const [lectures, seminars] = [ids.alice.lectures, ids.alice.seminars];
+  // Rows inserted together need the same columns.
+  const item = (type: string, title: string, due_date: string | null, rest: Partial<Database["public"]["Tables"]["planner_items"]["Insert"]> = {}) => ({
+    user_id: uid.alice,
+    type,
+    title,
+    due_date,
+    due_time: null,
+    date_words: null,
+    status: "confirmed",
+    done_at: null,
+    folder_id: null,
+    recording_id: null,
+    quote: null,
+    proposed: null,
+    ...rest,
+  });
+  ok(
+    await admin.from("planner_items").insert([
+      item("assignment", "Essay draft", "2026-01-12", { folder_id: seminars }),
+      item("assignment", "Lab report", "2026-01-16", { due_time: "17:00", folder_id: lectures }),
+      item("exam", "Biology midterm", "2026-01-16", {
+        status: "suggested",
+        recording_id: ids.alice.biology,
+        date_words: "this Friday",
+        quote: "the midterm is this Friday",
+      }),
+      item("prep", "Read chapter two", "2026-01-20", {
+        recording_id: ids.alice.biology,
+        quote: "For next week, read chapter two on the chemistry of life",
+        proposed: {
+          due_date: "2026-01-22",
+          due_time: null,
+          date_words: "next Thursday",
+          quote: "chapter two can wait until next Thursday",
+          recording_id: ids.alice.cells,
+        },
+      }),
+      item("assignment", "Group presentation", "2026-02-10", { folder_id: seminars }),
+      item("quiz", "Quiz on organelles", null, {
+        status: "suggested",
+        recording_id: ids.alice.cells,
+        date_words: "after the break",
+        quote: "there will be a quiz on organelles after the break",
+      }),
+      item("assignment", "Problem set 1", "2026-01-13", { folder_id: lectures, done_at: "2026-01-13T18:00:00Z" }),
+    ]),
+  );
+  ok(
+    await admin.from("planner_hints").insert(
+      ["The scientific method will be on the midterm.", "Know the properties of living things."].map((text, i) => ({
+        user_id: uid.alice,
+        recording_id: ids.alice.biology,
+        text,
+        quote: i === 0 ? "expect the scientific method on the midterm" : "know the properties of living things",
+        created_at: `2026-01-12T20:0${i}:00Z`,
+      })),
+    ),
+  );
+  ok(
+    await admin.from("planner_scans").insert(
+      [ids.alice.biology, ids.alice.cells].map((recording_id) => ({
+        user_id: uid.alice,
+        recording_id,
+        text_hash: "seeded",
+        finished_at: "2026-01-13T21:00:00Z",
+      })),
+    ),
+  );
 }

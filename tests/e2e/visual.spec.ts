@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openFolder, prepare, say, shot } from "./support/app";
+import { chooseFromAccountMenu, login, openFolder, prepare, say, shot } from "./support/app";
 import { ids, transcripts } from "./support/data";
 
 /**
@@ -97,7 +97,8 @@ test.describe("logged in", () => {
     await login(page, "alice");
     await page.goto(`/c/${ids.alice.comparedChat}`);
     await expect(page.getByRole("link", { name: "Source 2: Intro to Biology" })).toBeVisible();
-    await expect(page.getByText("Used 3 recordings · 1 shortened")).toBeVisible();
+    // Inside the log: while the page streams in, a hidden copy of it is in the document too.
+    await expect(page.getByRole("log").getByText("Used 3 recordings · 1 shortened")).toBeVisible();
     await shot(page, "chat-conversation", { asShown: true });
   });
 
@@ -113,10 +114,37 @@ test.describe("logged in", () => {
     await shot(page, "chat-mention-menu", { asShown: true });
   });
 
+  test("planner: timeline", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto("/planner");
+    await expect(page.getByRole("main").getByRole("list", { name: "This week" })).toBeVisible();
+    await expect(page.getByRole("main").getByText("2 lectures not checked yet")).toBeVisible();
+    await shot(page, "planner-timeline");
+  });
+
+  test("planner: calendar", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto("/planner");
+    await page.getByRole("main").getByRole("button", { name: "Calendar", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("heading", { name: "January 2026" })).toBeVisible();
+    await page.mouse.move(0, 0); // off whatever is now under the button
+    await shot(page, "planner-calendar");
+  });
+
+  test("planner: an item's details", async ({ page }) => {
+    await login(page, "alice");
+    await page.goto("/planner");
+    // By keyboard, so that no pointer is left over the panel.
+    await page.getByRole("main").getByRole("button", { name: "Biology midterm", exact: true }).press("Enter");
+    await expect(page.getByRole("dialog").getByRole("list", { name: "Exam hints" })).toBeVisible();
+    // The panel is sized against the screen.
+    await shot(page, "planner-item", { asShown: true });
+  });
+
   test("settings", async ({ page, viewport }) => {
     await login(page, "alice");
     if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
-    await page.getByRole("button", { name: "Settings" }).click();
+    await chooseFromAccountMenu(page, "Settings");
     await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
     await shot(page, "settings");
   });
