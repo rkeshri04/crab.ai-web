@@ -144,7 +144,8 @@ server claims the question, picks as much lecture text as fits a budget (from
 everything, or only the folders and recordings mentioned with `@`), adds the
 upcoming Planner items of the same scope and streams the answer. Answers
 are shown without images or raw HTML, and the app builds the links to the
-lectures they cite. Design notes:
+lectures they cite. An answer can offer a new Planner item as a card; it is
+saved only when the user presses **Add**. Design notes:
 [chat plan](plans/global-chat-implementation.md).
 
 After a recording is saved, its transcript is also scanned in the background for

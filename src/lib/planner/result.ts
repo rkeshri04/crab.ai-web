@@ -12,6 +12,9 @@ import { MIN_QUOTE_CHARS, normalizeForMatch, overlaps, quoteFinder } from "./quo
 export const PLANNER_TYPES = ["exam", "quiz", "assignment", "prep"] as const;
 export type PlannerType = (typeof PLANNER_TYPES)[number];
 
+/** How many items one answer in chat can offer to add (suggestion.ts). */
+export const MAX_SUGGESTIONS = 5;
+
 /** The same lengths the database will allow, in characters as Postgres counts them. */
 export const PLANNER_LIMITS = { title: 200, quote: 500, hint: 300, dateWords: 200, notes: 2000 };
 
@@ -37,11 +40,18 @@ export interface ScanResult {
   hints: ScanHint[];
 }
 
-const tidy = (max: number) =>
+/** One line of at most `max` characters, and not an empty one. */
+export const tidy = (max: number) =>
   z
     .string()
     .transform((s) => Array.from(s.replace(/\s+/g, " ").trim()).slice(0, max).join(""))
     .pipe(z.string().min(1));
+
+/** "HH:MM", 24-hour. */
+export const clockSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/** "Sunday at midnight" ends Sunday; 00:00 would show it a day early. */
+export const endOfDay = (time: string) => (time === "00:00" ? "23:59" : time);
 
 const itemSchema = z.object({
   type: z.enum(PLANNER_TYPES),
@@ -50,11 +60,7 @@ const itemSchema = z.object({
   // A bad value in these costs only the value, not the item.
   dateWords: tidy(PLANNER_LIMITS.dateWords).nullable().catch(null),
   when: whenSchema.nullable().catch(null),
-  time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-    .nullable()
-    .catch(null),
+  time: clockSchema.nullable().catch(null),
   sameAs: z.int().min(1).nullable().catch(null),
 });
 
@@ -96,8 +102,7 @@ export function readScanAnswer(
         quote: item.quote,
         dateWords,
         dueDate,
-        // "Sunday at midnight" ends Sunday; 00:00 would show it a day early.
-        dueTime: dueDate ? (item.time === "00:00" ? "23:59" : item.time) : null,
+        dueTime: dueDate && item.time ? endOfDay(item.time) : null,
         sameAs: item.sameAs !== null && item.sameAs <= upcomingCount ? item.sameAs : null,
       },
     ];

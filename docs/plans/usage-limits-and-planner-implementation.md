@@ -10,7 +10,9 @@ built**; the app isn't deployed, and screenshots with the sidebar are out of dat
 until [phase 9](#phase-9-finish). **Phase 7 built** and its code is on the dev
 worker. The scan was also run through the deployed dev
 worker on 12 harder made-up transcripts and a spoken one: no item invented, no wrong date, 3
-missing dates, and one vaguely worded item missed. **Next: phase 8.**
+missing dates, and one vaguely worded item missed. **Phase 8 built**; its worker
+prompt isn't deployed yet, so how well the model offers items is untried.
+**Next: phase 9.**
 
 Two goals, in this order:
 

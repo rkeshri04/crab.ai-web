@@ -9,6 +9,7 @@ import { useChatList } from "@/context/ChatListContext";
 import { visibleThread } from "@/lib/chat-thread";
 import type { ChatDetail } from "@/lib/chats";
 import { useMentionCatalog } from "@/lib/use-mention-catalog";
+import { PlannerSuggestions } from "./PlannerSuggestions";
 
 /** A saved chat, with what the server read and what this tab has asked since. */
 export function ChatScreen({ chat }: { chat: ChatDetail }) {
@@ -17,6 +18,8 @@ export function ChatScreen({ chat }: { chat: ChatDetail }) {
   const { chats } = useChatList();
   const catalog = useMentionCatalog();
   const [checking, startChecking] = useTransition();
+  // Counts the items added from here, so that every card looks at the Planner again.
+  const [added, setAdded] = useState(0);
   // Just started from /chat: the focus carries on to the follow-up.
   const [autoFocus] = useState(() => startedChatId === chat.id);
   useEffect(() => {
@@ -40,6 +43,9 @@ export function ChatScreen({ chat }: { chat: ChatDetail }) {
       onRetry={() => retry(chat.id, thread.messages)}
       onCheckAgain={() => startChecking(() => router.refresh())}
       checking={checking}
+      renderSuggestions={(suggestions, context) => (
+        <PlannerSuggestions suggestions={suggestions} context={context} added={added} onAdded={() => setAdded((count) => count + 1)} />
+      )}
     />
   );
 }

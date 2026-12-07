@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLANNER_LIMITS, PLANNER_TYPES } from "@/lib/planner/result";
+import { MAX_SUGGESTIONS, PLANNER_LIMITS, PLANNER_TYPES } from "@/lib/planner/result";
 import { LANGUAGES } from "@/lib/utils";
 
 /**
@@ -309,6 +309,10 @@ export const reviewPlannerItemSchema = z.object({ itemId: idSchema, status: z.en
 export const scanRecordingSchema = z.object({ recordingId: idSchema, timeZone: timeZoneSchema });
 export const plannerDoneSchema = z.object({ itemId: idSchema, done: z.boolean() });
 export const deletePlannerItemSchema = z.object({ itemId: idSchema });
+/** Asks which of the items chat suggests the Planner already has. */
+export const plannerMatchSchema = z.object({
+  suggestions: z.array(plannerFields.pick({ type: true, title: true, dueDate: true, folderId: true })).min(1).max(MAX_SUGGESTIONS),
+});
 /** Accept the proposed date, or keep the item's own. */
 export const resolveProposalSchema = z.object({ itemId: idSchema, accept: z.boolean() });
 
@@ -316,3 +320,4 @@ export type NewPlannerItemInput = z.input<typeof newPlannerItemSchema>;
 export type EditPlannerItemInput = z.input<typeof editPlannerItemSchema>;
 export type ReviewPlannerItemInput = z.input<typeof reviewPlannerItemSchema>;
 export type ScanRecordingInput = z.input<typeof scanRecordingSchema>;
+export type PlannerMatchInput = z.input<typeof plannerMatchSchema>;

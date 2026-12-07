@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
-import { ChatMessages } from "@/components/chat/ChatMessages";
+import { ChatMessages, type RenderSuggestions } from "@/components/chat/ChatMessages";
 import { Button } from "@/components/ui/button";
 import type { LiveThread } from "@/lib/chat-thread";
 import type { MentionCatalog } from "@/lib/mentions";
@@ -23,6 +23,7 @@ interface ChatConversationProps {
   onRetry?: () => void;
   onCheckAgain?: () => void;
   checking?: boolean;
+  renderSuggestions?: RenderSuggestions;
 }
 
 /** A saved chat: its title, its messages and the composer under them. */
@@ -39,6 +40,7 @@ export function ChatConversation({
   onRetry,
   onCheckAgain,
   checking,
+  renderSuggestions,
 }: ChatConversationProps) {
   const composer = useRef<ChatComposerHandle>(null);
   const { messages, phase, draft, draftContext, error } = thread;
@@ -57,7 +59,14 @@ export function ChatConversation({
         </div>
       </header>
 
-      <ChatMessages messages={messages} draft={draft} draftContext={draftContext} catalog={catalog} answering={answering}>
+      <ChatMessages
+        messages={messages}
+        draft={draft}
+        draftContext={draftContext}
+        catalog={catalog}
+        answering={answering}
+        renderSuggestions={renderSuggestions}
+      >
         {unanswered && (
           <div className="space-y-2 text-sm">
             {error !== null ? (

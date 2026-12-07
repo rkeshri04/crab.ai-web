@@ -350,6 +350,64 @@ test("a question carries the Planner items its mentions cover", async ({ page })
   for (const title of [dismissed, past, outside, trashed]) expect(planner).not.toContain(title);
 });
 
+test("an answer offers Planner items, which are saved only when Add is pressed", async ({ page }) => {
+  const { data, folder, top } = await course();
+  const admin = adminClient();
+  const { user_id, folder_id } = (await admin.from("recordings").select("user_id, folder_id").eq("id", top.id).single().throwOnError()).data!;
+  const [listed, fresh] = ["Listed exam", "New quiz"].map(data.named);
+  const existing = await admin
+    .from("planner_items")
+    .insert({ user_id, folder_id, type: "exam", title: listed, due_date: "2026-01-23" })
+    .select("id")
+    .single()
+    .throwOnError();
+  const saved = async () => (await admin.from("planner_items").select("folder_id, due_date, due_time, status").eq("title", fresh).throwOnError()).data!;
+
+  const offer = (values: object) => `<<<ADD TO PLANNER>>>\n${JSON.stringify(values)}\n<<<END ADD TO PLANNER>>>`;
+  const course_ = `Home / ${folder}`;
+  const reply = [
+    "Two things are coming up.",
+    offer({ type: "exam", title: listed, date: "2026-01-23", time: null, source: null, course: course_ }),
+    offer({ type: "quiz", title: fresh, date: "2026-01-20", time: "09:00", source: null, course: course_ }),
+  ].join("\n");
+  const ai = await stubChatAi({ reply, hold: true });
+  await login(page, "chet");
+  await page.goto("/chat");
+  await ask(page, data.named("What is coming up?"));
+
+  // Half the answer has arrived, which ends inside the first block.
+  await expect(main(page).getByText("Two things are coming up.")).toBeVisible();
+  await expect(main(page).getByText("<<<")).toHaveCount(0);
+  await ai.release();
+
+  const cards = conversation(page).getByRole("list", { name: "Suggested for your Planner" }).getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  await expect(conversation(page).getByText("<<<")).toHaveCount(0);
+  await expect(cards.first().getByRole("link", { name: "Already in Planner" })).toHaveAttribute("href", `/planner?item=${existing.data!.id}`);
+  await expect(cards.last()).toContainText(`Quiz · ${folder} · Tue, Jan 20, 2026 at 9:00 AM`);
+  const add = cards.last().getByRole("button", { name: `Add ${fresh} to your Planner` });
+  await expect(add).toBeEnabled();
+  expect(await saved()).toHaveLength(0);
+
+  // At a phone's width, with the keyboard.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const open = cards.last().getByRole("link", { name: "Open in Planner" });
+  await expect(open).toBeFocused();
+  expect(await saved()).toEqual([{ folder_id, due_date: "2026-01-20", due_time: "09:00:00", status: "confirmed" }]);
+
+  // The answer is stored as written, so after a reload the cards are read from it again.
+  await page.reload();
+  await expect(cards.getByRole("link", { name: "Already in Planner" })).toHaveCount(2);
+  await expect(conversation(page).getByRole("button", { name: /to your Planner/ })).toHaveCount(0);
+  expect(await saved()).toHaveLength(1);
+
+  await cards.last().getByRole("link", { name: "Already in Planner" }).click();
+  await expect(page.getByRole("dialog")).toContainText(folder);
+});
+
 test("the @ button, the mouse and Tab choose mentions", async ({ page }) => {
   const { top, outside } = await course();
   await login(page, "chet");

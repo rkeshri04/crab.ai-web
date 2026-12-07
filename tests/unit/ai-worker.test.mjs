@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { CHAT_PLANNER_BUDGET } from "@/lib/chat-context";
 import { MAX_UPCOMING } from "@/lib/planner/match";
 import { splitForScan } from "@/lib/planner/pieces";
+import { MAX_SUGGESTIONS } from "@/lib/planner/result";
+import { splitSuggestions, SUGGESTION_CLOSE, SUGGESTION_OPEN } from "@/lib/planner/suggestion";
 import worker from "../../workers/ai/index.js";
 import { MAX_UPCOMING as WORKER_MAX_UPCOMING, SCAN_MODEL_OPTIONS, scanMessages } from "../../workers/ai/scan-prompt.js";
 
@@ -218,6 +220,17 @@ describe("AI worker", () => {
       expect(monday.endsWith("<<<PLANNER>>>\nToday is Monday, 2026-10-05.\nNo items.\n<<<END PLANNER>>>")).toBe(true);
       expect(monday).toContain("never say that you did");
       expect(tuesday.split("<<<PLANNER>>>\nToday")[0]).toBe(monday.split("<<<PLANNER>>>\nToday")[0]);
+    });
+
+    it("asks for new items in the blocks the app reads", async () => {
+      const env = makeEnv();
+      await call(env, { body: chat({ planner: "No items." }) });
+      const prompt = systemPrompt(env);
+      expect(prompt).toContain(`at most ${MAX_SUGGESTIONS}:`);
+      // The example is itself a block the app's parser accepts, once its placeholders are filled in.
+      const example = prompt.slice(prompt.indexOf(SUGGESTION_OPEN), prompt.indexOf(SUGGESTION_CLOSE) + SUGGESTION_CLOSE.length);
+      const filled = example.replace("YYYY-MM-DD", "2026-10-09").replace("HH:MM", "09:00");
+      expect(splitSuggestions(filled).suggestions).toMatchObject([{ type: "exam", dueDate: "2026-10-09", dueTime: "09:00", source: 1 }]);
     });
 
     it("strips delimiters from the Planner, whose titles come from lectures", async () => {

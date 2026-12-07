@@ -108,29 +108,30 @@ export interface ScannedLecture {
   recordedAt: string;
 }
 
+/** What this lecture already said, heard again by a later scan of it. */
+const repeated = (item: ScanItem, old: ExistingItem, recordingId: string) =>
+  old.recordingId === recordingId && old.quote !== null && overlaps(item.quote, old.quote);
+
 /**
- * The found items that are new, and the date changes to propose. `listed` is
- * what the model was shown, which its `sameAs` counts into.
+ * Which of the found items the Planner already has, and as what. Also decides
+ * whether chat offers to add an item (suggestion.ts).
  */
-export function matchScan(
+export function pairItems(
   found: readonly ScanItem[],
   existing: readonly ExistingItem[],
   listed: readonly ExistingItem[],
-  lecture: ScannedLecture,
-): { items: ScanItem[]; proposals: ScanProposal[] } {
+  lecture: Pick<ScannedLecture, "recordingId" | "folderId">,
+): Map<ScanItem, ExistingItem> {
   const sameCourseAndType = (item: ScanItem, old: ExistingItem) => item.type === old.type && old.folderId === lecture.folderId;
   const sameTitle = (item: ScanItem, old: ExistingItem) => normalizeForMatch(item.title) === normalizeForMatch(old.title);
   const sameDate = (item: ScanItem, old: ExistingItem) => item.dueDate !== null && item.dueDate === old.dueDate;
-  // What this lecture already said, heard again by a later scan of it.
-  const repeated = (item: ScanItem, old: ExistingItem) =>
-    old.recordingId === lecture.recordingId && old.quote !== null && overlaps(item.quote, old.quote);
 
   // Surest first, over all items, so a loose match can't take another's partner.
   const rules: ((item: ScanItem, old: ExistingItem) => boolean)[] = [
     (item, old) => item.sameAs !== null && listed[item.sameAs - 1]?.id === old.id,
     (item, old) => sameCourseAndType(item, old) && item.dueDate === old.dueDate && sameTitle(item, old),
-    (item, old) => item.type === old.type && item.dueDate === old.dueDate && repeated(item, old),
-    (item, old) => item.type === old.type && repeated(item, old),
+    (item, old) => item.type === old.type && item.dueDate === old.dueDate && repeated(item, old, lecture.recordingId),
+    (item, old) => item.type === old.type && repeated(item, old, lecture.recordingId),
     // Without a folder there is no course to go by, and a date alone could join
     // two classes' work, so the names must agree too.
     (item, old) =>
@@ -149,11 +150,24 @@ export function matchScan(
       free.delete(old);
     }
   }
+  return matches;
+}
 
+/**
+ * The found items that are new, and the date changes to propose. `listed` is
+ * what the model was shown, which its `sameAs` counts into.
+ */
+export function matchScan(
+  found: readonly ScanItem[],
+  existing: readonly ExistingItem[],
+  listed: readonly ExistingItem[],
+  lecture: ScannedLecture,
+): { items: ScanItem[]; proposals: ScanProposal[] } {
+  const matches = pairItems(found, existing, listed, lecture);
   const recordedAt = Date.parse(lecture.recordedAt);
   const proposals = [...matches].flatMap(([item, old]): ScanProposal[] => {
     const { quote, dateWords, dueDate, dueTime } = item;
-    if (!dueDate || old.dismissed || recordedAt < old.heardAt || repeated(item, old)) return [];
+    if (!dueDate || old.dismissed || recordedAt < old.heardAt || repeated(item, old, lecture.recordingId)) return [];
     // A time that wasn't said changes nothing.
     if (dueDate === old.dueDate && (dueTime === null || dueTime === old.dueTime)) return [];
     return [{ itemId: old.id, quote, dateWords, dueDate, dueTime }];

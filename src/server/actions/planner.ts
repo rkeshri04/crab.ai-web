@@ -1,12 +1,15 @@
 "use server";
 
 import "server-only";
+import { matchSuggestions, type SuggestionMatch } from "@/lib/planner/suggestion";
+import { PLANNER_ITEM_COLUMNS, toPlannerItems } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
 import {
   deletePlannerItemSchema,
   editPlannerItemSchema,
   newPlannerItemSchema,
   plannerDoneSchema,
+  plannerMatchSchema,
   resolveProposalSchema,
   reviewPlannerItemSchema,
   scanRecordingSchema,
@@ -161,6 +164,34 @@ export async function resolvePlannerProposal(input: unknown): Promise<ActionResu
   if (error?.code === "P0002") return { error: "That proposed change is no longer there." };
   if (error) return plannerFailed("resolvePlannerProposal", error, "Couldn't save your answer. Try again.");
   return { data: null };
+}
+
+/**
+ * For the items an answer in chat suggests: which of them the Planner already
+ * shows, in the order asked. Only reads; adding is addPlannerItem.
+ */
+export async function findPlannerMatches(input: unknown): Promise<ActionResult<(SuggestionMatch | null)[]>> {
+  const auth = await authorize(plannerMatchSchema, input);
+  if (auth.error !== undefined) return { error: auth.error };
+  const { suggestions } = auth.input;
+
+  // Only an item due the same day, or as undated, can be the one suggested.
+  const dates = [...new Set(suggestions.flatMap((s) => s.dueDate ?? []))];
+  const sameDay = [
+    dates.length > 0 && `due_date.in.(${dates.join(",")})`,
+    suggestions.some((s) => s.dueDate === null) && "due_date.is.null",
+  ].filter(Boolean);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("planner_items")
+    .select(PLANNER_ITEM_COLUMNS)
+    .eq("user_id", auth.user.id)
+    .neq("status", "dismissed")
+    .or(sameDay.join(","));
+
+  if (error) return plannerFailed("findPlannerMatches", error, "Couldn't check your Planner.");
+  return { data: matchSuggestions(suggestions, toPlannerItems(data, [])) };
 }
 
 /** Checks one saved lecture, for those the scan after saving didn't finish. */

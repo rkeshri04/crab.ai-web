@@ -9,6 +9,7 @@ const query = {
   delete: vi.fn(),
   eq: vi.fn(),
   neq: vi.fn(),
+  or: vi.fn(),
   select: vi.fn(),
   single: vi.fn(),
   maybeSingle: vi.fn(),
@@ -56,6 +57,7 @@ describe.each([
   ["deletePlannerItem", () => actions.deletePlannerItem({ itemId: id })],
   ["resolvePlannerProposal", () => actions.resolvePlannerProposal({ itemId: id, accept: true })],
   ["checkLecture", () => actions.checkLecture({ recordingId: id, timeZone: "Asia/Tokyo" })],
+  ["findPlannerMatches", () => actions.findPlannerMatches({ suggestions: [{ type: "exam", title: "Midterm", dueDate: null, folderId }] })],
 ])("%s", (name, run) => {
   const untouched = () => {
     expect(from).not.toHaveBeenCalled();
@@ -152,5 +154,56 @@ describe("Planner actions", () => {
     expect(scanRecording).toHaveBeenCalledExactlyOnceWith(expect.anything(), "user", id, "Asia/Tokyo");
     scanRecording.mockResolvedValue({ error: "Used up." });
     expect(await actions.checkLecture({ recordingId: id, timeZone: "Asia/Tokyo" })).toEqual({ error: "Used up." });
+  });
+});
+
+describe("findPlannerMatches", () => {
+  const wanted = (over: object = {}) => ({ type: "exam", title: "Midterm", dueDate: "2026-01-16", folderId, ...over });
+  const row = (over: object = {}) => ({
+    id,
+    type: "exam",
+    title: "Mid-term",
+    due_date: "2026-01-16",
+    due_time: null,
+    date_words: null,
+    notes: null,
+    status: "confirmed",
+    done_at: null,
+    folder_id: folderId,
+    recording_id: null,
+    quote: null,
+    proposed: null,
+    recordings: null,
+    ...over,
+  });
+  const rows = (...data: object[]) => query.or.mockResolvedValue({ data, error: null });
+
+  it("reads the caller's items of those days and says which each suggestion is", async () => {
+    rows(row());
+    expect(await actions.findPlannerMatches({ suggestions: [wanted(), wanted({ type: "quiz", dueDate: null })] })).toEqual({
+      data: [{ itemId: id, title: "Mid-term" }, null],
+    });
+    expect(query.eq).toHaveBeenCalledWith("user_id", "user");
+    expect(query.neq).toHaveBeenCalledWith("status", "dismissed");
+    expect(query.or).toHaveBeenCalledWith("due_date.in.(2026-01-16),due_date.is.null");
+    expect(query.insert).not.toHaveBeenCalled();
+    expect(query.update).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a suggestion hidden with its lecture in Trash", async () => {
+    const lecture = { title: "Gone", folder_id: folderId, created_at: "2026-01-01T00:00:00Z", deleted_at: "2026-01-02T00:00:00Z" };
+    rows(row({ status: "suggested", recording_id: "gone", recordings: lecture }));
+    expect(await actions.findPlannerMatches({ suggestions: [wanted()] })).toEqual({ data: [null] });
+  });
+
+  it("returns a failed read without logging its details", async () => {
+    query.or.mockResolvedValue({ data: null, error: { code: "XX000", message: "Midterm" } });
+    expect(await actions.findPlannerMatches({ suggestions: [wanted()] })).toEqual({ error: "Couldn't check your Planner." });
+    expect(console.error).toHaveBeenCalledWith("findPlannerMatches failed", "XX000");
+  });
+
+  it("refuses a date that isn't one, which would reach the filter", async () => {
+    expect((await actions.findPlannerMatches({ suggestions: [wanted({ dueDate: "2026-01-16),id.neq.(x" })] })).error).toBeDefined();
+    expect(from).not.toHaveBeenCalled();
   });
 });
