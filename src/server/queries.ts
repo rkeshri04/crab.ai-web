@@ -2,6 +2,8 @@ import "server-only";
 import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
 import { toPlanUsage, type PlanUsage } from "@/lib/limits";
+import { proposalSource } from "@/lib/planner/match";
+import { toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
@@ -66,6 +68,58 @@ export async function loadPlanUsage(): Promise<{ data: PlanUsage | null; error: 
     return failed;
   }
   return { data: usage, error: null };
+}
+
+/** What one API response holds, for each of the Planner's lists. */
+const MAX_PLANNER_ROWS = 1_000;
+const LECTURE = "recordings(title, folder_id, created_at, deleted_at)";
+
+/** The caller's Planner: items, exam hints and which lectures are still to be checked. */
+export async function loadPlanner(): Promise<{ data: PlannerData | null; error: string | null }> {
+  const failed = { data: null, error: "Failed to load your Planner" };
+  const user = await getCurrentUser();
+  if (!user) return failed;
+  const supabase = await createClient();
+
+  const [items, hints, lectures] = await Promise.all([
+    supabase
+      .from("planner_items")
+      .select(`id, type, title, due_date, due_time, date_words, notes, status, done_at, folder_id, recording_id, quote, proposed, ${LECTURE}`)
+      .eq("user_id", user.id)
+      .neq("status", "dismissed")
+      .order("created_at", { ascending: false })
+      .limit(MAX_PLANNER_ROWS),
+    supabase
+      .from("planner_hints")
+      .select(`id, text, quote, recording_id, ${LECTURE}`)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(MAX_PLANNER_ROWS),
+    supabase
+      .from("recordings")
+      .select("id, planner_scans(started_at, finished_at)")
+      .eq("user_id", user.id)
+      .eq("status", "ready")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(MAX_PLANNER_ROWS),
+  ]);
+  // Database errors can quote a title or a sentence of a lecture, so only codes are logged.
+  const error = items.error ?? hints.error ?? lectures.error;
+  if (error) {
+    console.error("Failed to load the Planner", error.code);
+    return failed;
+  }
+
+  const ids = [...new Set(items.data!.flatMap((item) => proposalSource(item.proposed) ?? []))];
+  const proposing = ids.length > 0 ? await supabase.from("recordings").select("id, title, deleted_at").in("id", ids) : null;
+  if (proposing?.error) {
+    console.error("Failed to load the Planner", proposing.error.code);
+    return failed;
+  }
+
+  const rows = { items: items.data!, hints: hints.data!, lectures: lectures.data!, proposing: proposing?.data ?? [] };
+  return { data: toPlannerData(rows, Date.now()), error: null };
 }
 
 /** The folder's id as stored, or null when it doesn't exist, isn't the caller's or is in Trash. */

@@ -35,6 +35,8 @@ export const users = {
   chet: { email: "chet@e2e.test", fullName: "Chet Chatter" },
   /** Has used up the day's limits (limits.spec.ts). */
   lena: { email: "lena@e2e.test", fullName: "Lena Limit" },
+  /** Uses the Planner (planner.spec.ts). */
+  pia: { email: "pia@e2e.test", fullName: "Pia Planner" },
   /** Uses the AI assistant. */
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
@@ -85,6 +87,8 @@ export const ids = {
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
   chet: { recording: "ce000000-0000-4000-8000-000000000001" },
   lena: { folder: "1e000000-0000-4000-8000-000000000001", recording: "1e000000-0000-4000-8000-000000000002" },
+  /** A folder that is never changed, as for Fern; recordings are made inside it. */
+  pia: { folder: "9a000000-0000-4000-8000-000000000001" },
   ava: {
     folder: "c1000000-0000-4000-8000-000000000001",
     recording: "c2000000-0000-4000-8000-000000000001",

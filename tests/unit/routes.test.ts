@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, isDashboardPath, recordingHref, recordingIdFromPath } from "@/lib/routes";
+import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, isDashboardPath, plannerItemHref, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 const id = "a1000000-0000-4000-8000-000000000001";
 
 describe("routes", () => {
+  it("opens one Planner item", () => {
+    expect(plannerItemHref("a&b")).toBe("/planner?item=a%26b");
+  });
+
   it("links to folders and recordings; the top level is the dashboard", () => {
     expect(folderHref(id)).toBe(`/f/${id}`);
     expect(folderHref(null)).toBe("/");

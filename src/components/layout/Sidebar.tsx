@@ -1,4 +1,4 @@
-import { Home, Settings, ChevronDown, LogOut, Trash2 } from "lucide-react";
+import { CalendarCheck, Home, Settings, ChevronDown, LogOut, Trash2 } from "lucide-react";
 import { Brand } from "@/components/layout/Brand";
 import { SidebarChats } from "@/components/layout/SidebarChats";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
@@ -10,7 +10,7 @@ import { useChatList } from "@/context/ChatListContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
 
-export type SidebarView = "dashboard" | "chat" | "savedChat" | "folder" | "recording" | "trash" | "settings";
+export type SidebarView = "dashboard" | "planner" | "chat" | "savedChat" | "folder" | "recording" | "trash" | "settings";
 
 export interface SidebarProps {
   activeView: SidebarView;
@@ -52,6 +52,14 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
         >
           <Home className="w-4 h-4 mr-3" />
           Dashboard
+        </Button>
+        <Button
+          variant={activeView === "planner" ? "sidebarActive" : "sidebar"}
+          className="w-full"
+          onClick={() => onNavigate("planner")}
+        >
+          <CalendarCheck className="w-4 h-4 mr-3" />
+          Planner
         </Button>
 
         <SidebarChats

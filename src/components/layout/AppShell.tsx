@@ -7,9 +7,10 @@ import { ChatActionsProvider } from "@/components/chat/ChatActionsProvider";
 import { FolderActionsProvider } from "@/components/folder/FolderActionsProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
-import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, NEW_CHAT_HREF, recordingHref, recordingIdFromPath } from "@/lib/routes";
+import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, NEW_CHAT_HREF, PLANNER_HREF, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 function hrefFor(view: SidebarView, id?: string): Route {
+  if (view === "planner") return PLANNER_HREF;
   if (view === "chat") return NEW_CHAT_HREF;
   if (view === "savedChat" && id) return chatHref(id);
   if (view === "folder" && id) return folderHref(id);
@@ -20,6 +21,7 @@ function hrefFor(view: SidebarView, id?: string): Route {
 }
 
 function viewFor(pathname: string): { view: SidebarView; id?: string } {
+  if (pathname === PLANNER_HREF) return { view: "planner" };
   if (pathname === NEW_CHAT_HREF) return { view: "chat" };
   const chatId = chatIdFromPath(pathname);
   if (chatId) return { view: "savedChat", id: chatId };
@@ -34,7 +36,7 @@ function viewFor(pathname: string): { view: SidebarView; id?: string } {
 
 /**
  * The sidebar shell. It lives in the (app) layout, so it stays mounted across
- * /, /chat, /c/[id], /f/[id], /r/[id], /trash and /settings, and the sidebar's expand/collapse state survives
+ * /, /planner, /chat, /c/[id], /f/[id], /r/[id], /trash and /settings, and the sidebar's expand/collapse state survives
  * navigation. The live session (/recording) is full screen, without it.
  */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -49,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // links, so warm the fixed pages.
   useEffect(() => {
     router.prefetch("/");
+    router.prefetch(PLANNER_HREF);
     router.prefetch(NEW_CHAT_HREF);
     router.prefetch("/trash");
     router.prefetch("/settings");

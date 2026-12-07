@@ -303,6 +303,10 @@ export const editPlannerItemSchema = plannerFields.extend({ itemId: idSchema }).
 /** What the user says about a suggestion. */
 export const reviewPlannerItemSchema = z.object({ itemId: idSchema, status: z.enum(["confirmed", "dismissed"]) });
 export const scanRecordingSchema = z.object({ recordingId: idSchema, timeZone: timeZoneSchema });
+export const plannerDoneSchema = z.object({ itemId: idSchema, done: z.boolean() });
+export const deletePlannerItemSchema = z.object({ itemId: idSchema });
+/** Accept the proposed date, or keep the item's own. */
+export const resolveProposalSchema = z.object({ itemId: idSchema, accept: z.boolean() });
 
 export type NewPlannerItemInput = z.input<typeof newPlannerItemSchema>;
 export type EditPlannerItemInput = z.input<typeof editPlannerItemSchema>;

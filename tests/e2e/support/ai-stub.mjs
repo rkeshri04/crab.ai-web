@@ -9,7 +9,9 @@
 //   GET  /__stub/chat/requests
 //   POST /__stub/chat/release                          sends the rest of held answers
 // Planner scans (a body with `scan`) run after every save, so they have their own
-// log under /__stub/scan/ too. Until configured they find nothing.
+// log under /__stub/scan/ too. Until configured they find nothing, and each
+// configuration adds to what they find: specs run side by side, and the app drops
+// whatever the scanned lecture didn't say.
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
 
@@ -61,6 +63,15 @@ createServer(async (req, res) => {
         return send(res, 200, {});
       }
       if (req.method === "POST" && control[2] === "config") {
+        if (target === scan) {
+          const added = await readJson(req);
+          const found = JSON.parse(scan.config.reply);
+          scan.config.reply = JSON.stringify({
+            items: [...found.items, ...(added.items ?? [])],
+            hints: [...found.hints, ...(added.hints ?? [])],
+          });
+          return send(res, 200, scan.config);
+        }
         if (target === chat) release();
         target.config = { status: 200, reply: "Stub reply", ...(await readJson(req)) };
         target.requests = [];

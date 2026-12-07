@@ -7,6 +7,11 @@ export const folderHref = (folderId: string | null) => (folderId === null ? "/" 
 
 export const recordingHref = (recordingId: string) => `/r/${encodeURIComponent(recordingId)}` as Route;
 
+export const PLANNER_HREF = "/planner" as Route;
+
+/** The Planner with one item's details open. */
+export const plannerItemHref = (itemId: string) => `/planner?item=${encodeURIComponent(itemId)}` as Route;
+
 /** Where a new chat starts, and where every chat is listed. */
 export const NEW_CHAT_HREF = "/chat" as Route;
 
