@@ -30,6 +30,9 @@ node_modules
 /tests/.output/
 /tests/e2e/.auth/
 
+# Real lecture transcripts for the Planner scan evaluation, and its report
+/tests/planner-eval/cases/
+
 # Next.js
 /.next/
 /.next-e2e/

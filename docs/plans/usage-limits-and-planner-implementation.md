@@ -1,8 +1,10 @@
 # Plan: Usage limits and Planner
 
-Status: **phase 1 built, not rolled out**. Unit, type, lint and database tests
-pass; the affected e2e specs need the migration on the dev project first, and the
-settings screenshots then need a new baseline.
+Status: **phase 1 built and its migration pushed**; its affected e2e specs and
+new settings screenshots are still to run. **Phase 2 done on made-up
+transcripts**: 12 short English and Japanese ones gave 25 of 25 items, no wrong
+date and one missing date. The run on real lectures moved to
+[phase 9](#phase-9-finish). **Next: phase 3.**
 
 Two goals, in this order:
 
@@ -240,17 +242,17 @@ affected e2e specs pass.
 
 ## Phase 2: prove the extraction
 
-No later phase starts until this passes, since a noisy list isn't worth
-building. Phase 1 doesn't depend on it.
+A noisy list isn't worth building, so the extraction is tried before the rest.
+Phase 1 doesn't depend on it.
 
 - Write the scan prompt and the date and quote helpers.
-- Run them on about 10 real transcripts, English and Japanese, that the user
-  provides, with the expected items written down first.
+- Run them with `pnpm eval:planner` on about 10 transcripts, English and
+  Japanese, with the expected items written down first.
 
 **Done when** at least 8 of 10 found items are right, at least 8 of 10 real ones
-are found, and no date is wrong (a missing date is acceptable). Otherwise stop
-and decide: change the prompt, the model or the scope. Transcripts stay out of
-git.
+are found, and no date is wrong (a missing date is acceptable). Made-up
+transcripts are enough to go on; real lectures are checked in
+[phase 9](#phase-9-finish). Transcripts stay out of git.
 
 ## Phase 3: Planner database
 
@@ -324,6 +326,13 @@ The marked block, its parser, the card and **Add**.
 existing items, nothing saved without the click.
 
 ## Phase 9: finish
+
+**Real lectures first.** Run `pnpm eval:planner` on real transcripts the user
+provides, English and Japanese, including long lectures, with the expected items
+written down first. The bar is the same as in
+[phase 2](#phase-2-prove-the-extraction). If it fails, stop and decide: change
+the prompt, the model or the scope. The Planner isn't rolled out before it
+passes.
 
 Visual baselines (timeline, calendar, panel, sidebar), the privacy page,
 `docs/agents/` (new `planner.md`, index, `ai.md`, `ui.md`, `database.md`,

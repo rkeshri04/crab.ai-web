@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config tests/vitest.config.ts",
     "test:db": "supabase test db tests/database",
+    "eval:planner": "vitest run --config tests/planner-eval/vitest.config.ts",
     "e2e": "playwright test --config tests/playwright.config.ts",
     "e2e:baseline": "playwright test --config tests/playwright.config.ts --update-snapshots=all",
     "e2e:report": "playwright show-report tests/.output/report"

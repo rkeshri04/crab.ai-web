@@ -34,6 +34,8 @@
  * large · 415 not JSON · 429 rate limited · 500 not configured · 502 model error.
  */
 
+import { label, withoutDelimiters } from "./text.js";
+
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 // The model's context is 256k tokens (~4 chars each). ~600k chars of transcript is
@@ -180,11 +182,6 @@ function recordingPrompt(transcript) {
 Transcript:
 ${shown ? shown + cutNote : "No transcript provided."}`;
 }
-
-/** Removes anything that looks like a source delimiter, so no text can pose as the end of its source. */
-const withoutDelimiters = (text) => text.replace(/<{3,}|>{3,}/g, " ");
-/** A title or folder path, kept to its own line. */
-const label = (text) => withoutDelimiters(text).replace(/\s+/g, " ");
 
 function sourcesPrompt(sources, catalog) {
   const blocks = sources.map(
