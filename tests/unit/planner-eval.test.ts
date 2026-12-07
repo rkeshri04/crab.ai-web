@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScanItem } from "@/lib/planner/result";
-import { workersAi } from "../planner-eval/model";
+import { deployedWorker, workersAi } from "../planner-eval/model";
 import { caseSchema, judge, scoreCase, type CaseScore } from "../planner-eval/score";
+
+vi.mock("server-only", () => ({}));
 
 const found = (title: string, dueDate: string | null, type: ScanItem["type"] = "quiz"): ScanItem => ({
   type,
@@ -92,5 +94,36 @@ describe("workersAi", () => {
   it("treats a cut-off answer as no answer, and stops on an API error", async () => {
     expect(await ask(answer({ result: { choices: [{ finish_reason: "length", message: { content: "{" } }] } }))).toBeNull();
     await expect(ask(answer({ errors: [] }, 401))).rejects.toThrow("401");
+  });
+});
+
+describe("deployedWorker", () => {
+  const piece = { text: "quiz on Friday", lectureDate: "2026-12-07", upcoming: [] };
+  beforeEach(() => {
+    vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
+    vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("asks as the app does, and waits out the rate limit", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ response: "{}" }));
+    const wait = vi.fn(async () => {});
+    expect(await deployedWorker({ wait, fetchImpl })(piece)).toBe("{}");
+    expect(wait).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetchImpl.mock.calls[1][1]?.body as string)).toMatchObject({ scan: piece });
+  });
+
+  it("gives no answer for a failed scan, and stops the run without a worker to ask", async () => {
+    const failing = vi.fn<typeof fetch>(async () => new Response("{}", { status: 502 }));
+    expect(await deployedWorker({ fetchImpl: failing })(piece)).toBeNull();
+    vi.stubEnv("CRAB_AI_WORKER_URL", undefined);
+    await expect(deployedWorker({ fetchImpl: failing })(piece)).rejects.toThrow("isn't configured");
   });
 });

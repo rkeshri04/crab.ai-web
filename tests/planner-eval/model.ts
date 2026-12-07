@@ -1,4 +1,5 @@
-import { SCAN_MODEL_OPTIONS } from "../../workers/ai/scan-prompt.js";
+import { askScanWorker } from "@/server/ai";
+import { SCAN_MODEL_OPTIONS, type UpcomingItem } from "../../workers/ai/scan-prompt.js";
 
 /**
  * Asks Workers AI directly, with the model and settings the worker will use, so
@@ -6,6 +7,29 @@ import { SCAN_MODEL_OPTIONS } from "../../workers/ai/scan-prompt.js";
  */
 
 export const SCAN_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+
+/** One piece of a transcript to the model's answer, or null when there is none. */
+export type Ask = (piece: { text: string; lectureDate: string; upcoming: UpcomingItem[] }) => Promise<string | null>;
+
+/** Made up, so the evaluation has a rate limit of its own at the worker. */
+const EVAL_ID = "e0000000-0000-4000-8000-000000000000";
+const RATE_LIMIT_WAIT_MS = 61_000;
+
+/** Asks the deployed worker as a saved lecture does, with the prompt it was deployed with. */
+export function deployedWorker({ wait = (ms: number) => new Promise((done) => setTimeout(done, ms)), fetchImpl = fetch } = {}): Ask {
+  return async function ask(piece) {
+    const reply = await askScanWorker({ userId: EVAL_ID, recordingId: EVAL_ID, ...piece, fetchImpl });
+    if ("answer" in reply) return reply.answer;
+    if (reply.status === 429) {
+      await wait(RATE_LIMIT_WAIT_MS);
+      return ask(piece);
+    }
+    // Without the variables every transcript would fail, so it stops the run.
+    if (reply.status === 503) throw new Error(reply.error);
+    console.error(reply.error);
+    return null;
+  };
+}
 
 export function workersAi({
   accountId,

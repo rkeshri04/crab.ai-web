@@ -47,8 +47,19 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm eval:planner
 Don't put the token in a file in this project. The run sends the transcripts to
 Workers AI and uses your account's allocation.
 
+To test the worker the app uses instead, with the prompt it was deployed with
+(it reads `CRAB_AI_WORKER_URL` and `CRAB_AI_WORKER_SECRET` from `.env`, and needs
+no token):
+
+```bash
+PLANNER_EVAL_TARGET=worker pnpm eval:planner
+```
+
+`PLANNER_EVAL_ONLY=real-ja` runs only the transcripts whose name starts so.
+
 ## 3. Read the result
 
-`cases/report.md` lists what was found, missed and wrongly dated. Check the
+`cases/report.md` (`report-worker.md` for the worker) lists what was found, missed and wrongly dated. Check the
 quotes of "Not expected" items: if one is real, add it to the `.json`. Hints are
-listed for you to judge but not scored.
+listed for you to judge but not scored. `answers.json` beside it holds what the
+model said before the app's checks.

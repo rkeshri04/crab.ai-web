@@ -36,6 +36,11 @@ describe("readScanAnswer", () => {
     expect(result?.hints).toHaveLength(1);
   });
 
+  it("reads midnight as the end of the day it is due", () => {
+    const [item] = read([entry({ time: "00:00" })])!.items;
+    expect(item).toMatchObject({ dueDate: "2026-10-16", dueTime: "23:59" });
+  });
+
   it("drops entries whose quote isn't in the transcript", () => {
     const result = read(
       [entry({ quote: "the final report is due Monday" }), entry({ quote: "the" })],

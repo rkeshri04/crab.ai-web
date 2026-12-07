@@ -75,6 +75,12 @@ function weekdayDate(lecture: number, { weekday, week }: Extract<When, { kind: "
   }
 }
 
+/**
+ * "The week of January 4th" names a week, not a day, but the model reports it as
+ * the date in it.
+ */
+export const namesAWeek = (dateWords: string) => /\bweek of\b|日の週/i.test(dateWords);
+
 export function resolveDate(when: When, lectureDate: string): string | null {
   const lecture = toTime(lectureDate);
   const time =

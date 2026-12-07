@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDate, resolveDate, whenSchema, type When } from "@/lib/planner/dates";
+import { localDate, namesAWeek, resolveDate, whenSchema, type When } from "@/lib/planner/dates";
 
 // 2026-10-07 is a Wednesday.
 const WEDNESDAY = "2026-10-07";
@@ -53,4 +53,17 @@ describe("localDate", () => {
     expect(localDate("2026-10-07T01:30:00Z", "America/New_York")).toBe("2026-10-06");
     expect(localDate("2026-10-07T12:00:00Z", "UTC")).toBe("2026-10-07");
   });
+});
+
+describe("namesAWeek", () => {
+  it.each(["the week of the fourth of january", "Week of Jan 4", "1月4日の週"])("is true for %s, which names no day", (words) => {
+    expect(namesAWeek(words)).toBe(true);
+  });
+
+  it.each(["Friday next week", "a week from today", "the week after next on Monday", "次の週の月曜日", "再来週の金曜日", "January 4th"])(
+    "is false for %s",
+    (words) => {
+      expect(namesAWeek(words)).toBe(false);
+    },
+  );
 });

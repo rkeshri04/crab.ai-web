@@ -50,8 +50,10 @@ function itemLine(item: PlannerItem, tree: FolderTree, today: string): string {
     proposal &&
       `a later lecture gave ${withWeekday(proposal.dueDate, today)}${proposal.dueTime ? ` ${proposal.dueTime}` : ""} instead, which the student hasn't accepted yet`,
   ];
-  const course = folderLabel(pathTo(tree, item.folderId).map((folder) => folder.name));
-  return [`- ${due}`, TYPE_LABELS[item.type], oneLine(item.title), oneLine(course), ...notes].filter(Boolean).join(" | ");
+  const path = pathTo(tree, item.folderId).map((folder) => folder.name);
+  // A bare "Home" reads to the model as where the item takes place.
+  const course = path.length > 0 ? oneLine(folderLabel(path)) : "no course";
+  return [`- ${due}`, TYPE_LABELS[item.type], oneLine(item.title), course, ...notes].filter(Boolean).join(" | ");
 }
 
 /**

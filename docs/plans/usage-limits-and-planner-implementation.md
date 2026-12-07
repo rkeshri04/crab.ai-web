@@ -7,8 +7,10 @@ date and one missing date. The run on real lectures moved to
 [phase 9](#phase-9-finish). **Phase 3 built** and its migration pushed.
 **Phase 4 built** and the worker deployed. **Phase 5 built** and **phase 6
 built**; the app isn't deployed, and screenshots with the sidebar are out of date
-until [phase 9](#phase-9-finish). **Phase 7 built**; the worker needs deploying
-again for chat to see the Planner. **Next: phase 8.**
+until [phase 9](#phase-9-finish). **Phase 7 built** and its code is on the dev
+worker. The scan was also run through the deployed dev
+worker on 12 harder made-up transcripts and a spoken one: no item invented, no wrong date, 3
+missing dates, and one vaguely worded item missed. **Next: phase 8.**
 
 Two goals, in this order:
 

@@ -51,9 +51,9 @@ describe("plannerSection", () => {
         "Items dated before 2026-11-23 are not listed.",
         "Items: 4.",
         "- Tue 2026-12-01 | Assignment | Essay | Home / History | overdue",
-        "- Thu 2026-12-10 | Prep | Read chapter 6 | Home | done",
+        "- Thu 2026-12-10 | Prep | Read chapter 6 | no course | done",
         "- Fri 2026-12-11 09:00 | Exam | Midterm | Home / Biology / Week 1 | suggested, not checked by the student yet",
-        '- no date (the lecturer said "after the break") | Quiz | Quiz | Home',
+        '- no date (the lecturer said "after the break") | Quiz | Quiz | no course',
       ].join("\n"),
     );
   });
@@ -75,7 +75,7 @@ describe("plannerSection", () => {
       item("Next year", { dueDate: "2027-05-01" }),
     ]);
     expect(titles(text)).toEqual(["Just in", "Due today", "Next year"]);
-    expect(text).not.toContain("Due today | Home | overdue");
+    expect(text).not.toContain("Due today | no course | overdue");
   });
 
   it("says when there is nothing", () => {

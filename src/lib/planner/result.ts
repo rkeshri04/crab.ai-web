@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resolveDate, whenSchema } from "./dates";
+import { namesAWeek, resolveDate, whenSchema } from "./dates";
 import { MIN_QUOTE_CHARS, normalizeForMatch, overlaps, quoteFinder } from "./quote";
 
 /**
@@ -88,7 +88,7 @@ export function readScanAnswer(
     if (!item || !said(item.quote, MIN_QUOTE_CHARS)) return [];
     // A date resting on words nobody said is invented.
     const dateWords = item.dateWords && said(item.dateWords) ? item.dateWords : null;
-    const dueDate = dateWords && item.when ? resolveDate(item.when, lectureDate) : null;
+    const dueDate = dateWords && item.when && !namesAWeek(dateWords) ? resolveDate(item.when, lectureDate) : null;
     return [
       {
         type: item.type,
@@ -96,7 +96,8 @@ export function readScanAnswer(
         quote: item.quote,
         dateWords,
         dueDate,
-        dueTime: dueDate ? item.time : null,
+        // "Sunday at midnight" ends Sunday; 00:00 would show it a day early.
+        dueTime: dueDate ? (item.time === "00:00" ? "23:59" : item.time) : null,
         sameAs: item.sameAs !== null && item.sameAs <= upcomingCount ? item.sameAs : null,
       },
     ];
