@@ -1,6 +1,8 @@
 import { PageFrame } from "@/components/layout/PageFrame";
 import { DataSettings, RecordingSettings } from "@/components/settings/PlaceholderSettings";
+import { PlanSettings } from "@/components/settings/PlanSettings";
 import { SettingsHeader } from "@/components/settings/SettingsHeader";
+import { isPlanEnabled } from "@/lib/flags";
 import { AccountSection } from "./AccountSection";
 import { AppearanceSettings } from "./AppearanceSettings";
 
@@ -10,6 +12,7 @@ export default function SettingsPage() {
     <PageFrame className="max-w-4xl" header={<SettingsHeader />}>
       <div className="space-y-8">
         <AccountSection />
+        {isPlanEnabled(process.env.enable_plan) && <PlanSettings />}
         <AppearanceSettings />
         <RecordingSettings />
         <DataSettings />

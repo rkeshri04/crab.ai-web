@@ -63,24 +63,25 @@
     /* Also darkens what the browser draws: scrollbars and form controls. */
     color-scheme: dark;
 
-    /* Neutral greys, a step apart: sidebar, page, then cards and menus. */
-    --background: 0 0% 11%;
-    --foreground: 0 0% 91%;
+    /* Greys with a little of the accent's blue, stacked as in light: the page at the back,
+       the sidebar and cards on it, menus and dialogs above those. */
+    --background: 220 8% 9%;
+    --foreground: 220 10% 91%;
 
-    --card: 0 0% 14%;
-    --card-foreground: 0 0% 91%;
+    --card: 220 7% 14%;
+    --card-foreground: 220 10% 91%;
 
-    --popover: 0 0% 15%;
-    --popover-foreground: 0 0% 91%;
+    --popover: 220 7% 16%;
+    --popover-foreground: 220 10% 91%;
 
     --primary: 225 73% 60%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 0 0% 18%;
-    --secondary-foreground: 0 0% 91%;
+    --secondary: 220 6% 19%;
+    --secondary-foreground: 220 10% 91%;
 
-    --muted: 0 0% 18%;
-    --muted-foreground: 0 0% 63%;
+    --muted: 220 6% 19%;
+    --muted-foreground: 220 6% 64%;
 
     --accent: 225 73% 60%;
     --accent-foreground: 0 0% 100%;
@@ -89,20 +90,20 @@
     --destructive: 0 72% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 21%;
-    --input: 0 0% 23%;
+    --border: 220 6% 22%;
+    --input: 220 6% 25%;
     --ring: 225 73% 60%;
 
-    --sidebar-background: 0 0% 9%;
-    --sidebar-foreground: 0 0% 63%;
+    --sidebar-background: 220 7% 14%;
+    --sidebar-foreground: 220 6% 64%;
     --sidebar-primary: 225 73% 60%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 16%;
+    --sidebar-accent: 220 6% 19%;
     --sidebar-accent-foreground: 225 90% 74%;
-    --sidebar-border: 0 0% 18%;
+    --sidebar-border: 220 6% 20%;
     --sidebar-ring: 225 73% 60%;
 
-    --dot-color: 0 0% 19%;
+    --dot-color: 220 6% 18%;
     --recording-red: 0 84% 60%;
   }
 }

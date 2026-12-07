@@ -46,7 +46,7 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
         <Brand />
       </div>
 
-      <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4">
+      <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4 pb-2">
         <div className="shrink-0 space-y-1">
           <Button
             variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"}
@@ -103,8 +103,11 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
             )}
           </div>
         </div>
+      </nav>
 
-        <div className="shrink-0 py-4">
+      <div className="space-y-1 p-2 border-t border-sidebar-border">
+        {/* The padding lines Trash up with the items at the top. */}
+        <div className="px-2">
           <Button
             variant={activeView === "trash" ? "sidebarActive" : "sidebar"}
             className="w-full"
@@ -114,9 +117,6 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
             Trash
           </Button>
         </div>
-      </nav>
-
-      <div className="p-2 border-t border-sidebar-border">
         <AccountMenu
           name={userName}
           initials={userInitials}
