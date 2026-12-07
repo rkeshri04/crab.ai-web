@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
+import { headers } from "next/headers";
 import favicon from "@/assets/icons/crab-logo/logo.svg";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { ThemeSync } from "@/components/theme/ThemeSync";
+import { THEME_SCRIPT } from "@/lib/theme";
 import { getCurrentUser } from "@/server/auth";
 import "./globals.css";
 
@@ -28,9 +31,16 @@ export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 // session cookie are both per request.
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="en" className={dmSans.variable}>
+    // The theme script changes the class before React reads it.
+    <html lang="en" className={dmSans.variable} suppressHydrationWarning>
+      <head>
+        {/* Browsers hide a nonce once read, which would look like a mismatch. */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
+        <ThemeSync />
         <AuthProvider initialUser={user}>{children}</AuthProvider>
       </body>
     </html>

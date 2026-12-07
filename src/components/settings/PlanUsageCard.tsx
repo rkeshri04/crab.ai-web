@@ -20,7 +20,7 @@ export function PlanUsageCard({ usage }: { usage: PlanUsage }) {
                     {/* The words beside it say the same, so screen readers skip the bar. */}
                     <dd aria-hidden className="order-last col-span-2 sm:order-none sm:col-span-1">
                       {percent !== null && (
-                        <div className="h-1.5 overflow-hidden rounded-full bg-primary/10">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-primary/10 dark:bg-foreground/10">
                           <div className={cn("h-full rounded-full", period.left === 0 ? "bg-destructive" : "bg-primary")} style={{ width: `${percent}%` }} />
                         </div>
                       )}

@@ -1,11 +1,12 @@
 import { PageFrame } from "@/components/layout/PageFrame";
 import { SettingsHeader } from "@/components/settings/SettingsHeader";
+import { AppearanceSettings } from "./AppearanceSettings";
 
-/** "/settings": nothing to set yet. Plan and usage are in the account menu's Usage dialog. */
+/** "/settings": how the app looks. Plan and usage are in the account menu's Usage dialog. */
 export default function SettingsPage() {
   return (
     <PageFrame className="max-w-4xl" header={<SettingsHeader />}>
-      {null}
+      <AppearanceSettings />
     </PageFrame>
   );
 }

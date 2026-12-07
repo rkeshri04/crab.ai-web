@@ -59,6 +59,8 @@ export function useTurnstile(siteKey: string | undefined) {
         const id = turnstile.render(container, {
           sitekey: siteKey,
           appearance: "interaction-only",
+          // The app's theme, which may differ from the system's.
+          theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
           execution: "execute",
           callback: (token: string) => pending.current?.resolve(token),
           "error-callback": () => pending.current?.reject(new Error("Bot check failed. Please try again.")),

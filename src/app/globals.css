@@ -7,7 +7,11 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  /* `.light` is for a light patch on a dark page, as the theme previews are. */
+  :root,
+  .light {
+    color-scheme: light;
+
     --background: 220 20% 97%;
     --foreground: 222 47% 11%;
 
@@ -56,44 +60,49 @@
   }
 
   .dark {
-    --background: 222 47% 6%;
-    --foreground: 220 14% 96%;
+    /* Also darkens what the browser draws: scrollbars and form controls. */
+    color-scheme: dark;
 
-    --card: 222 47% 8%;
-    --card-foreground: 220 14% 96%;
+    /* Neutral greys, a step apart: sidebar, page, then cards and menus. */
+    --background: 0 0% 11%;
+    --foreground: 0 0% 91%;
 
-    --popover: 222 47% 8%;
-    --popover-foreground: 220 14% 96%;
+    --card: 0 0% 14%;
+    --card-foreground: 0 0% 91%;
+
+    --popover: 0 0% 15%;
+    --popover-foreground: 0 0% 91%;
 
     --primary: 225 73% 60%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 222 47% 12%;
-    --secondary-foreground: 220 14% 96%;
+    --secondary: 0 0% 18%;
+    --secondary-foreground: 0 0% 91%;
 
-    --muted: 222 47% 12%;
-    --muted-foreground: 220 9% 60%;
+    --muted: 0 0% 18%;
+    --muted-foreground: 0 0% 63%;
 
     --accent: 225 73% 60%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 62% 30%;
+    /* Light enough to read as text on the dark background. */
+    --destructive: 0 72% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 222 47% 15%;
-    --input: 222 47% 15%;
+    --border: 0 0% 21%;
+    --input: 0 0% 23%;
     --ring: 225 73% 60%;
 
-    --sidebar-background: 222 47% 8%;
-    --sidebar-foreground: 220 9% 60%;
+    --sidebar-background: 0 0% 9%;
+    --sidebar-foreground: 0 0% 63%;
     --sidebar-primary: 225 73% 60%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222 47% 12%;
-    --sidebar-accent-foreground: 225 73% 60%;
-    --sidebar-border: 222 47% 15%;
+    --sidebar-accent: 0 0% 16%;
+    --sidebar-accent-foreground: 225 90% 74%;
+    --sidebar-border: 0 0% 18%;
     --sidebar-ring: 225 73% 60%;
 
-    --dot-color: 222 47% 20%;
+    --dot-color: 0 0% 19%;
     --recording-red: 0 84% 60%;
   }
 }

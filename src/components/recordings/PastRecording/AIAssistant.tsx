@@ -81,10 +81,10 @@ export function AIAssistant({
           }}
           disabled={aiLoading}
         />
-        <div className="flex gap-2 max-md:flex-wrap">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
-            className="flex-1"
+            className="flex-1 px-2"
             onClick={() => handleSend(SUMMARIZE_PROMPT, "summarize")}
             disabled={aiLoading}
           >
@@ -92,7 +92,7 @@ export function AIAssistant({
           </Button>
           <Button
             variant="secondary"
-            className="flex-1"
+            className="flex-1 px-2"
             onClick={() => handleSend("List action items from this transcript")}
             disabled={aiLoading}
           >
@@ -100,7 +100,7 @@ export function AIAssistant({
           </Button>
           <Button
             variant="secondary"
-            className="flex-1"
+            className="flex-1 px-2"
             onClick={() => handleSend("Clean up the transcript text")}
             disabled={aiLoading}
           >
