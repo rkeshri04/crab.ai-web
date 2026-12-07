@@ -155,6 +155,7 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
        ├─< chats ─< chat messages
        ├── subscription ─> plan
        ├─< daily usage counts
+       ├─< planner items, exam hints, scanned recordings
        └── profile
 ```
 
@@ -162,6 +163,9 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 - Folders nest up to 10 levels.
 - Users can't write chat messages, plans or usage counts; database functions
   do.
+- The Planner's tables are in place for the [Planner](plans/usage-limits-and-planner-implementation.md);
+  the app doesn't use them yet. Users can't write what an item quotes from a
+  lecture.
 - Each user is on a plan. The database enforces its limits on new recordings and
   AI requests, and one daily limit on AI requests for all users together.
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.

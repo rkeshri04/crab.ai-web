@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat and usage limit tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit and Planner tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(269);
+select plan(372);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -970,6 +970,353 @@ delete from auth.users where id = '99999999-0000-0000-0000-000000000007';
 select is_empty($$ select 1 from public.usage where user_id = '99999999-0000-0000-0000-000000000007'
                    union all select 1 from public.subscriptions where user_id = '99999999-0000-0000-0000-000000000007' $$,
                 'deleting a user removes their subscription and counts');
+
+-- ---------------------------------------------------------------------------
+-- Planner
+-- Fixtures belong to two more users, I and J.
+-- ---------------------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claims', '', true);
+delete from private.app_usage;
+update private.app_limits set ai_requests_per_day = null;
+insert into auth.users (id, email) values
+  ('77777777-0000-0000-0000-000000000009', 'i@x.test'),
+  ('66666666-0000-0000-0000-000000000010', 'j@x.test');
+insert into public.folders (id, user_id, name) values
+  ('71000000-0000-0000-0000-000000000001', '77777777-0000-0000-0000-000000000009', 'Biology'),
+  ('71000000-0000-0000-0000-000000000002', '77777777-0000-0000-0000-000000000009', 'History'),
+  ('71000000-0000-0000-0000-000000000003', '66666666-0000-0000-0000-000000000010', 'J folder');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('72000000-0000-0000-0000-000000000001', '77777777-0000-0000-0000-000000000009', 'Cells', '71000000-0000-0000-0000-000000000001', 'ready'),
+  ('72000000-0000-0000-0000-000000000002', '77777777-0000-0000-0000-000000000009', 'Genes', '71000000-0000-0000-0000-000000000001', 'ready'),
+  ('72000000-0000-0000-0000-000000000003', '77777777-0000-0000-0000-000000000009', 'Live', null, 'recording'),
+  ('72000000-0000-0000-0000-000000000004', '77777777-0000-0000-0000-000000000009', 'Binned', null, 'ready'),
+  ('72000000-0000-0000-0000-000000000005', '77777777-0000-0000-0000-000000000009', 'Rome', '71000000-0000-0000-0000-000000000002', 'ready'),
+  ('72000000-0000-0000-0000-000000000006', '66666666-0000-0000-0000-000000000010', 'J lecture', null, 'ready');
+update public.recordings set deleted_at = now(), deleted_with = id where id = '72000000-0000-0000-0000-000000000004';
+insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time) values
+  ('72000000-0000-0000-0000-000000000001', 0, 'the midterm is on friday', 0, 5),
+  ('72000000-0000-0000-0000-000000000002', 0, 'the midterm moved', 0, 5);
+insert into public.planner_items (id, user_id, type, title) values
+  ('73000000-0000-0000-0000-00000000000f', '66666666-0000-0000-0000-000000000010', 'exam', 'J exam');
+
+-- Items by title, which is how the tests name them.
+create function pg_temp.item(p_title text) returns uuid language sql as
+  $$ select id from public.planner_items where title = p_title $$;
+grant execute on function pg_temp.item(text) to authenticated;
+
+set local role anon;
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, '42501', null, 'anon cannot claim a scan');
+select throws_ok($$ select public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '[]') $$, '42501', null, 'anon cannot finish a scan');
+select throws_ok($$ select public.resolve_planner_proposal(gen_random_uuid(), true) $$, '42501', null, 'anon cannot answer a proposal');
+select throws_ok($$ select 1 from public.planner_items $$, '42501', null, 'anon cannot read planner items');
+select throws_ok($$ select 1 from public.planner_hints $$, '42501', null, 'anon cannot read planner hints');
+select throws_ok($$ select 1 from public.planner_scans $$, '42501', null, 'anon cannot read planner scans');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"77777777-0000-0000-0000-000000000009","role":"authenticated"}', true);
+
+-- claiming
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000003') $$, 'PL001', null,
+                 'a recording still being made cannot be scanned');
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000004') $$, 'P0002', null,
+                 'nor one in Trash');
+select is_empty($$ select 1 from public.planner_scans union all select 1 from public.usage where metric = 'planner_scans' $$,
+                'a refused claim leaves nothing and costs nothing');
+select lives_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'a saved recording can be claimed');
+select is((select count from public.usage where metric = 'planner_scans'), 1, 'which counts one scan');
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'PL003', null,
+                 'a second claim is refused');
+select is((select count from public.usage where metric = 'planner_scans'), 1, 'and not counted');
+select throws_ok($$ insert into public.planner_scans (recording_id, user_id, text_hash)
+                    values ('72000000-0000-0000-0000-000000000002', auth.uid(), 'x') $$,
+                 '42501', null, 'a scan cannot be marked by hand');
+select throws_ok($$ update public.planner_scans set finished_at = now() $$, '42501', null, 'or finished by hand');
+select throws_ok($$ delete from public.planner_scans $$, '42501', null, 'or removed to scan again');
+
+-- finishing
+select throws_ok($$ select public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '{}') $$, '22023', null,
+                 'items must be an array');
+select throws_ok($$ select public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '[]', '[]',
+                      (select jsonb_agg('{}'::jsonb) from generate_series(1, 201))) $$, '22023', null,
+                 'at most 200 of each are taken');
+select throws_ok($$ select public.finish_planner_scan('72000000-0000-0000-0000-000000000001',
+                      '[{"type":"exam","title":"ok","quote":"q"},{"type":"party","title":"x","quote":"q"}]') $$,
+                 '23514', null, 'an unknown type is refused');
+select is_empty($$ select 1 from public.planner_items $$, 'and nothing of that answer is kept');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000001',
+  '[{"type":"exam","title":"Midterm","quote":"the midterm is on friday","date_words":"on friday","due_date":"2027-03-05","due_time":"10:00"},
+    {"type":"assignment","title":"Report","quote":"hand in the report","date_words":null,"due_date":"2027-03-08","due_time":null},
+    {"type":"quiz","title":"Pop quiz","quote":"a quiz","date_words":"soon","due_date":null,"due_time":null},
+    {"type":"prep","title":"Read ch 6","quote":"read chapter six"},
+    {"type":"prep","title":"Untouched","quote":"bring goggles"}]',
+  '[{"text":"Mitosis will be on it","quote":"this will be on the exam"}]'), true, 'the claimed scan is stored');
+select results_eq(
+  $$ select status, recording_id, folder_id, quote, date_words, due_date, due_time
+     from public.planner_items where title = 'Midterm' $$,
+  $$ values ('suggested'::text, '72000000-0000-0000-0000-000000000001'::uuid, null::uuid,
+             'the midterm is on friday'::text, 'on friday'::text, date '2027-03-05', time '10:00') $$,
+  'as a suggestion tied to its recording');
+select is((select count(*)::int from public.planner_items), 5, 'with every item');
+select is((select count(*)::int from public.planner_hints), 1, 'and the hint');
+select ok((select finished_at is not null from public.planner_scans), 'the recording is marked as scanned');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '[]'), false, 'a scan cannot be finished twice');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000002', '[]'), false, 'or without a claim');
+select is((select count(*)::int from public.planner_items), 5, 'and neither changes anything');
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'PL002', null,
+                 'an unchanged transcript is not scanned again');
+select is((select count from public.usage where metric = 'planner_scans'), 1, 'or counted again');
+
+-- what the user may write
+select lives_ok($$ insert into public.planner_items (type, title, due_date, notes, folder_id)
+                   values ('assignment', 'Essay', '2027-03-10', 'my notes', '71000000-0000-0000-0000-000000000002') $$,
+                'the user can add an item to their own course');
+select is((select status from public.planner_items where title = 'Essay'), 'confirmed', 'which needs no review');
+select throws_ok($$ insert into public.planner_items (type, title, folder_id) values ('exam', 'x', '71000000-0000-0000-0000-000000000003') $$,
+                 '42501', null, 'not to another user''s folder');
+select throws_ok($$ update public.planner_items set folder_id = '71000000-0000-0000-0000-000000000003' where title = 'Essay' $$,
+                 '42501', null, 'or move it there');
+select throws_ok($$ insert into public.planner_items (user_id, type, title) values ('66666666-0000-0000-0000-000000000010', 'exam', 'x') $$,
+                 '42501', null, 'or add an item for another user');
+select throws_ok($$ insert into public.planner_items (type, title, recording_id) values ('exam', 'x', '72000000-0000-0000-0000-000000000001') $$,
+                 '42501', null, 'recording_id is not the user''s to set');
+select throws_ok($$ insert into public.planner_items (type, title, quote) values ('exam', 'x', 'q') $$, '42501', null, 'nor quote');
+select throws_ok($$ insert into public.planner_items (type, title, date_words) values ('exam', 'x', 'q') $$, '42501', null, 'nor date_words');
+select throws_ok($$ insert into public.planner_items (type, title, proposed) values ('exam', 'x', '{"due_date":null}') $$, '42501', null, 'nor proposed');
+select throws_ok($$ insert into public.planner_items (type, title, status) values ('exam', 'x', 'suggested') $$,
+                 '42501', null, 'and an added item cannot pose as a found one');
+select throws_ok($$ update public.planner_items set recording_id = null $$, '42501', null, 'recording_id cannot be changed');
+select throws_ok($$ update public.planner_items set quote = 'x' $$, '42501', null, 'quote cannot be changed');
+select throws_ok($$ update public.planner_items set date_words = 'x' $$, '42501', null, 'date_words cannot be changed');
+select throws_ok($$ update public.planner_items set proposed = null $$, '42501', null, 'proposed cannot be changed');
+select throws_ok($$ update public.planner_items set user_id = '66666666-0000-0000-0000-000000000010' $$, '42501', null,
+                 'an item cannot be given away');
+select throws_ok($$ insert into public.planner_items (type, title) values ('exam', '') $$, '23514', null, 'a title is required');
+select throws_ok($$ insert into public.planner_items (type, title) values ('exam', repeat('x', 201)) $$, '23514', null, 'of at most 200');
+select throws_ok($$ insert into public.planner_items (type, title, notes) values ('exam', 'x', repeat('x', 2001)) $$,
+                 '23514', null, 'notes are limited');
+select throws_ok($$ insert into public.planner_items (type, title, due_time) values ('exam', 'x', '10:00') $$,
+                 '23514', null, 'a time needs a date');
+select throws_ok($$ insert into public.planner_hints (user_id, recording_id, text, quote)
+                    values (auth.uid(), '72000000-0000-0000-0000-000000000001', 'x', 'x') $$,
+                 '42501', null, 'hints cannot be added by hand');
+select throws_ok($$ update public.planner_hints set text = 'x' $$, '42501', null, 'or edited');
+
+-- editing a suggestion confirms it
+update public.planner_items set title = 'Report' where title = 'Report';
+select is((select status from public.planner_items where title = 'Report'), 'suggested', 'saving without a change keeps a suggestion');
+update public.planner_items set done_at = now() where title = 'Report';
+select is((select status from public.planner_items where title = 'Report'), 'confirmed', 'marking it done confirms it');
+update public.planner_items set title = 'Midterm exam' where title = 'Midterm';
+select is((select status from public.planner_items where title = 'Midterm exam'), 'confirmed', 'so does editing it');
+update public.planner_items set status = 'dismissed' where title = 'Pop quiz';
+select is((select status from public.planner_items where title = 'Pop quiz'), 'dismissed', 'and it can be dismissed');
+
+-- a rescan, once the transcript changed
+update public.chunks set transcript = 'the midterm is on friday and more' where recording_id = '72000000-0000-0000-0000-000000000001';
+select lives_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'a changed transcript can be scanned');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000001',
+  '[{"type":"quiz","title":"New quiz","quote":"a new quiz"}]'), true, 'and stored');
+select results_eq(
+  $$ select title, status from public.planner_items order by title collate "C" $$,
+  $$ values ('Essay'::text, 'confirmed'::text), ('Midterm exam', 'confirmed'), ('New quiz', 'suggested'),
+            ('Pop quiz', 'dismissed'), ('Report', 'confirmed') $$,
+  'a rescan keeps confirmed, edited and dismissed items, and replaces untouched suggestions');
+select is_empty($$ select 1 from public.planner_hints $$, 'and the hints');
+
+-- a failed or abandoned scan
+select lives_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000005') $$, 'an empty recording can be claimed');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000005'), true, 'a failed scan releases its claim');
+select is_empty($$ select 1 from public.planner_scans where recording_id = '72000000-0000-0000-0000-000000000005' $$,
+                'leaving the recording not checked');
+select lives_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000005') $$, 'so it can be tried at once');
+reset role;
+update public.planner_scans set started_at = now() - interval '6 minutes' where recording_id = '72000000-0000-0000-0000-000000000005';
+set local role authenticated;
+select lives_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000005') $$, 'an expired claim can be replaced');
+
+-- proposals from a later lecture
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000002');
+select is(public.finish_planner_scan('72000000-0000-0000-0000-000000000002', '[]', '[]', jsonb_build_array(
+  jsonb_build_object('item_id', pg_temp.item('Midterm exam'), 'due_date', '2027-03-12', 'date_words', 'next friday', 'quote', 'the midterm moved'),
+  jsonb_build_object('item_id', pg_temp.item('Report'), 'due_date', '2027-03-08', 'quote', 'same day'),
+  jsonb_build_object('item_id', pg_temp.item('Essay'), 'due_date', '2027-03-17', 'due_time', '12:00', 'quote', 'essay later'),
+  jsonb_build_object('item_id', pg_temp.item('Pop quiz'), 'due_date', '2027-03-12', 'quote', 'quiz'),
+  jsonb_build_object('item_id', pg_temp.item('New quiz'), 'due_date', null, 'quote', 'no date'),
+  jsonb_build_object('item_id', '73000000-0000-0000-0000-00000000000f', 'due_date', '2027-01-01', 'quote', 'not mine'))),
+  true, 'a scan can propose changes');
+select set_eq(
+  $$ select title from public.planner_items where proposed is not null $$,
+  $$ values ('Midterm exam'::text), ('Essay') $$,
+  'only for a different date, of an item that is not dismissed');
+select results_eq(
+  $$ select due_date, proposed from public.planner_items where title = 'Midterm exam' $$,
+  $$ values (date '2027-03-05',
+             '{"due_date":"2027-03-12","due_time":null,"date_words":"next friday","quote":"the midterm moved",
+               "recording_id":"72000000-0000-0000-0000-000000000002"}'::jsonb) $$,
+  'which leaves the item''s own date alone');
+select lives_ok($$ select public.resolve_planner_proposal(pg_temp.item('Midterm exam'), true) $$, 'the user can accept a proposal');
+select results_eq(
+  $$ select due_date, due_time, date_words, quote, recording_id, status, proposed
+     from public.planner_items where title = 'Midterm exam' $$,
+  $$ values (date '2027-03-12', time '10:00', 'next friday'::text, 'the midterm is on friday'::text,
+             '72000000-0000-0000-0000-000000000001'::uuid, 'confirmed'::text, null::jsonb) $$,
+  'taking the new date, keeping a time that was not changed and the first lecture''s link');
+select throws_ok($$ select public.resolve_planner_proposal(pg_temp.item('Midterm exam'), true) $$, 'P0002', null, 'once');
+select throws_ok($$ select public.resolve_planner_proposal(pg_temp.item('Essay'), null) $$, '22023', null, 'with an answer');
+select lives_ok($$ select public.resolve_planner_proposal(pg_temp.item('Essay'), false) $$, 'or keep their own');
+select results_eq($$ select due_date, due_time, proposed from public.planner_items where title = 'Essay' $$,
+                  $$ values (date '2027-03-10', null::time, null::jsonb) $$, 'which changes no date');
+
+-- a suggestion another lecture wants to move
+update public.chunks set transcript = 'the quiz and the essay moved' where recording_id = '72000000-0000-0000-0000-000000000002';
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000002');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000002', '[]', '[]', jsonb_build_array(
+  jsonb_build_object('item_id', pg_temp.item('New quiz'), 'due_date', '2027-03-20', 'quote', 'quiz moved'),
+  jsonb_build_object('item_id', pg_temp.item('Essay'), 'due_date', '2027-03-21', 'quote', 'essay moved')));
+select is((select status from public.planner_items where title = 'New quiz'), 'suggested', 'a proposal does not confirm a suggestion');
+update public.chunks set transcript = 'the first lecture again' where recording_id = '72000000-0000-0000-0000-000000000001';
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000001');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '[]');
+select ok((select proposed is not null from public.planner_items where title = 'New quiz'),
+          'and it survives its own lecture''s rescan');
+update public.chunks set transcript = 'nothing about the essay now' where recording_id = '72000000-0000-0000-0000-000000000002';
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000002');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000002', '[]');
+select is_empty($$ select 1 from public.planner_items where proposed is not null $$,
+                'a lecture''s rescan withdraws its earlier proposals');
+
+-- the daily limit, and the app's
+reset role;
+update public.usage set count = (select planner_scans_per_day from public.plans where id = 'free')
+where user_id = '77777777-0000-0000-0000-000000000009' and metric = 'planner_scans';
+update public.chunks set transcript = 'changed once more' where recording_id = '72000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select is(pg_temp.refusal($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$), 'day',
+          'the daily scan limit holds');
+select ok((select finished_at is not null from public.planner_scans where recording_id = '72000000-0000-0000-0000-000000000001'),
+          'and leaves no claim');
+reset role;
+update public.usage set count = 0 where user_id = '77777777-0000-0000-0000-000000000009';
+update private.app_limits set ai_requests_per_day = 0;
+set local role authenticated;
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'QU002', null,
+                 'a scan counts against the app''s limit');
+reset role;
+update private.app_limits set ai_requests_per_day = null;
+
+-- another user. I has a suggestion with a proposal and a hint to go after.
+set local role authenticated;
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000001');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000001',
+  '[{"type":"exam","title":"Final","quote":"the final","due_date":"2027-06-01"}]',
+  '[{"text":"Chapters 1 to 5","quote":"one to five"}]');
+update public.chunks set transcript = 'the final moved' where recording_id = '72000000-0000-0000-0000-000000000002';
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000002');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000002',
+  '[{"type":"prep","title":"Genes prep","quote":"bring it"}]',
+  '[{"text":"Genes too","quote":"genes"}]',
+  jsonb_build_array(jsonb_build_object('item_id', pg_temp.item('Final'), 'due_date', '2027-06-02', 'quote', 'the final moved'),
+                    jsonb_build_object('item_id', pg_temp.item('Essay'), 'due_date', '2027-03-30', 'quote', 'essay again')));
+create temp table mine as select id from public.planner_items where title = 'Final';
+grant select on mine to authenticated;
+
+select set_config('request.jwt.claims', '{"sub":"66666666-0000-0000-0000-000000000010","role":"authenticated"}', true);
+select is_empty($$ select 1 from public.planner_items where user_id <> auth.uid() $$, 'J cannot read I items');
+select is_empty($$ select 1 from public.planner_hints $$, 'J cannot read I hints');
+select is_empty($$ select 1 from public.planner_scans $$, 'J cannot read I scans');
+update public.planner_items set title = 'pwned' where id = (select id from mine);
+delete from public.planner_items where id = (select id from mine);
+delete from public.planner_hints;
+select throws_ok($$ select public.claim_planner_scan('72000000-0000-0000-0000-000000000001') $$, 'P0002', null, 'J cannot scan I recording');
+select throws_ok($$ select public.finish_planner_scan('72000000-0000-0000-0000-000000000001', '[]') $$, 'P0002', null, 'or finish its scan');
+select throws_ok($$ select public.resolve_planner_proposal((select id from mine), true) $$, 'P0002', null, 'or answer I proposal');
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000006');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000006', '[]', '[]',
+  jsonb_build_array(jsonb_build_object('item_id', (select id from mine), 'due_date', '2027-12-01', 'quote', 'x')));
+select throws_ok($$ insert into public.planner_items (type, title, folder_id) values ('exam', 'x', '71000000-0000-0000-0000-000000000001') $$,
+                 '42501', null, 'J cannot attach an item to I folder');
+reset role;
+select results_eq($$ select title, due_date, proposed ->> 'due_date' from public.planner_items where id = (select id from mine) $$,
+                  $$ values ('Final'::text, date '2027-06-01', '2027-06-02'::text) $$, 'I item is untouched');
+select is((select count(*)::int from public.planner_hints), 2, 'and so are the hints');
+
+-- deleting a recording for good
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"77777777-0000-0000-0000-000000000009","role":"authenticated"}', true);
+select public.trash_recording('72000000-0000-0000-0000-000000000002');
+select is((select count(*)::int from public.planner_items where recording_id = '72000000-0000-0000-0000-000000000002'), 1,
+          'moving to Trash keeps the rows for a restore');
+select public.delete_forever('72000000-0000-0000-0000-000000000002');
+select is_empty($$ select 1 from public.planner_items where title = 'Genes prep' $$, 'its suggestions go with it');
+select results_eq($$ select text from public.planner_hints $$, $$ values ('Chapters 1 to 5'::text) $$, 'and its hints');
+select is_empty($$ select 1 from public.planner_scans where recording_id = '72000000-0000-0000-0000-000000000002' $$, 'and its scan');
+select is_empty($$ select 1 from public.planner_items where proposed is not null $$, 'and what it proposed elsewhere');
+
+update public.planner_items set status = 'confirmed' where title = 'Final';
+select public.trash_recording('72000000-0000-0000-0000-000000000001');
+select public.delete_forever('72000000-0000-0000-0000-000000000001');
+select results_eq(
+  $$ select title, status, folder_id, recording_id, quote from public.planner_items
+     where title in ('Final', 'Midterm exam', 'Pop quiz', 'Report') order by title collate "C" $$,
+  $$ values ('Final'::text, 'confirmed'::text, '71000000-0000-0000-0000-000000000001'::uuid, null::uuid, null::text),
+            ('Midterm exam', 'confirmed', '71000000-0000-0000-0000-000000000001', null, null),
+            ('Pop quiz', 'dismissed', '71000000-0000-0000-0000-000000000001', null, null),
+            ('Report', 'confirmed', '71000000-0000-0000-0000-000000000001', null, null) $$,
+  'confirmed and dismissed items stay in their course, without quote and link');
+
+-- a recording deleted together with its folder, and one deleted directly
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000005'); -- releases the claim made above
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000005');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000005', '[{"type":"exam","title":"Rome exam","quote":"rome"}]');
+update public.planner_items set status = 'confirmed' where title = 'Rome exam';
+select public.trash_folder('71000000-0000-0000-0000-000000000002');
+select lives_ok($$ select public.delete_forever('71000000-0000-0000-0000-000000000002') $$, 'a whole course can be deleted');
+select results_eq($$ select folder_id, recording_id, quote from public.planner_items where title = 'Rome exam' $$,
+                  $$ values (null::uuid, null::uuid, null::text) $$, 'and its confirmed item stays, now without a course');
+
+reset role;
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('72000000-0000-0000-0000-000000000007', '77777777-0000-0000-0000-000000000009', 'Direct', '71000000-0000-0000-0000-000000000001', 'ready');
+set local role authenticated;
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000007');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000007',
+  '[{"type":"exam","title":"Kept","quote":"k"},{"type":"exam","title":"Dropped","quote":"d"}]',
+  '[{"text":"h","quote":"h"}]');
+update public.planner_items set status = 'confirmed' where title = 'Kept';
+select lives_ok($$ delete from public.planner_hints where text = 'h' $$, 'the user can delete a hint');
+select is_empty($$ select 1 from public.planner_hints where text = 'h' $$, 'which removes it');
+delete from public.recordings where id = '72000000-0000-0000-0000-000000000007';
+select results_eq($$ select title, folder_id from public.planner_items where title in ('Kept', 'Dropped') $$,
+                  $$ values ('Kept'::text, '71000000-0000-0000-0000-000000000001'::uuid) $$,
+                  'deleting a recording directly does the same');
+
+-- the user's own deletes
+select lives_ok($$ delete from public.planner_items where title = 'Kept' $$, 'the user can delete an item');
+select is_empty($$ select 1 from public.planner_items where title = 'Kept' $$, 'for good');
+-- deleting the user, with rows in every table
+reset role;
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('72000000-0000-0000-0000-000000000008', '77777777-0000-0000-0000-000000000009', 'Last', '71000000-0000-0000-0000-000000000001', 'ready');
+set local role authenticated;
+select public.claim_planner_scan('72000000-0000-0000-0000-000000000008');
+select public.finish_planner_scan('72000000-0000-0000-0000-000000000008',
+  '[{"type":"exam","title":"Last kept","quote":"k"},{"type":"exam","title":"Last suggested","quote":"s"}]',
+  '[{"text":"h","quote":"h"}]');
+update public.planner_items set status = 'confirmed' where title = 'Last kept';
+-- an item with both a course of its own and a recording, and a proposal
+update public.planner_items set folder_id = '71000000-0000-0000-0000-000000000001' where title = 'Last kept';
+reset role;
+update public.planner_items
+set proposed = '{"due_date":"2027-01-01","recording_id":"72000000-0000-0000-0000-000000000008"}'
+where title = 'Last kept';
+select set_config('request.jwt.claims', '', true);
+delete from auth.users where id = '77777777-0000-0000-0000-000000000009';
+select lives_ok($$ set constraints all immediate $$, 'deleting a user leaves no dangling reference');
+select is_empty($$ select 1 from public.planner_items where user_id = '77777777-0000-0000-0000-000000000009'
+                   union all select 1 from public.planner_hints where user_id = '77777777-0000-0000-0000-000000000009'
+                   union all select 1 from public.planner_scans where user_id = '77777777-0000-0000-0000-000000000009' $$,
+                'deleting a user removes everything in the Planner');
 
 select * from finish();
 rollback;

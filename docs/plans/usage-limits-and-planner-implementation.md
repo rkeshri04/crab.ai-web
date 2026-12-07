@@ -4,7 +4,8 @@ Status: **phase 1 built and its migration pushed**; its affected e2e specs and
 new settings screenshots are still to run. **Phase 2 done on made-up
 transcripts**: 12 short English and Japanese ones gave 25 of 25 items, no wrong
 date and one missing date. The run on real lectures moved to
-[phase 9](#phase-9-finish). **Next: phase 3.**
+[phase 9](#phase-9-finish). **Phase 3 built**; its migration isn't pushed.
+**Next: phase 4.**
 
 Two goals, in this order:
 
@@ -104,9 +105,12 @@ Done (5) ▸
 | Function (`SECURITY DEFINER`, `search_path = ''`, `auth.uid()`) | Does |
 | --- | --- |
 | `claim_planner_scan(recording_id)` | Refuses a recording that is in Trash, not ready, already scanned with the same text, or being scanned (claims expire after 5 minutes). Uses one `planner_scans` of the [usage limits](#phase-1-usage-limits). |
-| `finish_planner_scan(recording_id, items, hints, proposals)` | In one transaction: replaces this recording's **untouched** suggestions and its hints, adds the new ones, records proposals, marks the scan done. |
+| `finish_planner_scan(recording_id, items, hints, proposals)` | In one transaction: replaces this recording's **untouched** suggestions and its hints, adds the new ones, records proposals, marks the scan done. Null `items` releases the claim after a failure. |
+| `resolve_planner_proposal(item_id, accept)` | **Accept** or **Keep mine**: users can't write `proposed`. |
 
-A trigger on deleting a recording applies decision 12.
+A suggestion is untouched while it has no proposal; a trigger confirms one the
+user edits. A trigger on deleting a recording applies decision 12, and keeps
+dismissed items, without quote and link, for decision 7.
 
 ### One scan
 
@@ -278,6 +282,7 @@ everything.
 | `src/server/planner-scan.ts`, `ai.ts` | The scan and its worker request. |
 | `src/server/actions/recordings.ts` | Starts the scan after saving. |
 | `workers/ai/index.js` | The scan request shape. |
+| `src/lib/limits.ts` | Words and shows the `planner_scans` limit. |
 
 **Tests:** dates (week and year ends, lecture late at night, unclear words),
 invented quote dropped, bad JSON, long Japanese transcript, duplicate and moved

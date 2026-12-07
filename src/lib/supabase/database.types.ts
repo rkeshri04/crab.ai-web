@@ -197,6 +197,145 @@ export type Database = {
           },
         ]
       }
+      planner_hints: {
+        Row: {
+          created_at: string
+          id: string
+          quote: string
+          recording_id: string
+          text: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          quote: string
+          recording_id: string
+          text: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          quote?: string
+          recording_id?: string
+          text?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_hints_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planner_items: {
+        Row: {
+          created_at: string
+          date_words: string | null
+          done_at: string | null
+          due_date: string | null
+          due_time: string | null
+          folder_id: string | null
+          id: string
+          notes: string | null
+          proposed: Json | null
+          quote: string | null
+          recording_id: string | null
+          status: string
+          title: string
+          type: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date_words?: string | null
+          done_at?: string | null
+          due_date?: string | null
+          due_time?: string | null
+          folder_id?: string | null
+          id?: string
+          notes?: string | null
+          proposed?: Json | null
+          quote?: string | null
+          recording_id?: string | null
+          status?: string
+          title: string
+          type: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          date_words?: string | null
+          done_at?: string | null
+          due_date?: string | null
+          due_time?: string | null
+          folder_id?: string | null
+          id?: string
+          notes?: string | null
+          proposed?: Json | null
+          quote?: string | null
+          recording_id?: string | null
+          status?: string
+          title?: string
+          type?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_items_folder_id_fkey"
+            columns: ["folder_id"]
+            isOneToOne: false
+            referencedRelation: "folders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planner_items_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planner_scans: {
+        Row: {
+          finished_at: string | null
+          recording_id: string
+          started_at: string
+          text_hash: string
+          user_id: string
+        }
+        Insert: {
+          finished_at?: string | null
+          recording_id: string
+          started_at?: string
+          text_hash: string
+          user_id: string
+        }
+        Update: {
+          finished_at?: string | null
+          recording_id?: string
+          started_at?: string
+          text_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_scans_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: true
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           chat_answers_per_day: number | null
@@ -386,6 +525,7 @@ export type Database = {
     }
     Functions: {
       claim_chat_answer: { Args: { p_chat_id: string }; Returns: string }
+      claim_planner_scan: { Args: { p_recording_id: string }; Returns: undefined }
       consume_quota: { Args: { p_metric: string }; Returns: undefined }
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       delete_forever: { Args: { p_id: string }; Returns: string[] }
@@ -405,6 +545,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      finish_planner_scan: {
+        Args: {
+          p_hints?: Json
+          p_items?: Json
+          p_proposals?: Json
+          p_recording_id: string
+        }
+        Returns: boolean
+      }
       get_chat_sources: {
         Args: { p_folder_ids?: string[]; p_recording_ids?: string[] }
         Returns: Json
@@ -415,6 +564,10 @@ export type Database = {
         | { Args: { p_user_id: string }; Returns: Json }
       get_my_limits: { Args: never; Returns: Json }
       get_trash: { Args: never; Returns: Json }
+      resolve_planner_proposal: {
+        Args: { p_accept: boolean; p_item_id: string }
+        Returns: undefined
+      }
       restore_from_trash: { Args: { p_id: string }; Returns: Json }
       save_recording_summary: {
         Args: { p_recording_id: string; p_summary: string }
