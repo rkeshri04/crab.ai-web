@@ -5,9 +5,9 @@ new settings screenshots are still to run. **Phase 2 done on made-up
 transcripts**: 12 short English and Japanese ones gave 25 of 25 items, no wrong
 date and one missing date. The run on real lectures moved to
 [phase 9](#phase-9-finish). **Phase 3 built** and its migration pushed.
-**Phase 4 built** and the worker deployed. **Phase 5 built**; the app isn't
-deployed, and screenshots with the sidebar are out of date until
-[phase 9](#phase-9-finish). **Next: phase 6.**
+**Phase 4 built** and the worker deployed. **Phase 5 built** and **phase 6
+built**; the app isn't deployed, and screenshots with the sidebar are out of date
+until [phase 9](#phase-9-finish). **Next: phase 7.**
 
 Two goals, in this order:
 

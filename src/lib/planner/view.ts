@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { descendantsOf, type FolderTree } from "@/lib/folder-tree";
-import { localDate } from "./dates";
+import { DAY_MS, localDate, toTime } from "./dates";
 import { proposalSource } from "./match";
 import type { PlannerType } from "./result";
 
@@ -232,9 +232,6 @@ const GROUPS: { key: GroupKey; label: string }[] = [
   { key: "no_date", label: "No date" },
 ];
 
-const DAY_MS = 86_400_000;
-const toTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
-
 /** The Sunday ending the week of `date`, as weeks start on Monday. */
 function endOfWeek(date: string, weeksLater = 0): string {
   const time = toTime(date);
@@ -243,7 +240,7 @@ function endOfWeek(date: string, weeksLater = 0): string {
 }
 
 /** Soonest first; on one day, the timed ones before those without a time. */
-const byDue = (a: PlannerItem, b: PlannerItem) =>
+export const byDue = (a: PlannerItem, b: PlannerItem) =>
   (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || (a.dueTime ?? "99").localeCompare(b.dueTime ?? "99") || a.title.localeCompare(b.title);
 
 /** The timeline on `today`: the groups that hold something, and what is done, most recent first. */
@@ -309,11 +306,15 @@ export function dayLabel(date: string, today: string): { weekday: string; day: s
   return { weekday: format(date, { weekday: "short" }), day: format(date, { month: "short", day: "numeric", year }) };
 }
 
+/** "17:00" as "5:00 PM". */
+export function formatTime(time: string): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
+}
+
 /** "Fri, Jan 16, 2026 at 5:00 PM", or "No date". */
 export function describeDue(date: string | null, time: string | null): string {
   if (!date) return "No date";
   const day = format(date, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-  if (!time) return day;
-  const [hours, minutes] = time.split(":").map(Number);
-  return `${day} at ${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
+  return time ? `${day} at ${formatTime(time)}` : day;
 }

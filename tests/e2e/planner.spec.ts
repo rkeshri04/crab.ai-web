@@ -38,6 +38,11 @@ async function openPlanner(page: Page) {
 const group = (page: Page, name: string) => main(page).getByRole("list", { name });
 const itemButton = (page: Page, title: string) => main(page).getByRole("button", { name: title, exact: true });
 const doneBox = (page: Page, title: string) => main(page).getByRole("checkbox", { name: `Done: ${title}` });
+const viewButton = (page: Page, name: "Timeline" | "Calendar") => main(page).getByRole("button", { name, exact: true });
+/** A day of the calendar, whose name goes on to say how much is on it. */
+const day = (page: Page, date: string) => main(page).getByRole("button", { name: new RegExp(`^${date}, `) });
+const fitsPhone = (page: Page) =>
+  page.evaluate(() => document.querySelector("main")!.scrollWidth <= 390 && document.documentElement.scrollWidth <= 390);
 
 test("a saved recording produces suggestions, which are reviewed", async ({ page }) => {
   const data = await arrangePia();
@@ -202,9 +207,8 @@ test("fits a phone, where the details are a sheet", async ({ page }) => {
   await login(page, "pia");
   await page.goto("/planner");
 
-  const fits = () => page.evaluate(() => document.querySelector("main")!.scrollWidth <= 390 && document.documentElement.scrollWidth <= 390);
   await expect(itemButton(page, title)).toBeVisible();
-  expect(await fits()).toBe(true);
+  expect(await fitsPhone(page)).toBe(true);
 
   await itemButton(page, title).click();
   const panel = page.getByRole("dialog", { name: title });
@@ -214,6 +218,88 @@ test("fits a phone, where the details are a sheet", async ({ page }) => {
     const box = (await panel.boundingBox())!;
     return Math.round(box.y + box.height);
   }).toBe(844);
+});
+
+test("the calendar is used with the keyboard, and the view is remembered", async ({ page }) => {
+  const data = await arrangePia();
+  const [dated, undated] = [data.named("Poster"), data.named("Someday")];
+  await addItem({ title: dated, due_date: "2026-02-19" });
+  await addItem({ title: undated });
+  await login(page, "pia");
+  await openPlanner(page);
+
+  await viewButton(page, "Calendar").press("Enter");
+  await expect(viewButton(page, "Calendar")).toHaveAttribute("aria-pressed", "true");
+  await expect(group(page, "No date").getByRole("button", { name: undated, exact: true })).toBeVisible();
+
+  // Today is the one day in the tab order, and the keys move from it.
+  const today = day(page, "Thursday, January 15, 2026");
+  await expect(today).toHaveAttribute("tabindex", "0");
+  await expect(today).toHaveAttribute("aria-current", "date");
+  await expect(main(page).locator('[data-day][tabindex="0"]')).toHaveCount(1);
+  await today.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(day(page, "Friday, January 16, 2026")).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(day(page, "Monday, February 16, 2026")).toBeFocused();
+  await expect(main(page).getByRole("heading", { name: "February 2026" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("End");
+  await expect(day(page, "Sunday, February 22, 2026")).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+
+  const chosen = day(page, "Thursday, February 19, 2026");
+  await expect(chosen).toBeFocused();
+  await expect(chosen).toHaveAccessibleName(/, \d+ items?/);
+  const row = group(page, "Thursday, February 19, 2026").getByRole("button", { name: dated, exact: true });
+  await expect(row).toBeVisible();
+
+  // The calendar follows an item to its new date.
+  await row.press("Enter");
+  const panel = page.getByRole("dialog", { name: dated });
+  await panel.getByLabel("Date").fill("2026-03-05");
+  await panel.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(panel).toHaveCount(0);
+  await expect(group(page, "Thursday, March 5, 2026").getByRole("button", { name: dated, exact: true })).toBeFocused();
+
+  await page.reload();
+  await expect(viewButton(page, "Calendar")).toHaveAttribute("aria-pressed", "true");
+  await main(page).getByRole("button", { name: "Next month" }).click();
+  await expect(main(page).getByRole("heading", { name: "February 2026" })).toBeVisible();
+  await main(page).getByRole("button", { name: "Today", exact: true }).click();
+  await expect(main(page).getByRole("heading", { name: "January 2026" })).toBeVisible();
+
+  // And to the date of an item just added.
+  const added = data.named("Added");
+  await main(page).getByRole("button", { name: "Add", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add to Planner" });
+  await add.getByLabel("Title").fill(added);
+  await add.getByLabel("Date").fill("2026-04-02");
+  await add.getByLabel("Title").press("Enter");
+  await expect(group(page, "Thursday, April 2, 2026").getByRole("button", { name: added, exact: true })).toBeVisible();
+
+  await viewButton(page, "Timeline").click();
+  await expect(main(page).getByRole("grid")).toHaveCount(0);
+  await expect(itemButton(page, dated)).toBeVisible();
+  await expect(itemButton(page, undated)).toBeVisible();
+});
+
+test("the calendar fits a phone, with dots and the chosen day under it", async ({ page }) => {
+  const data = await arrangePia();
+  const title = data.named("A very long title without much room".repeat(2));
+  await addItem({ title, due_date: "2026-01-22", status: "suggested" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "pia");
+  await page.goto("/planner");
+  await viewButton(page, "Calendar").click();
+
+  const cell = day(page, "Thursday, January 22, 2026");
+  await expect(cell).toHaveAccessibleName(/suggested$/);
+  // The cell shows dots; the title is in the list once the day is chosen.
+  await expect(cell.getByText(title)).toBeHidden();
+  await cell.click();
+  await expect(group(page, "Thursday, January 22, 2026").getByRole("button", { name: title, exact: true })).toBeVisible();
+  expect(await fitsPhone(page)).toBe(true);
 });
 
 test("a visitor is sent away", async ({ page }) => {

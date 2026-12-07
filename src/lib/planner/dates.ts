@@ -21,17 +21,17 @@ export const whenSchema = z.discriminatedUnion("kind", [
 
 export type When = z.infer<typeof whenSchema>;
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 /**
  * A month and day further ahead than this has more likely just passed (or was
  * misheard) than been announced almost a year early.
  */
 const MAX_DAYS_AHEAD = 300;
 
-const toTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
-const toDate = (time: number) => new Date(time).toISOString().slice(0, 10);
+export const toTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
+export const toDate = (time: number) => new Date(time).toISOString().slice(0, 10);
 /** 0 is Monday. */
-const weekdayOf = (time: number) => (new Date(time).getUTCDay() + 6) % 7;
+export const weekdayOf = (time: number) => (new Date(time).getUTCDay() + 6) % 7;
 
 /** The lecture's date on the clock of `timeZone` (an IANA name). */
 export function localDate(instant: string, timeZone: string): string {

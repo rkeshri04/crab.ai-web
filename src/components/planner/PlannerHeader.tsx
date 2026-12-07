@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from "react";
 interface PlannerHeaderProps {
   /** Lets the page put the focus here, when the control that had it is gone. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** Beside the title: the course filter and Add. */
+  /** Beside the title: the course filter, the view switch and Add. */
   actions?: ReactNode;
   /** Under the title: what waits for the user. */
   children?: ReactNode;

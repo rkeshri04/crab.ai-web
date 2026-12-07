@@ -5,17 +5,20 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PageFrame } from "@/components/layout/PageFrame";
 import { AddItemDialog } from "@/components/planner/AddItemDialog";
+import { Calendar } from "@/components/planner/Calendar";
 import { CourseFilter } from "@/components/planner/CourseFilter";
 import { ItemDetails } from "@/components/planner/ItemDetails";
 import { PlannerHeader } from "@/components/planner/PlannerHeader";
 import { PlannerStatus } from "@/components/planner/PlannerStatus";
 import { Timeline } from "@/components/planner/Timeline";
+import { ViewSwitch } from "@/components/planner/ViewSwitch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
 import { checkLectures } from "@/lib/planner/check";
 import { localDate } from "@/lib/planner/dates";
 import { hintsByExam, itemsInCourse, needsReview, toTimeline, type PlannerData, type PlannerItem } from "@/lib/planner/view";
+import { setPlannerView, usePlannerView } from "@/lib/planner/view-preference";
 import { PLANNER_HREF, plannerItemHref } from "@/lib/routes";
 import { useIsClient } from "@/lib/use-is-client";
 import { useSubmit } from "@/lib/use-submit";
@@ -50,6 +53,8 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
   const [isReading, startReading] = useTransition();
   const [notice, setNotice] = useState("");
   const [chosenCourse, setCourse] = useState<string | null>(null);
+  const view = usePlannerView();
+  const [chosenDay, setDay] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ key: number; open: boolean } | null>(null);
   const [progress, setProgress] = useState<{ at: number; total: number } | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -71,6 +76,8 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
   const items = itemsInCourse(data?.items ?? [], folderTree, course);
   const hints = timeZone && data ? hintsByExam(data.items, data.hints, folderTree, timeZone) : new Map<string, PlannerData["hints"]>();
   const shown = data?.items.find((item) => item.id === shownId);
+  // Until a day is chosen: that of the item a link opened, so that its row is there to go back to.
+  const day = chosenDay ?? shown?.dueDate ?? today;
 
   /** The row of an item, or the heading when there is none to be seen. */
   const focusItem = (itemId: string | null) => {
@@ -110,9 +117,12 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
     return result.error ?? null;
   };
 
-  const fromPanel = (itemId: string, action: () => Promise<ActionResult<unknown>>) => {
+  /** `movesTo` is the new date of a change that gives one, which the calendar follows. */
+  const fromPanel = async (itemId: string, action: () => Promise<ActionResult<unknown>>, movesTo?: string | null) => {
     focusNext.current = itemId;
-    return change(action);
+    const failure = await change(action);
+    if (failure === null && movesTo) setDay(movesTo);
+    return failure;
   };
 
   const fromRow = async (item: PlannerItem, said: string, action: () => Promise<ActionResult<unknown>>) => {
@@ -152,16 +162,28 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
     const result = await addPlannerItem(input);
     if (result.error !== undefined) return result.error;
     startReading(() => router.refresh());
+    if (input.dueDate) setDay(input.dueDate);
     return null;
   };
 
   const busy = rowAction.isSubmitting || isReading;
   const { groups, done } = today ? toTimeline(items, today) : { groups: [], done: [] };
   const error = loadError ?? rowAction.error ?? checkError;
+  /** What the timeline and the calendar both need for their rows. */
+  const rows = {
+    disabled: busy,
+    courseOf: (item: PlannerItem) => (item.folderId ? (folderTree.byId.get(item.folderId)?.name ?? null) : null),
+    hintCountOf: (item: PlannerItem) => hints.get(item.id)?.length ?? 0,
+    onOpen: (item: PlannerItem) => show(plannerItemHref(item.id)),
+    onReview: (item: PlannerItem, status: "confirmed" | "dismissed") =>
+      fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => reviewPlannerItem({ itemId: item.id, status })),
+    onDone: (item: PlannerItem, isDone: boolean) =>
+      fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setPlannerItemDone({ itemId: item.id, done: isDone })),
+  };
 
   return (
     <PageFrame
-      className="max-w-4xl"
+      className="max-w-5xl"
       header={
         <PlannerHeader
           headingRef={heading}
@@ -169,6 +191,7 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
             data && (
               <>
                 <CourseFilter tree={folderTree} value={course} onChange={setCourse} />
+                <ViewSwitch value={view} onChange={setPlannerView} />
                 <Button ref={addButton} onClick={() => setAdding((previous) => ({ key: (previous?.key ?? 0) + 1, open: true }))}>
                   <Plus aria-hidden />
                   Add
@@ -213,23 +236,13 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
         </p>
       )}
 
-      {today && (
-        <Timeline
-          groups={groups}
-          done={done}
-          today={today}
-          disabled={busy}
-          courseOf={(item) => (item.folderId ? (folderTree.byId.get(item.folderId)?.name ?? null) : null)}
-          hintCountOf={(item) => hints.get(item.id)?.length ?? 0}
-          onOpen={(item) => show(plannerItemHref(item.id))}
-          onReview={(item, status) =>
-            fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => reviewPlannerItem({ itemId: item.id, status }))
-          }
-          onDone={(item, isDone) =>
-            fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setPlannerItemDone({ itemId: item.id, done: isDone }))
-          }
-        />
-      )}
+      {today &&
+        day &&
+        (view === "calendar" ? (
+          <Calendar items={items} today={today} day={day} onChooseDay={setDay} {...rows} />
+        ) : (
+          <Timeline groups={groups} done={done} today={today} {...rows} />
+        ))}
 
       {shown && (
         <ItemDetails
@@ -244,10 +257,12 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
             event.preventDefault();
             focusItem(shown.id);
           }}
-          onSave={(input) => fromPanel(shown.id, () => editPlannerItem({ ...input, itemId: shown.id }))}
+          onSave={(input) => fromPanel(shown.id, () => editPlannerItem({ ...input, itemId: shown.id }), input.dueDate)}
           onReview={(status) => fromPanel(shown.id, () => reviewPlannerItem({ itemId: shown.id, status }))}
           onDone={(isDone) => fromPanel(shown.id, () => setPlannerItemDone({ itemId: shown.id, done: isDone }))}
-          onProposal={(accept) => fromPanel(shown.id, () => resolvePlannerProposal({ itemId: shown.id, accept }))}
+          onProposal={(accept) =>
+            fromPanel(shown.id, () => resolvePlannerProposal({ itemId: shown.id, accept }), accept ? shown.proposal?.dueDate : null)
+          }
           onDelete={() => fromPanel(shown.id, () => deletePlannerItem({ itemId: shown.id }))}
         />
       )}
