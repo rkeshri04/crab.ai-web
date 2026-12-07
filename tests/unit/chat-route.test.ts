@@ -4,13 +4,22 @@ import { parseChatStream } from "@/lib/chat-stream";
 const getCurrentUser = vi.fn();
 const rpc = vi.fn();
 const messages = vi.fn();
+/** What the Planner's tables answer; a test replaces what it needs. */
+let tables: Record<string, { data: unknown; error: unknown }>;
+/** A query on one of them: every filter returns it again, and awaiting it gives the answer. */
+const query = (table: string) => {
+  const builder: Record<string, unknown> = { then: (resolve: (value: unknown) => void) => resolve(tables[table]) };
+  for (const method of ["select", "neq", "or", "order", "limit", "is", "in"]) builder[method] = () => builder;
+  return builder;
+};
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc,
-    from: () => ({ select: () => ({ eq: () => ({ order: () => ({ limit: messages }) }) }) }),
+    from: (table: string) =>
+      table === "chat_messages" ? { select: () => ({ eq: () => ({ order: () => ({ limit: messages }) }) }) } : query(table),
   }),
 }));
 const { POST } = await import("@/app/api/chat/route");
@@ -67,6 +76,7 @@ beforeEach(() => {
     get_chat_texts: { data: [{ id: RECORDING, head: "atp is energy", tail: "", cut: false }], error: null },
   };
   rpc.mockImplementation(async (name: string) => database[name]);
+  tables = { planner_items: { data: [], error: null }, folders: { data: [], error: null }, recordings: { data: [], error: null } };
   // Newest first, as the route asks for them.
   messages.mockResolvedValue({
     data: [
@@ -118,7 +128,7 @@ describe("POST /api/chat", () => {
   });
 
   it("sends the question with the lectures and history it read, and stores the answer", async () => {
-    const res = await ask({ body: { chatId: CHAT, message: "ignored", sources: ["ignored"] } });
+    const res = await ask({ body: { chatId: CHAT, today: "2026-10-05", message: "ignored", sources: ["ignored"], planner: "ignored" } });
     expect(res.status).toBe(200);
     const context = { used: 1, shortened: 0, leftOut: 0, sources: { 1: RECORDING } };
     expect(parseChatStream(await res.text())).toEqual({ header: { token: TOKEN, context }, text: "ATP is energy [1].", error: null });
@@ -127,6 +137,7 @@ describe("POST /api/chat", () => {
     expect(sentToWorker()).toEqual({
       sources: [{ ref: 1, title: "Cells", folder: "Home / Biology", date: "2026-10-01", text: "atp is energy" }],
       catalog: "Lectures covered: 1.\n- Cells | Home / Biology | 2026-10-01 | 1:00",
+      planner: "Today is Monday, 2026-10-05.\nItems dated before 2026-09-21 are not listed.\nNo items.",
       history: [
         { role: "user", message: "What is a cell?" },
         { role: "assistant", message: "A cell is small." },
@@ -136,6 +147,58 @@ describe("POST /api/chat", () => {
       stream: true,
     });
     expect(finished()).toEqual([{ p_chat_id: CHAT, p_token: TOKEN, p_content: "ATP is energy [1].", p_status: "complete", p_context: context }]);
+  });
+
+  const item = (fields: object) => ({
+    type: "exam",
+    title: "Midterm",
+    due_date: "2026-10-09",
+    due_time: null,
+    date_words: null,
+    notes: "private note",
+    status: "confirmed",
+    done_at: null,
+    folder_id: null,
+    recording_id: null,
+    quote: null,
+    proposed: null,
+    recordings: null,
+    ...fields,
+  });
+  const lecture = { title: "Cells", folder_id: FOLDER, created_at: "2026-10-01T10:00:00Z", deleted_at: null };
+
+  it("sends the Planner it read, with each item's course and the date change waiting on it", async () => {
+    tables.folders = { data: [{ id: FOLDER, name: "Biology", parent_id: null, created_at: "", updated_at: "" }], error: null };
+    tables.recordings = { data: [{ id: RECORDING, title: "Cells", deleted_at: null }], error: null };
+    tables.planner_items = {
+      data: [
+        item({ id: "1", recording_id: RECORDING, recordings: lecture, proposed: { due_date: "2026-10-16", recording_id: RECORDING } }),
+        item({ id: "2", title: "Hidden", status: "suggested", recording_id: RECORDING, recordings: { ...lecture, deleted_at: "2026-10-02T00:00:00Z" } }),
+      ],
+      error: null,
+    };
+    await (await ask({ body: { chatId: CHAT, today: "2026-10-05" } })).text();
+    const { planner } = sentToWorker();
+    expect(planner).toContain("- Fri 2026-10-09 | Exam | Midterm | Home / Biology | a later lecture gave Fri 2026-10-16 instead");
+    expect(planner).not.toContain("Hidden");
+    expect(planner).not.toContain("private note");
+  });
+
+  it.each([
+    ["none", undefined],
+    ["a bad one", "next week"],
+  ])("goes by the server's date when the browser sends %s", async (_, today) => {
+    vi.useFakeTimers({ now: new Date("2026-10-07T12:00:00Z"), toFake: ["Date"] });
+    await (await ask({ body: { chatId: CHAT, today } })).text();
+    vi.useRealTimers();
+    expect(sentToWorker().planner).toContain("Today is Wednesday, 2026-10-07.");
+  });
+
+  it.each(["planner_items", "folders"])("releases the claim when %s can't be read", async (table) => {
+    tables[table] = { data: null, error: { code: "XX000" } };
+    expect((await ask()).status).toBe(500);
+    expect(model).not.toHaveBeenCalled();
+    expect(finished()).toEqual(released);
   });
 
   it("limits the lectures to what the question mentions", async () => {

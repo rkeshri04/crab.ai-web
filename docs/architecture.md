@@ -139,9 +139,10 @@ Inappropriate words are removed in the database before the model sees the text.
 Summaries are generated once per saved recording and then reused.
 
 The chat across all recordings works the same way, with its own route: the
-browser saves a question, then sends only the chat's id. The server claims the
-question, picks as much lecture text as fits a budget (from everything, or only
-the folders and recordings mentioned with `@`) and streams the answer. Answers
+browser saves a question, then sends only the chat's id and the local date. The
+server claims the question, picks as much lecture text as fits a budget (from
+everything, or only the folders and recordings mentioned with `@`), adds the
+upcoming Planner items of the same scope and streams the answer. Answers
 are shown without images or raw HTML, and the app builds the links to the
 lectures they cite. Design notes:
 [chat plan](plans/global-chat-implementation.md).
@@ -168,8 +169,7 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 - Users can't write chat messages, plans or usage counts; database functions
   do.
 - The scan fills the [Planner](plans/usage-limits-and-planner-implementation.md)'s
-  tables; no page shows them yet. Users can't write what an item quotes from a
-  lecture.
+  tables. Users can't write what an item quotes from a lecture.
 - Each user is on a plan. The database enforces its limits on new recordings and
   AI requests, and one daily limit on AI requests for all users together.
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.

@@ -18,11 +18,11 @@ const SAVE_FAILED = "Couldn't save this answer.";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * POST /api/chat  { chatId } → the answer to the chat's unanswered question, as
+ * POST /api/chat  { chatId, today? } → the answer to the chat's unanswered question, as
  * a text stream (see lib/chat-stream) | { error }
  *
- * The browser sends no text: the question, history and lectures are read here
- * as the signed-in user (RLS). The question is claimed first, which counts it
+ * The browser sends no text: the question, history, lectures and Planner are read
+ * here as the signed-in user (RLS). `today` is its local date, for what is due. The question is claimed first, which counts it
  * against the day's limit and lets only one answer be written at a time. Every
  * way out stores the answer or releases the claim, except a caller who leaves
  * mid-answer: then stopChatAnswer keeps the partial text, or the claim expires.
@@ -32,6 +32,8 @@ export async function POST(request: Request) {
   if (checked.refusal) return checked.refusal;
   const { user, input } = checked;
   const { chatId } = input;
+  // A tab opened before it was sent has only the server's date to go by.
+  const today = input.today ?? new Date().toISOString().slice(0, 10);
 
   const supabase = await createClient();
   const claim = await supabase.rpc("claim_chat_answer", { p_chat_id: chatId });
@@ -53,7 +55,7 @@ export async function POST(request: Request) {
 
   try {
     const { question, mentions, history } = await readQuestion(supabase, chatId);
-    const context = await buildChatContext(supabase, mentions);
+    const context = await buildChatContext(supabase, mentions, today);
     if (!context) return await giveUp(NOTHING_COVERED, 422);
 
     const result = await askChatWorker({
@@ -61,6 +63,7 @@ export async function POST(request: Request) {
       chatId,
       sources: context.sources,
       catalog: context.catalog,
+      planner: context.planner,
       history,
       message: question,
       signal: request.signal,

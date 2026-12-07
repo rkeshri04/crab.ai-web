@@ -1,4 +1,5 @@
 import { parseChatStream, type ChatStream, type ChatStreamHeader } from "@/lib/chat-stream";
+import { localDate } from "@/lib/planner/dates";
 import type { AiChatError } from "@/lib/validation";
 
 /** Asks POST /api/chat for the answer to a chat's question and reads it as it arrives. */
@@ -58,7 +59,8 @@ export async function readChatAnswer(
     const response = await send("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chatId }),
+      // The server doesn't know the viewer's clock, which "due this week" depends on.
+      body: JSON.stringify({ chatId, today: localDate(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone) }),
       signal: request.signal,
     });
     responded = true;

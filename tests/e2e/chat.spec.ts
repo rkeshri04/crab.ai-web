@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { login, stubChatAi } from "./support/app";
 import { arrange, choose, heading, main, sidebarOf } from "./support/arrange";
 import { ids, transcripts } from "./support/data";
+import { adminClient } from "./support/recording";
 
 // The AI stub is one shared server process, so these run one at a time.
 test.describe.configure({ mode: "serial" });
@@ -313,6 +314,40 @@ test("a folder chosen by keyboard sends its lectures and its subfolders', in fol
   await ask(page, "Everything?");
   await expect(conversation(page).getByText("Both are about cells.")).toHaveCount(3);
   expect((await ai.requests()).at(-1)!.sources.map((s) => s.title)).toContain(outside.title);
+});
+
+test("a question carries the Planner items its mentions cover", async ({ page }) => {
+  const { data, folder, top, nested } = await course();
+  const admin = adminClient();
+  const { user_id, folder_id } = (await admin.from("recordings").select("user_id, folder_id").eq("id", top.id).single().throwOnError()).data!;
+  // The browser's clock is frozen at Thursday 15 January 2026, and the app sends its date.
+  const add = (title: string, values: { folder_id?: string; recording_id?: string; status?: string; due_date?: string } = {}) =>
+    admin.from("planner_items").insert({ user_id, type: "assignment", title, due_date: "2026-01-18", ...values }).throwOnError();
+
+  const [added, found, dismissed, past, outside, trashed] = ["Added", "Found", "Dismissed", "Long past", "Outside", "Trashed"].map(data.named);
+  await add(added, { folder_id: folder_id! });
+  await add(found, { recording_id: nested.id, status: "suggested" });
+  await add(dismissed, { folder_id: folder_id!, status: "dismissed" });
+  await add(past, { folder_id: folder_id!, due_date: "2025-11-01" });
+  await add(outside);
+  const gone = await data.recording(data.named("Gone lecture"), folder_id);
+  await add(trashed, { recording_id: gone, status: "suggested" });
+  await data.trashed("recordings", gone);
+
+  const ai = await stubChatAi({ reply: "Two things are due." });
+  await login(page, "chet");
+  await page.goto("/chat");
+  await composer(page).fill(`@${folder}`);
+  await composer(page).press("Enter");
+  await expect(chips(page)).toHaveText([new RegExp(folder)]);
+  await ask(page, data.named("What is due?"));
+  await expect(conversation(page).getByText("Two things are due.")).toBeVisible();
+
+  const [{ planner }] = await ai.requests();
+  expect(planner).toContain("Today is Thursday, 2026-01-15.");
+  expect(planner).toContain(added);
+  expect(planner).toMatch(new RegExp(`${found} \\| Home / ${folder} / .+ \\| suggested`));
+  for (const title of [dismissed, past, outside, trashed]) expect(planner).not.toContain(title);
 });
 
 test("the @ button, the mouse and Tab choose mentions", async ({ page }) => {

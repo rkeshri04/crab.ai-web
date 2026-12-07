@@ -54,6 +54,7 @@ const SECTIONS: LegalSection[] = [
         "A question inside a recording sends that recording's transcript, your question and recent messages of that conversation.",
         "A question in Chat covers all your recordings that are not in Trash, or only the folders and recordings you mention with \"@\", so one question can send text from many recordings. Long transcripts may be sent only in part or as a summary.",
         "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
+        "A Chat question also sends today's date on your device and the Planner items it covers: their types, titles, course folder names, dates, times and whether they are done or still suggested. Your notes on them are not sent.",
         "A summary of a recording may be generated from its transcript after you save it.",
         "After you save a recording, its transcript may also be checked for exams and deadlines. This sends the transcript, the date of the lecture, and the types, titles, course folder names and dates of items already in your Planner.",
       ],

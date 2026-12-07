@@ -4,6 +4,7 @@ import {
   CHAT_BUDGET,
   CHAT_CATALOG_BUDGET,
   CHAT_MIN_SHARE,
+  CHAT_PLANNER_BUDGET,
   chatHistory,
   CUT_MARKER,
   planChatContext,
@@ -40,6 +41,9 @@ const many = (count: number, fields: Partial<Recording>) => Array.from({ length:
 
 const requestFor = (plan: ChatContextPlan, n: number) => plan.included.find((i) => i.recording.id === id(n))?.request;
 
+/** What is left for lectures beside the catalog and the room kept for the Planner. */
+const room = (plan: ChatContextPlan) => CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(plan.catalog);
+
 /** How many weighted characters of transcript and summary the plan asks for. */
 function plannedSize(plan: ChatContextPlan) {
   return plan.included.reduce((sum, { recording: r, request }) => {
@@ -73,7 +77,7 @@ describe("planChatContext", () => {
     const request = requestFor(plan, 1);
     expect(request).toMatchObject({ id: id(1) });
     if (!request || "summary" in request) throw new Error("expected a transcript");
-    expect(request.head + request.tail).toBe(CHAT_BUDGET - weightedLength(plan.catalog));
+    expect(request.head + request.tail).toBe(room(plan));
     expect(Math.abs(request.head - request.tail)).toBeLessThanOrEqual(1);
   });
 
@@ -86,15 +90,15 @@ describe("planChatContext", () => {
     };
     expect(chars(2)).toBeGreaterThanOrEqual(1_000);
     expect(Math.abs(chars(1) - chars(3))).toBeLessThanOrEqual(1);
-    expect(plannedSize(plan)).toBeLessThanOrEqual(CHAT_BUDGET - weightedLength(plan.catalog));
-    expect(plannedSize(plan)).toBeGreaterThan(CHAT_BUDGET - weightedLength(plan.catalog) - 10);
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
+    expect(plannedSize(plan)).toBeGreaterThan(room(plan) - 10);
   });
 
   it("asks for a quarter as much Japanese", () => {
     const plan = planChatContext(sources([recording(1, { chars: 500_000, language: "ja" })]));
     const r = requestFor(plan, 1);
     if (!r || "summary" in r) throw new Error("expected a transcript");
-    expect(r.head + r.tail).toBe(Math.floor((CHAT_BUDGET - weightedLength(plan.catalog)) / 4));
+    expect(r.head + r.tail).toBe(Math.floor(room(plan) / 4));
   });
 
   it("lets the oldest of hundreds give way to summaries or their catalog line", () => {
@@ -102,7 +106,7 @@ describe("planChatContext", () => {
     recordings[399] = recording(400, { chars: 30_000 }); // the oldest has no summary
     const plan = planChatContext(sources(recordings));
 
-    expect(plannedSize(plan)).toBeLessThanOrEqual(CHAT_BUDGET - weightedLength(plan.catalog));
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
     const kinds = recordings.map((_, i) => {
       const r = requestFor(plan, i + 1);
       return !r ? "none" : "summary" in r ? "summary" : "transcript";
@@ -118,7 +122,7 @@ describe("planChatContext", () => {
 
   it("gives the whole budget to transcripts when nothing has a summary", () => {
     const plan = planChatContext(sources(many(400, { chars: 30_000 })));
-    expect(plan.included.length).toBe(Math.floor((CHAT_BUDGET - weightedLength(plan.catalog)) / CHAT_MIN_SHARE));
+    expect(plan.included.length).toBe(Math.floor(room(plan) / CHAT_MIN_SHARE));
     expect(plan.included.at(-1)?.recording.id).toBe(id(1));
     expect(plan.leftOut).toBe(400 - plan.included.length);
   });
@@ -143,7 +147,7 @@ describe("planChatContext", () => {
     const plan = planChatContext(sources(many(500, { title: "講".repeat(200), path: Array(10).fill("義".repeat(100)) })));
     expect(weightedLength(plan.catalog)).toBeLessThanOrEqual(CHAT_CATALOG_BUDGET + 100);
     expect(plan.catalog).toMatch(/Only the newest \d+ are listed/);
-    expect(plannedSize(plan)).toBeLessThanOrEqual(CHAT_BUDGET - weightedLength(plan.catalog));
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
   });
 
   it("copes with an empty library", () => {

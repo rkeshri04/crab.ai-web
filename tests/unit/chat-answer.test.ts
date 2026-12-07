@@ -36,7 +36,15 @@ describe("readChatAnswer", () => {
     expect(await read(fetch, { onText: (t) => texts.push(t) })).toEqual({ outcome: "answered", header, text: "Energy." });
     expect(texts).toEqual(["", "Ener", "Energy."]);
     expect(fetch.mock.calls[0][0]).toBe("/api/chat");
-    expect(fetch.mock.calls[0][1]?.body).toBe(JSON.stringify({ chatId: id }));
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ chatId: id, today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  });
+
+  it("sends the date on the viewer's clock, not the server's", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 7, 23, 30), toFake: ["Date"] });
+    const fetch = answering([line, "Energy."]);
+    await read(fetch);
+    vi.useRealTimers();
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string).today).toBe("2026-12-07");
   });
 
   it("returns the server's error when there is no stream", async () => {

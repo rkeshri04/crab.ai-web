@@ -2,14 +2,14 @@ import "server-only";
 import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
 import { toPlanUsage, type PlanUsage } from "@/lib/limits";
-import { proposalSource } from "@/lib/planner/match";
-import { toPlannerData, type PlannerData } from "@/lib/planner/view";
+import { PLANNER_ITEM_COLUMNS, PLANNER_LECTURE, toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
 import { filterChunks, loadChunks } from "./chunks";
+import { loadProposingLectures } from "./planner-rows";
 
 export { CHAT_PAGE_SIZE };
 
@@ -72,7 +72,6 @@ export async function loadPlanUsage(): Promise<{ data: PlanUsage | null; error: 
 
 /** What one API response holds, for each of the Planner's lists. */
 const MAX_PLANNER_ROWS = 1_000;
-const LECTURE = "recordings(title, folder_id, created_at, deleted_at)";
 
 /** The caller's Planner: items, exam hints and which lectures are still to be checked. */
 export async function loadPlanner(): Promise<{ data: PlannerData | null; error: string | null }> {
@@ -84,14 +83,14 @@ export async function loadPlanner(): Promise<{ data: PlannerData | null; error: 
   const [items, hints, lectures] = await Promise.all([
     supabase
       .from("planner_items")
-      .select(`id, type, title, due_date, due_time, date_words, notes, status, done_at, folder_id, recording_id, quote, proposed, ${LECTURE}`)
+      .select(PLANNER_ITEM_COLUMNS)
       .eq("user_id", user.id)
       .neq("status", "dismissed")
       .order("created_at", { ascending: false })
       .limit(MAX_PLANNER_ROWS),
     supabase
       .from("planner_hints")
-      .select(`id, text, quote, recording_id, ${LECTURE}`)
+      .select(`id, text, quote, recording_id, ${PLANNER_LECTURE}`)
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(MAX_PLANNER_ROWS),
@@ -111,14 +110,13 @@ export async function loadPlanner(): Promise<{ data: PlannerData | null; error: 
     return failed;
   }
 
-  const ids = [...new Set(items.data!.flatMap((item) => proposalSource(item.proposed) ?? []))];
-  const proposing = ids.length > 0 ? await supabase.from("recordings").select("id, title, deleted_at").in("id", ids) : null;
-  if (proposing?.error) {
+  const proposing = await loadProposingLectures(supabase, items.data!);
+  if (proposing.error) {
     console.error("Failed to load the Planner", proposing.error.code);
     return failed;
   }
 
-  const rows = { items: items.data!, hints: hints.data!, lectures: lectures.data!, proposing: proposing?.data ?? [] };
+  const rows = { items: items.data!, hints: hints.data!, lectures: lectures.data!, proposing: proposing.data };
   return { data: toPlannerData(rows, Date.now()), error: null };
 }
 

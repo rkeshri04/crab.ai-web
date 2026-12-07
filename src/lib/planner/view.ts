@@ -77,6 +77,12 @@ interface LectureRow {
   deleted_at: string | null;
 }
 
+/** The lecture columns read with an item or a hint. */
+export const PLANNER_LECTURE = "recordings(title, folder_id, created_at, deleted_at)";
+/** What to select from planner_items for an ItemRow. */
+export const PLANNER_ITEM_COLUMNS =
+  `id, type, title, due_date, due_time, date_words, notes, status, done_at, folder_id, recording_id, quote, proposed, ${PLANNER_LECTURE}` as const;
+
 export interface ItemRow {
   id: string;
   type: string;
@@ -141,17 +147,14 @@ function toProposal(row: ItemRow, lectures: ReadonlyMap<string, ProposingRow>): 
 }
 
 /**
- * What the page shows of the rows. Dismissed items never show. While a lecture is
- * in Trash, so do not its suggestions, hints, quotes, links and proposals: what
- * deleting it for good would remove.
+ * The items the user can see. Dismissed ones never show. While a lecture is in
+ * Trash its suggestions don't either, and what stays loses its quote, link and
+ * proposal: what deleting it for good would remove.
  */
-export function toPlannerData(
-  rows: { items: readonly ItemRow[]; hints: readonly HintRow[]; lectures: readonly ScanStateRow[]; proposing: readonly ProposingRow[] },
-  now: number,
-): PlannerData {
-  const proposing = new Map(rows.proposing.map((lecture) => [lecture.id, lecture]));
+export function toPlannerItems(rows: readonly ItemRow[], proposingLectures: readonly ProposingRow[]): PlannerItem[] {
+  const proposing = new Map(proposingLectures.map((lecture) => [lecture.id, lecture]));
 
-  const items = rows.items.flatMap((row): PlannerItem[] => {
+  return rows.flatMap((row): PlannerItem[] => {
     const trashed = Boolean(row.recordings?.deleted_at);
     const suggested = row.status === "suggested";
     if (row.status === "dismissed" || (suggested && trashed)) return [];
@@ -176,6 +179,14 @@ export function toPlannerData(
       },
     ];
   });
+}
+
+/** What the page shows of the rows; a lecture in Trash hides its hints too. */
+export function toPlannerData(
+  rows: { items: readonly ItemRow[]; hints: readonly HintRow[]; lectures: readonly ScanStateRow[]; proposing: readonly ProposingRow[] },
+  now: number,
+): PlannerData {
+  const items = toPlannerItems(rows.items, rows.proposing);
 
   const hints = rows.hints.flatMap((row): PlannerHint[] => {
     const lecture = row.recordings;

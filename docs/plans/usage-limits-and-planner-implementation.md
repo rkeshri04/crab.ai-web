@@ -7,7 +7,8 @@ date and one missing date. The run on real lectures moved to
 [phase 9](#phase-9-finish). **Phase 3 built** and its migration pushed.
 **Phase 4 built** and the worker deployed. **Phase 5 built** and **phase 6
 built**; the app isn't deployed, and screenshots with the sidebar are out of date
-until [phase 9](#phase-9-finish). **Next: phase 7.**
+until [phase 9](#phase-9-finish). **Phase 7 built**; the worker needs deploying
+again for chat to see the Planner. **Next: phase 8.**
 
 Two goals, in this order:
 

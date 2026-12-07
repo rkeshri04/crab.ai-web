@@ -273,7 +273,11 @@ export type DeleteChatInput = z.input<typeof deleteChatSchema>;
 export type StopChatAnswerInput = z.input<typeof stopChatAnswerSchema>;
 
 /** POST /api/chat. Only the chat's id: the question, history and lectures are read on the server. */
-export const chatRouteSchema = z.object({ chatId: idSchema });
+export const chatRouteSchema = z.object({
+  chatId: idSchema,
+  /** The asker's local date. A bad one is ignored rather than failing the question. */
+  today: z.iso.date().optional().catch(undefined),
+});
 
 /** The Planner. The limits mirror the CHECK constraints of planner_items. */
 const plannerFields = z.object({

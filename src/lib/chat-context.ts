@@ -10,8 +10,14 @@ import type { ChatAnswerContext, ChatMessage } from "@/lib/validation";
  * Sizes are "weighted characters", about four to a token.
  */
 
-/** About 100,000 tokens of lecture text and catalog per question. */
+/** About 100,000 tokens of lecture text, catalog and Planner per question. */
 export const CHAT_BUDGET = 400_000;
+/**
+ * The part of the budget for the Planner (lib/planner/chat.ts). It is set aside
+ * whole, so that a changed item never changes how much of a transcript is sent,
+ * which would lose the model's cached prompt prefix.
+ */
+export const CHAT_PLANNER_BUDGET = 10_000;
 /** The most of the budget the list of lectures may take; the oldest are left off first. */
 export const CHAT_CATALOG_BUDGET = 100_000;
 /** A smaller part of a transcript says too little, so older recordings give way instead. */
@@ -89,7 +95,7 @@ const summarySize = (r: Recording) => r.summary_chars * languageWeight(r.languag
 /** A summary stands in for a transcript only if there is one and it is the shorter of the two. */
 const hasUsefulSummary = (r: Recording) => r.summary_chars > 0 && r.summary_chars < r.chars;
 
-function folderLabel(path: readonly string[]): string {
+export function folderLabel(path: readonly string[]): string {
   const label = ["Home", ...path].join(" / ");
   // The nearest folders say the most, so a long path loses its start.
   return label.length <= MAX_FOLDER_LABEL ? label : `…${label.slice(1 - MAX_FOLDER_LABEL)}`;
@@ -172,7 +178,7 @@ const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math
 
 export function planChatContext(sources: ChatSources): ChatContextPlan {
   const catalog = buildCatalog(sources);
-  const budget = CHAT_BUDGET - weightedLength(catalog);
+  const budget = CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(catalog);
   const { whole, summarized, dropped, summaryCost } = chooseRecordings(sources.recordings, budget);
   const shares = shareOut(whole, transcriptSize, budget - summaryCost);
 

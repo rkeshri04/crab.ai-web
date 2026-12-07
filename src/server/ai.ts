@@ -75,12 +75,13 @@ export function askWorker({
   );
 }
 
-/** A question about many recordings. The sources and catalog already fit the budget (lib/chat-context). */
+/** A question about many recordings. The sources, catalog and Planner already fit the budget (lib/chat-context). */
 export function askChatWorker({
   userId,
   chatId,
   sources,
   catalog,
+  planner,
   history,
   message,
   signal,
@@ -91,13 +92,15 @@ export function askChatWorker({
   chatId: string;
   sources: ChatSource[];
   catalog: string;
+  /** Today's date and the covered Planner items (lib/planner/chat). */
+  planner: string;
   history: ChatMessage[];
   message: string;
   /** Gives up waiting for the answer to start. */
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<WorkerResult> {
-  return callWorker(userId, { sources, catalog, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
+  return callWorker(userId, { sources, catalog, planner, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
 }
 
 /** The Planner scan of one piece of a transcript. The answer arrives whole, as the model's JSON. */

@@ -51,9 +51,9 @@ describe("askWorker", () => {
     const sources = [{ ref: 1, title: "Cells", folder: "Home", date: "2026-10-01", text: "T" }];
     const history = Array.from({ length: 12 }, (_, i) => ({ role: "assistant" as const, message: `${i}`.padEnd(9_000, "x") }));
     const fetchImpl = respond(200, "Hi");
-    expect(await readAll(await askChatWorker({ userId: USER, chatId: RECORDING, sources, catalog: "C", history, message: "Q", fetchImpl }))).toBe("Hi");
+    expect(await readAll(await askChatWorker({ userId: USER, chatId: RECORDING, sources, catalog: "C", planner: "P", history, message: "Q", fetchImpl }))).toBe("Hi");
     const sent = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);
-    expect(sent).toMatchObject({ sources, catalog: "C", message: "Q", sessionId: RECORDING, stream: true });
+    expect(sent).toMatchObject({ sources, catalog: "C", planner: "P", message: "Q", sessionId: RECORDING, stream: true });
     expect(sent.history).toHaveLength(10);
     expect(sent.history[0].message).toHaveLength(8_000);
     expect(sent.transcript).toBeUndefined();
@@ -66,7 +66,7 @@ describe("askWorker", () => {
       init?.signal?.throwIfAborted();
       return new Response("Hi");
     });
-    const result = await askChatWorker({ userId: USER, chatId: RECORDING, sources: [], catalog: "", history: [], message: "Q", signal: leave.signal, fetchImpl });
+    const result = await askChatWorker({ userId: USER, chatId: RECORDING, sources: [], catalog: "", planner: "", history: [], message: "Q", signal: leave.signal, fetchImpl });
     expect(result).toHaveProperty("error");
   });
 
