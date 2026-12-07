@@ -6,7 +6,7 @@ import { adminClient } from "./support/recording";
 
 /** What a user with the day's limits used up sees. The database tests cover the limits themselves. */
 
-const USED = { recordings: 10, chat_answers: 50, recording_answers: 50, summaries: 20 };
+const USED = { recordings: 10, chat_answers: 50, recording_answers: 50, summaries: 20, planner_scans: 30 };
 
 let userId: string;
 
@@ -39,6 +39,7 @@ test("settings shows the plan with what is used and left, also on a phone", asyn
   await expect(usage.getByRole("listitem").filter({ hasText: "New recordings" })).toContainText("10 of 10 used · 0 left");
   await expect(usage.getByRole("listitem").filter({ hasText: "Chat answers" })).toContainText("50 of 50 used · 0 left");
   await expect(usage.getByRole("listitem").filter({ hasText: "Summaries" })).toContainText("20 of 20 used · 0 left");
+  await expect(usage.getByRole("listitem").filter({ hasText: "Lectures checked for the Planner" })).toContainText("30 of 30 used · 0 left");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

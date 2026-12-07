@@ -6,6 +6,7 @@ import { quotaMessage } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
 import { appendChunksSchema, finalizeRecordingSchema, moveRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
+import { scanRecording } from "@/server/planner-scan";
 import { pregenerateSummary } from "@/server/summary";
 import { FOLDER_GONE, folderWriteFailed, RECORDING_GONE } from "./folder-errors";
 import { SIGNED_OUT, type ActionResult } from "./result";
@@ -132,7 +133,7 @@ export async function finalizeRecording(input: unknown): Promise<ActionResult<nu
 
   const parsed = finalizeRecordingSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid recording." };
-  const { recordingId, seconds, chunks } = parsed.data;
+  const { recordingId, seconds, chunks, timeZone } = parsed.data;
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("finalize_recording", {
@@ -146,5 +147,8 @@ export async function finalizeRecording(input: unknown): Promise<ActionResult<nu
   }
   // Summarize in the background so the first click on Summarize is instant.
   after(() => pregenerateSummary(supabase, user.id, recordingId));
+  // Separately, so neither waits for the other. Without the user's time zone a
+  // date could be a day off, so the lecture is left to be checked from the Planner.
+  if (timeZone) after(() => scanRecording(supabase, user.id, recordingId, timeZone));
   return { data: null };
 }

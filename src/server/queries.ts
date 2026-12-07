@@ -7,7 +7,7 @@ import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
-import { loadChunks } from "./chunks";
+import { filterChunks, loadChunks } from "./chunks";
 
 export { CHAT_PAGE_SIZE };
 
@@ -172,14 +172,8 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
     return { transcript: cache.data.clean_transcript, summary: cache.data.summary, messages };
   }
 
-  const chunks = await loadChunks(supabase, recordingId);
-  if (chunks.error) throw new Error(`Failed to load transcript chunks: ${chunks.error.message}`);
-  const raw = joinTranscript(chunks.data ?? []);
-  if (!raw) return { transcript: NO_TRANSCRIPT, summary: null, messages };
-
-  const filtered = await supabase.rpc("filter_inappropriate_words", { p_text: raw });
-  if (filtered.error) throw new Error(`Profanity filter failed: ${filtered.error.message}`);
-  return { transcript: filtered.data ?? "", summary: null, messages };
+  const filtered = await filterChunks(supabase, recordingId);
+  return { transcript: filtered ?? NO_TRANSCRIPT, summary: null, messages };
 }
 
 /** A page of the caller's chats, most recently used first, starting after the first `offset`. */

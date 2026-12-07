@@ -14,7 +14,11 @@ async function unwrap<T>(pending: Promise<ActionResult<T>>): Promise<T> {
 
 export const recordingApi = {
   append: async (recordingId: string, chunks: FinalChunk[]) => void (await unwrap(appendChunks({ recordingId, chunks }))),
-  finalize: async (input: FinalizeRecordingInput) => void (await unwrap(finalizeRecording(input))),
+  finalize: async (input: FinalizeRecordingInput) => {
+    // The Planner counts "by Friday" on this clock.
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    await unwrap(finalizeRecording({ ...input, timeZone }));
+  },
   heartbeat: async (recordingId: string) => (await unwrap(heartbeatRecording({ recordingId }))).activityAt,
   list: (localIds: string[]) => unwrap(listRecoverableRecordings({ localIds })),
   claim: (recordingId: string, knownActivityAt: string | null) => unwrap(claimRecording({ recordingId, knownActivityAt })),

@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { lastWords, login, openFolder, recognizers, say } from "./support/app";
+import { lastWords, login, openFolder, recognizers, say, stubScanAi } from "./support/app";
 import { ids } from "./support/data";
 import { adminClient, startRecording, stopAndSave, stored } from "./support/recording";
 
 /** Full live-recording flow: start → speak → switch language → stop → saved → viewable. */
 test("live recording is transcribed, saved and viewable", async ({ page }) => {
+  const title = "Bring the lab coat";
+  await stubScanAi({ items: [{ type: "prep", title, quote: "hello world from the lecture hall" }] });
   await login(page, "riley");
   await openFolder(page, "Recordings");
 
@@ -53,6 +55,12 @@ test("live recording is transcribed, saved and viewable", async ({ page }) => {
   const body = await transcript.innerText();
   expect(body.indexOf("hello world from the lecture hall")).toBeGreaterThanOrEqual(0);
   expect(body.indexOf("hola a todos")).toBeGreaterThan(body.indexOf("hello world from the lecture hall"));
+
+  // Saving also scanned it for the Planner, in the background.
+  const recordingId = new URL(page.url()).pathname.split("/").at(-1)!;
+  await expect
+    .poll(async () => (await adminClient().from("planner_items").select("title, status").eq("recording_id", recordingId)).data)
+    .toEqual([{ title, status: "suggested" }]);
 });
 
 test("a recording made from the top level goes into the folder chosen for it", async ({ page }) => {

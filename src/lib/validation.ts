@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLANNER_LIMITS, PLANNER_TYPES } from "@/lib/planner/result";
 import { LANGUAGES } from "@/lib/utils";
 
 /**
@@ -113,11 +114,25 @@ export const appendChunksSchema = z.object({
 
 export type AppendChunksInput = z.input<typeof appendChunksSchema>;
 
+const isTimeZone = (timeZone: string) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** An IANA name such as "Asia/Tokyo": the clock a lecture's dates are counted on. */
+export const timeZoneSchema = z.string().max(100).refine(isTimeZone, "Unknown time zone.");
+
 /** Stop & Save: the chunks not uploaded yet (possibly none) and the final duration. */
 export const finalizeRecordingSchema = z.object({
   recordingId: idSchema,
   seconds,
   chunks: chunkList,
+  // Only the Planner scan needs it, so a missing or unknown one never stops a save.
+  timeZone: timeZoneSchema.optional().catch(undefined),
 });
 
 export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
@@ -259,3 +274,37 @@ export type StopChatAnswerInput = z.input<typeof stopChatAnswerSchema>;
 
 /** POST /api/chat. Only the chat's id: the question, history and lectures are read on the server. */
 export const chatRouteSchema = z.object({ chatId: idSchema });
+
+/** The Planner. The limits mirror the CHECK constraints of planner_items. */
+const plannerFields = z.object({
+  type: z.enum(PLANNER_TYPES, "Choose a type."),
+  title: z
+    .string("Enter a title.")
+    .trim()
+    .min(1, "Enter a title.")
+    .max(PLANNER_LIMITS.title, `Title must be at most ${PLANNER_LIMITS.title} characters.`),
+  dueDate: z.iso.date("Enter a valid date.").nullable(),
+  dueTime: z.iso.time({ precision: -1, error: "Enter a valid time." }).nullable(),
+  notes: z
+    .string()
+    .trim()
+    .max(PLANNER_LIMITS.notes, `Notes must be at most ${PLANNER_LIMITS.notes} characters.`)
+    .transform((notes) => notes || null)
+    .nullable(),
+  /** The course. */
+  folderId: destinationSchema,
+});
+
+const timeHasDate = (item: { dueDate: string | null; dueTime: string | null }) => item.dueTime === null || item.dueDate !== null;
+const TIME_NEEDS_DATE = "Choose a date for that time.";
+
+export const newPlannerItemSchema = plannerFields.refine(timeHasDate, TIME_NEEDS_DATE);
+export const editPlannerItemSchema = plannerFields.extend({ itemId: idSchema }).refine(timeHasDate, TIME_NEEDS_DATE);
+/** What the user says about a suggestion. */
+export const reviewPlannerItemSchema = z.object({ itemId: idSchema, status: z.enum(["confirmed", "dismissed"]) });
+export const scanRecordingSchema = z.object({ recordingId: idSchema, timeZone: timeZoneSchema });
+
+export type NewPlannerItemInput = z.input<typeof newPlannerItemSchema>;
+export type EditPlannerItemInput = z.input<typeof editPlannerItemSchema>;
+export type ReviewPlannerItemInput = z.input<typeof reviewPlannerItemSchema>;
+export type ScanRecordingInput = z.input<typeof scanRecordingSchema>;

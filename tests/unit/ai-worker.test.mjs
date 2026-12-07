@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { MAX_UPCOMING } from "@/lib/planner/match";
+import { splitForScan } from "@/lib/planner/pieces";
 import worker from "../../workers/ai/index.js";
+import { MAX_UPCOMING as WORKER_MAX_UPCOMING, SCAN_MODEL_OPTIONS, scanMessages } from "../../workers/ai/scan-prompt.js";
 
 vi.mock("server-only", () => ({}));
-const { askChatWorker } = await import("@/server/ai");
+const { askChatWorker, askScanWorker } = await import("@/server/ai");
 
 // Workers have crypto.subtle.timingSafeEqual; Node doesn't, so the test adds an equivalent.
 beforeAll(() => {
@@ -234,6 +237,79 @@ describe("AI worker", () => {
     ])("rejects %s", async (_, fields) => {
       const env = makeEnv();
       expect((await call(env, { body: chat(fields) })).status).toBe(400);
+      expect(env.WORKER_AI_BIND.run).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a Planner scan", () => {
+    const RECORDING = "b2000000-0000-4000-8000-000000000002";
+    const item = { type: "exam", title: "Midterm", course: "Biology", date: null };
+    const scan = (fields = {}) => ({ scan: { text: "the midterm is Friday", lectureDate: "2026-10-07", upcoming: [item], ...fields }, sessionId: RECORDING });
+    const answer = '{"items":[],"hints":[]}';
+    const completion = (message, finish_reason = "stop") => ({ choices: [{ finish_reason, message }] });
+
+    it("asks with the scan's own prompt and settings, without streaming or history", async () => {
+      const env = makeEnv({ reply: completion({ content: answer }) });
+      const res = await call(env, { body: { ...scan(), stream: true, history: [{ role: "user", message: "x" }] } });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ response: answer });
+      const [, input, options] = env.WORKER_AI_BIND.run.mock.calls[0];
+      expect(input).toEqual({ messages: scanMessages({ text: "the midterm is Friday", lectureDate: "2026-10-07", upcoming: [item] }), ...SCAN_MODEL_OPTIONS });
+      expect(options).toEqual({ extraHeaders: { "x-session-affinity": RECORDING } });
+    });
+
+    it("passes on JSON the model hands back as an object", async () => {
+      const res = await call(makeEnv({ reply: { response: { items: [], hints: [] } } }), { body: scan() });
+      expect(await res.json()).toEqual({ response: answer });
+    });
+
+    it.each([
+      ["a cut-off answer", completion({ content: '{"items":[' }, "length")],
+      ["no answer", completion({ content: null })],
+    ])("fails on %s", async (_, reply) => {
+      expect((await call(makeEnv({ reply }), { body: scan() })).status).toBe(502);
+    });
+
+    it("fails when the model throws", async () => {
+      const env = makeEnv();
+      env.WORKER_AI_BIND.run.mockRejectedValueOnce(new Error("boom"));
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      expect((await call(env, { body: scan() })).status).toBe(502);
+    });
+
+    it("accepts the largest scan the app sends", async () => {
+      vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
+      vi.stubEnv("CRAB_AI_WORKER_SECRET", SECRET);
+      const env = makeEnv({ reply: completion({ content: answer }) });
+      const upcoming = Array.from({ length: MAX_UPCOMING }, () => ({ ...item, title: "😀".repeat(200), course: "😀".repeat(100), date: "2026-10-16" }));
+      const [text] = splitForScan("word ".repeat(40_000));
+      const result = await askScanWorker({
+        userId: USER,
+        recordingId: RECORDING,
+        text,
+        lectureDate: "2026-10-07",
+        upcoming,
+        fetchImpl: (url, init) => worker.fetch(new Request(url, init), env),
+      });
+      vi.unstubAllEnvs();
+      expect(result).toEqual({ answer });
+      expect(MAX_UPCOMING).toBe(WORKER_MAX_UPCOMING);
+    });
+
+    it.each([
+      ["a scan that isn't an object", { scan: "all" }],
+      ["no text", scan({ text: " " })],
+      ["too much text", scan({ text: "x".repeat(100_001) })],
+      ["a bad date", scan({ lectureDate: "Friday" })],
+      ["an impossible date", scan({ lectureDate: "2026-99-01" })],
+      ["upcoming that isn't a list", scan({ upcoming: "none" })],
+      ["too many upcoming items", scan({ upcoming: Array(101).fill(item) })],
+      ["a long upcoming title", scan({ upcoming: [{ ...item, title: "x".repeat(401) }] })],
+      ["a missing upcoming date", scan({ upcoming: [{ ...item, date: undefined }] })],
+      ["a bad session id", { ...scan(), sessionId: "nope" }],
+    ])("rejects %s", async (_, body) => {
+      const env = makeEnv();
+      expect((await call(env, { body })).status).toBe(400);
       expect(env.WORKER_AI_BIND.run).not.toHaveBeenCalled();
     });
   });

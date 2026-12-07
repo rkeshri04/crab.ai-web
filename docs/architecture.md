@@ -146,6 +146,10 @@ are shown without images or raw HTML, and the app builds the links to the
 lectures they cite. Design notes:
 [chat plan](plans/global-chat-implementation.md).
 
+After a recording is saved, its transcript is also scanned in the background for
+exams, quizzes, assignments and class preparation, which are stored as
+suggestions for the user to check.
+
 ## Data model
 
 ```
@@ -163,8 +167,8 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 - Folders nest up to 10 levels.
 - Users can't write chat messages, plans or usage counts; database functions
   do.
-- The Planner's tables are in place for the [Planner](plans/usage-limits-and-planner-implementation.md);
-  the app doesn't use them yet. Users can't write what an item quotes from a
+- The scan fills the [Planner](plans/usage-limits-and-planner-implementation.md)'s
+  tables; no page shows them yet. Users can't write what an item quotes from a
   lecture.
 - Each user is on a plan. The database enforces its limits on new recordings and
   AI requests, and one daily limit on AI requests for all users together.

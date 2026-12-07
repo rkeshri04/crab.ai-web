@@ -14,6 +14,7 @@ const USED_UP = {
   chat_answers: "You've used all of today's answers.",
   recording_answers: "You've used all of today's questions about recordings.",
   summaries: "You've used all of today's summaries.",
+  planner_scans: "You've used all of today's lecture checks for the Planner.",
 };
 
 export type QuotaMetric = keyof typeof USED_UP;
@@ -49,6 +50,7 @@ const SHOWN: { metric: QuotaMetric; label: string; monthly?: true }[] = [
   { metric: "chat_answers", label: "Chat answers" },
   { metric: "recording_answers", label: "Questions about a recording" },
   { metric: "summaries", label: "Summaries" },
+  { metric: "planner_scans", label: "Lectures checked for the Planner" },
 ];
 
 export interface UsagePeriod {

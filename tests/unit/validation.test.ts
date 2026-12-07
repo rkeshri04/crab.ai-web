@@ -6,7 +6,11 @@ import {
   deleteFolderSchema,
   deleteForeverSchema,
   deleteRecordingSchema,
+  editPlannerItemSchema,
   finalizeRecordingSchema,
+  newPlannerItemSchema,
+  reviewPlannerItemSchema,
+  scanRecordingSchema,
   folderNameSchema,
   idSchema,
   MAX_CHUNK_INDEX,
@@ -197,5 +201,54 @@ describe("appendChunksSchema", () => {
     ["an index past the limit", [chunk(MAX_CHUNK_INDEX + 1)]],
   ])("rejects %s", (_, chunks) => {
     expect(parse(chunks).success).toBe(false);
+  });
+});
+
+const recordingId = "d4000000-0000-4000-8000-000000000004";
+
+describe("the time zone sent on saving", () => {
+  const save = (timeZone: unknown) => finalizeRecordingSchema.parse({ recordingId, seconds: 1, chunks: [], timeZone });
+
+  it("is kept when it is a real one", () => {
+    expect(save("Asia/Tokyo").timeZone).toBe("Asia/Tokyo");
+  });
+
+  it.each(["Mars/Olympus", "", 7, null, "x".repeat(101)])("never stops a save (%s)", (timeZone) => {
+    expect(save(timeZone).timeZone).toBeUndefined();
+  });
+
+  it("is required to scan a recording", () => {
+    expect(scanRecordingSchema.safeParse({ recordingId }).success).toBe(false);
+    expect(scanRecordingSchema.safeParse({ recordingId, timeZone: "Mars/Olympus" }).success).toBe(false);
+    expect(scanRecordingSchema.safeParse({ recordingId, timeZone: "Europe/London" }).success).toBe(true);
+  });
+});
+
+describe("Planner item schemas", () => {
+  const item = { type: "exam", title: " Midterm ", dueDate: "2026-10-16", dueTime: "17:00", notes: "  ", folderId: null };
+
+  it("trims, and reads blank notes as none", () => {
+    expect(newPlannerItemSchema.parse(item)).toEqual({ ...item, title: "Midterm", notes: null });
+  });
+
+  it.each([
+    ["another type", { type: "meeting" }],
+    ["no title", { title: " " }],
+    ["a long title", { title: "x".repeat(201) }],
+    ["an impossible date", { dueDate: "2026-02-30" }],
+    ["a time with seconds", { dueTime: "17:00:00" }],
+    ["a time without a date", { dueDate: null }],
+    ["long notes", { notes: "x".repeat(2001) }],
+    ["a bad course", { folderId: "nope" }],
+  ])("refuses %s", (_, change) => {
+    expect(newPlannerItemSchema.safeParse({ ...item, ...change }).success).toBe(false);
+    expect(editPlannerItemSchema.safeParse({ ...item, ...change, itemId: recordingId }).success).toBe(false);
+  });
+
+  it("names the item being edited or reviewed", () => {
+    expect(editPlannerItemSchema.safeParse(item).success).toBe(false);
+    expect(reviewPlannerItemSchema.safeParse({ itemId: recordingId, status: "dismissed" }).success).toBe(true);
+    // Only a scan suggests.
+    expect(reviewPlannerItemSchema.safeParse({ itemId: recordingId, status: "suggested" }).success).toBe(false);
   });
 });

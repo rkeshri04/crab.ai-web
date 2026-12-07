@@ -13,7 +13,7 @@ export const PLANNER_TYPES = ["exam", "quiz", "assignment", "prep"] as const;
 export type PlannerType = (typeof PLANNER_TYPES)[number];
 
 /** The same lengths the database will allow, in characters as Postgres counts them. */
-export const PLANNER_LIMITS = { title: 200, quote: 500, hint: 300, dateWords: 200 };
+export const PLANNER_LIMITS = { title: 200, quote: 500, hint: 300, dateWords: 200, notes: 2000 };
 
 export interface ScanItem {
   type: PlannerType;

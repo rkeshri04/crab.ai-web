@@ -2,11 +2,13 @@ import "server-only";
 import { z } from "zod";
 import type { ChatSource } from "@/lib/chat-context";
 import type { ChatMessage } from "@/lib/validation";
+import type { UpcomingItem } from "../../workers/ai/scan-prompt.js";
 
 /**
  * Calls the Crab.ai AI worker (workers/ai) from the server. The browser never
  * talks to the worker: it calls /api/ai/chat or /api/chat, which check the
- * session and load the transcripts and history themselves.
+ * session and load the transcripts and history themselves. The Planner scan
+ * (server/planner-scan.ts) runs on the server alone.
  */
 
 /**
@@ -98,16 +100,41 @@ export function askChatWorker({
   return callWorker(userId, { sources, catalog, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
 }
 
-/** `signal` and the timeout only cover the wait for the answer to start. */
+/** The Planner scan of one piece of a transcript. The answer arrives whole, as the model's JSON. */
+export async function askScanWorker({
+  userId,
+  recordingId,
+  text,
+  lectureDate,
+  upcoming,
+  fetchImpl,
+}: {
+  userId: string;
+  recordingId: string;
+  text: string;
+  /** The lecture's local date, YYYY-MM-DD. */
+  lectureDate: string;
+  upcoming: UpcomingItem[];
+  fetchImpl?: typeof fetch;
+}): Promise<{ answer: string } | { error: string; status: number }> {
+  const result = await callWorker(userId, { scan: { text, lectureDate, upcoming }, sessionId: recordingId }, { fetchImpl, stream: false });
+  if ("error" in result) return result;
+
+  const body = await new Response(result.stream).json().catch(() => null);
+  const parsed = z.object({ response: z.string() }).safeParse(body);
+  return parsed.success ? { answer: parsed.data.response } : { error: "The AI service sent no answer.", status: 502 };
+}
+
+/** `signal` and the timeout only cover the wait for the answer to start (all of it, when it doesn't stream). */
 async function callWorker(
   userId: string,
   payload: Record<string, unknown>,
-  { signal, fetchImpl = fetch }: { signal?: AbortSignal; fetchImpl?: typeof fetch },
+  { signal, fetchImpl = fetch, stream = true }: { signal?: AbortSignal; fetchImpl?: typeof fetch; stream?: boolean },
 ): Promise<WorkerResult> {
   const config = workerConfig();
   if (!config) return { error: "The AI assistant isn't configured.", status: 503 };
 
-  const body = JSON.stringify({ ...payload, stream: true });
+  const body = JSON.stringify(stream ? { ...payload, stream } : payload);
 
   // The timer only covers the wait for the first byte; once the answer starts
   // streaming it can run as long as it needs.

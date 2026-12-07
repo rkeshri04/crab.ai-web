@@ -7,6 +7,7 @@ describe("quotaMessage", () => {
     ["chat_answers", /today's answers\. The limit resets at midnight UTC/],
     ["recording_answers", /questions about recordings\. The limit resets at midnight UTC/],
     ["summaries", /today's summaries\. The limit resets at midnight UTC/],
+    ["planner_scans", /lecture checks for the Planner\. The limit resets at midnight UTC/],
   ] as const)("says what is used up and when it resets (%s)", (metric, message) => {
     expect(quotaMessage(metric, { code: "QU001", details: "day" })).toMatch(message);
   });
@@ -37,7 +38,7 @@ describe("toPlanUsage", () => {
   it("lists what is used and left, in the page's order, with the month only for recordings", () => {
     const usage = toPlanUsage({
       plan: "Free",
-      metrics: [row("summaries", 20, 20), row("recordings", 2, 10, 40, 150), row("planner_scans", 0, 30)],
+      metrics: [row("planner_scans", 3, 30), row("summaries", 20, 20), row("recordings", 2, 10, 40, 150), row("not_shown", 0, 5)],
     });
     expect(usage).toEqual({
       plan: "Free",
@@ -51,6 +52,7 @@ describe("toPlanUsage", () => {
           ],
         },
         { metric: "summaries", label: "Summaries", periods: [{ name: "Today", used: 20, limit: 20, left: 0 }] },
+        { metric: "planner_scans", label: "Lectures checked for the Planner", periods: [{ name: "Today", used: 3, limit: 30, left: 27 }] },
       ],
     });
   });

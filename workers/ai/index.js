@@ -16,6 +16,10 @@
  * Its sources are wrapped in delimiters that are removed from everything a user or a
  * lecture could have written, and sessionId (the chat) is the session affinity.
  *
+ * The Planner scan of one piece of a transcript sends this one (see scan-prompt.js):
+ *   { "scan": { text, lectureDate, upcoming: [{ type, title, course, date }] }, "sessionId"?: uuid }
+ * It never streams: the response is the model's JSON, and a cut-off answer is a 502.
+ *
  * recordingId becomes the x-session-affinity header, so follow-up questions about the
  * same recording land on the same model instance and reuse its cached prompt prefix
  * (cheaper and faster time to first token). The transcript goes first in the prompt
@@ -34,6 +38,7 @@
  * large · 415 not JSON · 429 rate limited · 500 not configured · 502 model error.
  */
 
+import { MAX_UPCOMING, SCAN_MODEL_OPTIONS, scanMessages } from "./scan-prompt.js";
 import { label, withoutDelimiters } from "./text.js";
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -52,6 +57,9 @@ const MAX_SOURCE_LABEL_CHARS = 400; // a title or a folder path
 const MAX_SOURCE_DATE_CHARS = 20;
 const MAX_SOURCES_TEXT_CHARS = 600_000; // all sources together
 const MAX_CATALOG_CHARS = 150_000;
+// Limits of a Planner scan, also above what the app sends (src/lib/planner).
+const MAX_SCAN_TEXT_CHARS = 100_000;
+const MAX_UPCOMING_LABEL_CHARS = 400; // a title or a folder name
 const MIN_SECRET_LENGTH = 32;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -112,6 +120,7 @@ function parsePayload(raw) {
     return "Body must be JSON.";
   }
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
+  if (body.scan !== undefined) return parseScan(body);
 
   const { history = [], message, stream = false } = body;
   if (typeof message !== "string" || !message.trim()) return "message is required.";
@@ -168,6 +177,25 @@ function parseSources({ sources, catalog, sessionId }) {
   if (textLength > MAX_SOURCES_TEXT_CHARS) return `sources must hold at most ${MAX_SOURCES_TEXT_CHARS} characters of text.`;
 
   return { systemPrompt: sourcesPrompt(sources, catalog), session: sessionId };
+}
+
+/** A Planner scan, which has no question or history. */
+function parseScan({ scan, sessionId }) {
+  if (!isOptionalId(sessionId)) return "sessionId must be a recording id.";
+  if (!scan || typeof scan !== "object") return "scan must be an object.";
+  const { text, lectureDate, upcoming = [] } = scan;
+  if (typeof text !== "string" || !text.trim() || text.length > MAX_SCAN_TEXT_CHARS) {
+    return `scan.text must be a string of 1 to ${MAX_SCAN_TEXT_CHARS} characters.`;
+  }
+  if (typeof lectureDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(lectureDate) || Number.isNaN(Date.parse(lectureDate))) {
+    return "scan.lectureDate must be a date (YYYY-MM-DD).";
+  }
+  const isShort = (value) => typeof value === "string" && value.length <= MAX_UPCOMING_LABEL_CHARS;
+  const isItem = (u) => u && isShort(u.type) && isShort(u.title) && isShort(u.course) && (u.date === null || isShort(u.date));
+  if (!Array.isArray(upcoming) || upcoming.length > MAX_UPCOMING || !upcoming.every(isItem)) {
+    return `scan.upcoming must be at most ${MAX_UPCOMING} of { type, title, course, date }.`;
+  }
+  return { scan: scanMessages({ text, lectureDate, upcoming }), session: sessionId };
 }
 
 function recordingPrompt(transcript) {
@@ -319,6 +347,28 @@ function modelOptions(env, session) {
   return options;
 }
 
+const withoutThoughts = (text) => text.replace(/<\|channel>thought[\s\S]*?<channel\|>/g, "").trim();
+
+/** Runs a Planner scan and returns the model's JSON, which the app checks. */
+async function runScan(env, messages, options) {
+  let result;
+  try {
+    result = await env.WORKER_AI_BIND.run(MODEL, { messages, ...SCAN_MODEL_OPTIONS }, options);
+  } catch (err) {
+    console.error("Workers AI error:", err);
+    return json({ error: "AI model error" }, 502);
+  }
+
+  const choice = result?.choices?.[0];
+  const content = choice?.message?.content ?? result?.response;
+  // In JSON mode some models hand back the object itself.
+  const text = content && typeof content === "object" ? JSON.stringify(content) : content;
+  const answer = typeof text === "string" ? withoutThoughts(text) : "";
+  // A cut-off list would mark the lecture as checked with items missing.
+  if (choice?.finish_reason === "length" || !answer) return json({ error: "AI model error" }, 502);
+  return json({ response: answer });
+}
+
 const worker = {
   async fetch(request, env) {
     if (request.method !== "POST") {
@@ -358,13 +408,15 @@ const worker = {
     const payload = parsePayload(raw);
     if (typeof payload === "string") return json({ error: payload }, 400);
 
+    const runOptions = modelOptions(env, payload.session ?? userId);
+    // "in" rather than a truth test: it tells a type checker which kind of request is left below.
+    if ("scan" in payload) return runScan(env, payload.scan, runOptions);
+
     const messages = [
       { role: "system", content: payload.systemPrompt },
       ...payload.history,
       { role: "user", content: payload.message },
     ];
-
-    const runOptions = modelOptions(env, payload.session ?? userId);
 
     if (payload.stream) {
       try {
@@ -394,7 +446,7 @@ const worker = {
       "";
 
     if (typeof responseText === "string") {
-      responseText = responseText.replace(/<\|channel>thought[\s\S]*?<channel\|>/g, "").trim();
+      responseText = withoutThoughts(responseText);
     } else {
       responseText = "";
     }

@@ -4,8 +4,8 @@ Status: **phase 1 built and its migration pushed**; its affected e2e specs and
 new settings screenshots are still to run. **Phase 2 done on made-up
 transcripts**: 12 short English and Japanese ones gave 25 of 25 items, no wrong
 date and one missing date. The run on real lectures moved to
-[phase 9](#phase-9-finish). **Phase 3 built**; its migration isn't pushed.
-**Next: phase 4.**
+[phase 9](#phase-9-finish). **Phase 3 built** and its migration pushed.
+**Phase 4 built**; the worker and app aren't deployed. **Next: phase 5.**
 
 Two goals, in this order:
 

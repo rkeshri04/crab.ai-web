@@ -224,6 +224,13 @@ async function setAi(status: number, reply: string): Promise<() => Promise<AiReq
 /** The AI backend answers `reply`. */
 export const stubAi = (reply: string) => setAi(200, reply);
 
+/** Planner scans, which run after every save, answer with `found` from now on. */
+export async function stubScanAi(found: { items?: object[]; hints?: object[] }) {
+  const reply = JSON.stringify({ items: [], hints: [], ...found });
+  const res = await fetch(`${AI_STUB}/__stub/scan/config`, { method: "POST", body: JSON.stringify({ reply }) });
+  if (!res.ok) throw new Error(`AI stub config failed: ${res.status}`);
+}
+
 /** The AI backend fails with `status`. */
 export const failAi = (status: number) => setAi(status, "");
 

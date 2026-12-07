@@ -8,6 +8,8 @@
 //   POST /__stub/chat/config  { status, reply, hold }  with `hold`, only half the answer is sent
 //   GET  /__stub/chat/requests
 //   POST /__stub/chat/release                          sends the rest of held answers
+// Planner scans (a body with `scan`) run after every save, so they have their own
+// log under /__stub/scan/ too. Until configured they find nothing.
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
 
@@ -18,6 +20,8 @@ if (!secret) throw new Error("E2E_AI_STUB_SECRET is required");
 const channel = () => ({ config: { status: 200, reply: "Stub reply" }, requests: [] });
 const recording = channel();
 const chat = channel();
+const scan = channel();
+scan.config.reply = JSON.stringify({ items: [], hints: [] });
 /** Ends the answers being held back. */
 let held = [];
 
@@ -48,9 +52,9 @@ function send(res, status, body) {
 createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/__stub/health") return send(res, 200, { ok: true });
-    const control = /^\/__stub\/(chat\/)?(config|requests|release)$/.exec(req.url ?? "");
+    const control = /^\/__stub\/(chat\/|scan\/)?(config|requests|release)$/.exec(req.url ?? "");
     if (control) {
-      const target = control[1] ? chat : recording;
+      const target = control[1] === "chat/" ? chat : control[1] === "scan/" ? scan : recording;
       if (req.method === "GET" && control[2] === "requests") return send(res, 200, target.requests);
       if (req.method === "POST" && control[2] === "release") {
         release();
@@ -68,7 +72,7 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== `Bearer ${secret}`) return send(res, 401, { error: "Unauthorized" });
 
     const body = await readJson(req);
-    const { config, requests } = Array.isArray(body?.sources) ? chat : recording;
+    const { config, requests } = Array.isArray(body?.sources) ? chat : body?.scan ? scan : recording;
     requests.push({ userId: req.headers["x-crab-user-id"], ...body });
     if (config.status !== 200) return send(res, config.status, { error: "stubbed failure" });
     if (body?.stream) {

@@ -19,8 +19,9 @@ const SECTIONS: LegalSection[] = [
       [
         "Account information: your email address and, if you sign in with Google, your name and profile picture.",
         "Content:transcripts, notes, folders, and messages you send to the AI assistant.",
+        "Planner items: the exams, quizzes, assignments, class preparation and exam hints found in your transcripts, each with the words it was found in.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
-        "Usage counts: how many recordings you start and how many AI answers and summaries you ask for each day, so that the limits of your plan can be applied. They contain none of your content.",
+        "Usage counts: how many recordings you start, how many AI answers and summaries you ask for and how many lectures are checked for the Planner each day, so that the limits of your plan can be applied. They contain none of your content.",
       ],
     ],
   },
@@ -54,6 +55,7 @@ const SECTIONS: LegalSection[] = [
         "A question in Chat covers all your recordings that are not in Trash, or only the folders and recordings you mention with \"@\", so one question can send text from many recordings. Long transcripts may be sent only in part or as a summary.",
         "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
         "A summary of a recording may be generated from its transcript after you save it.",
+        "After you save a recording, its transcript may also be checked for exams and deadlines. This sends the transcript, the date of the lecture, and the types, titles, course folder names and dates of items already in your Planner.",
       ],
       "Your questions and the answers are saved to your account. Deleting a chat removes it permanently. Deleting a recording does not change answers already saved in a chat, which may still quote or describe it. AI answers can be wrong, so check anything important against your transcript.",
     ],
@@ -70,6 +72,7 @@ const SECTIONS: LegalSection[] = [
     title: "Data retention",
     body: [
       "We keep your content for as long as your account is active. When you delete a recording or your account, we delete the associated data within a reasonable period, except where we are required to keep it by law.",
+      "Deleting a recording removes the exam hints and unconfirmed Planner items found in it. Items you confirmed or dismissed stay, without the quote from the lecture.",
       "Usage counts stay when you delete a recording or a chat, and are removed with your account.",
     ],
   },
@@ -108,7 +111,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       summary="Your lectures and notes are yours. Here's what we collect, why, and how you stay in control."
-      lastUpdated="December 6, 2026"
+      lastUpdated="December 7, 2026"
       sections={SECTIONS}
       related={{ href: "/terms", label: "Terms of Service" }}
     />
