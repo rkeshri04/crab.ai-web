@@ -57,6 +57,38 @@ test("AI assistant: quick actions, free text, markdown replies, history persists
   await expect(page.getByRole("main").getByRole("heading", { name: "Summary" })).toHaveCount(2); // both stubbed replies
 });
 
+test("AI assistant: Send shows only once something is typed, and Shift+Enter adds a line", async ({ page }) => {
+  await login(page, "ava");
+  await openRecording(page);
+  const box = page.getByRole("textbox", { name: "Ask about this transcript" });
+  const send = page.getByRole("main").getByRole("button", { name: "Send" });
+  await expect(send).toBeHidden();
+  await box.fill("   ");
+  await expect(send).toBeHidden();
+  await box.fill("First line");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("Second line");
+  await expect(box).toHaveValue("First line\nSecond line");
+  await expect(send).toBeVisible();
+});
+
+test("AI assistant: the conversation scrolls to the newest answer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await login(page, "ava");
+  await openRecording(page);
+  const box = page.locator("[data-assistant-scroll]");
+  const fromBottom = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Action Items" }).click();
+    await expect(page.getByText("AI is thinking...")).toHaveCount(0);
+  }
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect.poll(fromBottom).toBeLessThan(2);
+  // A saved conversation opens at its end.
+  await page.reload();
+  await expect.poll(fromBottom).toBeLessThan(2);
+});
+
 test("AI assistant shows an error when the backend fails", async ({ page }) => {
   await failAi(500);
   await login(page, "ava");

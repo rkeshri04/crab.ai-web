@@ -1,6 +1,13 @@
+import { useLayoutEffect, useRef, type FormEvent } from "react";
+import { ArrowUp } from "lucide-react";
 import { AiMarkdown } from "@/components/chat/AiMarkdown";
 import { Button } from "@/components/ui/button";
+import { isSendKey } from "@/lib/chats";
+import { cn } from "@/lib/utils";
 import { SUMMARIZE_PROMPT, type ChatMessage } from "@/lib/validation";
+
+/** This close to the bottom still counts as being there. */
+const BOTTOM_SLACK = 40;
 
 interface AIAssistantProps {
   chatHistory: ChatMessage[];
@@ -19,6 +26,43 @@ export function AIAssistant({
   setChatInput,
   handleSend,
 }: AIAssistantProps) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const typed = chatInput.trim();
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const lastTop = useRef(0);
+  const count = useRef(chatHistory.length);
+  const opened = useRef(false);
+
+  // The view follows new text from the bottom, so reading further up isn't disturbed.
+  useLayoutEffect(() => {
+    // A question just asked is always brought into view.
+    if (chatHistory.length > count.current) following.current = true;
+    count.current = chatHistory.length;
+    const box = scroller.current;
+    if (!box || !following.current) return;
+    // A saved conversation opens at its end; after that the CSS makes it glide.
+    box.scrollTo({ top: box.scrollHeight, behavior: opened.current ? "auto" : "instant" });
+    opened.current = true;
+  });
+
+  // The box grows with the text, up to its maximum height.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [chatInput]);
+
+  const send = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!typed || aiLoading) return;
+    // The button that was clicked is about to be hidden.
+    input.current?.focus();
+    handleSend(typed);
+  };
+
   return (
     // As tall as the transcript card beside it (see RecordingDetailView).
     <div className="bg-card rounded-xl border border-border shadow-sm flex flex-col min-h-[calc(90vh-2.25rem)] h-full max-h-[calc(90vh-2.25rem)]">
@@ -31,7 +75,18 @@ export function AIAssistant({
         </div>
       </div>
 
-      <div className="flex-1 p-6 overflow-y-auto">
+      <div
+        ref={scroller}
+        data-assistant-scroll
+        className="flex-1 px-6 pt-6 pb-2 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
+        onScroll={(event) => {
+          const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+          // Only scrolling up lets go: on the way down, a glide is still short of the bottom.
+          if (scrollHeight - scrollTop - clientHeight < BOTTOM_SLACK) following.current = true;
+          else if (scrollTop < lastTop.current) following.current = false;
+          lastTop.current = scrollTop;
+        }}
+      >
         <div className="space-y-4">
           {chatHistory.length === 0 && (
             <div className="text-muted-foreground text-center">
@@ -45,7 +100,7 @@ export function AIAssistant({
               className={msg.role === "user" ? "text-right" : "text-left"}
             >
               {msg.role === "user" ? (
-                <div className="inline-block bg-primary text-primary-foreground rounded-lg px-3 py-2">
+                <div className="inline-block whitespace-pre-wrap break-words text-left bg-primary text-primary-foreground rounded-lg px-3 py-2">
                   {msg.message}
                 </div>
               ) : (
@@ -67,20 +122,36 @@ export function AIAssistant({
         </div>
       </div>
 
-      <div className="p-6 border-t border-border flex flex-col gap-2">
-        <input
-          className="border rounded px-3 py-2 text-foreground bg-background mb-2"
-          type="text"
-          placeholder="Ask about this..."
-          value={chatInput}
-          onChange={(e) => setChatInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && chatInput.trim() && !aiLoading) {
-              handleSend(chatInput.trim());
-            }
-          }}
-          disabled={aiLoading}
-        />
+      <div className="px-3 pb-3 pt-2 flex flex-col gap-3">
+        <form onSubmit={send} className="flex items-end gap-2 rounded-xl border border-input bg-background p-1.5 focus-within:ring-2 focus-within:ring-ring">
+          <textarea
+            ref={input}
+            rows={1}
+            // 16px on phones: iOS zooms into anything smaller.
+            className="max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+            aria-label="Ask about this transcript"
+            placeholder="Ask about this..."
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={(e) => {
+              const { key, shiftKey, keyCode, nativeEvent } = e;
+              if (!isSendKey({ key, shiftKey, keyCode, isComposing: nativeEvent.isComposing })) return;
+              e.preventDefault();
+              send();
+            }}
+            readOnly={aiLoading}
+          />
+          {/* Keeps its place while hidden, so the text doesn't rewrap when it appears. */}
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Send"
+            disabled={aiLoading}
+            className={cn("h-8 w-8 shrink-0 rounded-full transition-all", typed ? "scale-100 opacity-100" : "invisible scale-75 opacity-0")}
+          >
+            <ArrowUp aria-hidden />
+          </Button>
+        </form>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
