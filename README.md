@@ -14,8 +14,9 @@ lets you ask an AI assistant about each transcript.
   with the conversation saved.
 - **Chat** across all recordings, or only the folders and recordings chosen
   with `@`: saved conversations in the sidebar, answers that stream in, cite
-  their lectures and can be stopped or retried, and a limit of 50 answers per
-  user per day.
+  their lectures and can be stopped or retried.
+- **Usage limits** per plan on new recordings and AI requests, enforced by the
+  database and shown under Settings.
 
 ## Stack
 

@@ -33,6 +33,8 @@ export const users = {
   sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
   /** Asks questions across recordings (chat.spec.ts, and on a phone). */
   chet: { email: "chet@e2e.test", fullName: "Chet Chatter" },
+  /** Has used up the day's limits (limits.spec.ts). */
+  lena: { email: "lena@e2e.test", fullName: "Lena Limit" },
   /** Uses the AI assistant. */
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
@@ -82,6 +84,7 @@ export const ids = {
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
   chet: { recording: "ce000000-0000-4000-8000-000000000001" },
+  lena: { folder: "1e000000-0000-4000-8000-000000000001", recording: "1e000000-0000-4000-8000-000000000002" },
   ava: {
     folder: "c1000000-0000-4000-8000-000000000001",
     recording: "c2000000-0000-4000-8000-000000000001",

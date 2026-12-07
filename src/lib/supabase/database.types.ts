@@ -44,24 +44,6 @@ export type Database = {
           },
         ]
       }
-      ai_usage: {
-        Row: {
-          answers: number
-          day: string
-          user_id: string
-        }
-        Insert: {
-          answers: number
-          day: string
-          user_id: string
-        }
-        Update: {
-          answers?: number
-          day?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
       chat_messages: {
         Row: {
           chat_id: string
@@ -215,6 +197,39 @@ export type Database = {
           },
         ]
       }
+      plans: {
+        Row: {
+          chat_answers_per_day: number | null
+          id: string
+          name: string
+          planner_scans_per_day: number | null
+          recording_answers_per_day: number | null
+          recordings_per_day: number | null
+          recordings_per_month: number | null
+          summaries_per_day: number | null
+        }
+        Insert: {
+          chat_answers_per_day?: number | null
+          id: string
+          name: string
+          planner_scans_per_day?: number | null
+          recording_answers_per_day?: number | null
+          recordings_per_day?: number | null
+          recordings_per_month?: number | null
+          summaries_per_day?: number | null
+        }
+        Update: {
+          chat_answers_per_day?: number | null
+          id?: string
+          name?: string
+          planner_scans_per_day?: number | null
+          recording_answers_per_day?: number | null
+          recordings_per_day?: number | null
+          recordings_per_month?: number | null
+          summaries_per_day?: number | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -318,12 +333,60 @@ export type Database = {
           },
         ]
       }
+      subscriptions: {
+        Row: {
+          plan_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          plan_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          plan_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage: {
+        Row: {
+          count: number
+          day: string
+          metric: string
+          user_id: string
+        }
+        Insert: {
+          count: number
+          day: string
+          metric: string
+          user_id: string
+        }
+        Update: {
+          count?: number
+          day?: string
+          metric?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
       claim_chat_answer: { Args: { p_chat_id: string }; Returns: string }
+      consume_quota: { Args: { p_metric: string }; Returns: undefined }
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       delete_forever: { Args: { p_id: string }; Returns: string[] }
       empty_trash: { Args: never; Returns: string[] }
@@ -350,6 +413,7 @@ export type Database = {
       get_dashboard_data:
         | { Args: never; Returns: Json }
         | { Args: { p_user_id: string }; Returns: Json }
+      get_my_limits: { Args: never; Returns: Json }
       get_trash: { Args: never; Returns: Json }
       restore_from_trash: { Args: { p_id: string }; Returns: Json }
       save_recording_summary: {

@@ -57,6 +57,7 @@ export default async function globalSetup() {
       { id: ids.ava.folder, user_id: uid.ava, name: "Biology", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.otto.folder, user_id: uid.otto, name: "Misc", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.nina.folder, user_id: uid.nina, name: "Drafts", created_at: "2026-01-10T14:00:00Z" },
+      { id: ids.lena.folder, user_id: uid.lena, name: "Limits", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.fern.anchor, user_id: uid.fern, name: "Anchor", created_at: "2026-01-10T14:00:00Z" },
       { id: ids.tara.anchor, user_id: uid.tara, name: "Anchor", created_at: "2026-01-10T14:00:00Z" },
     ]),
@@ -83,6 +84,7 @@ export default async function globalSetup() {
       { id: ids.dana.unfiled, user_id: uid.dana, folder_id: null, title: "Unfiled Note", language: "en", status: "ready", duration: 30, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.uma.longRecording, user_id: uid.uma, folder_id: ids.uma.folder, title: "Very Long Lecture", language: "en", status: "ready", duration: 6000, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.chet.recording, user_id: uid.chet, folder_id: null, title: "Photosynthesis", language: "en", status: "ready", duration: 120, created_at: "2026-01-12T19:30:00Z" },
+      { id: ids.lena.recording, user_id: uid.lena, folder_id: ids.lena.folder, title: "Last Lecture", language: "en", status: "ready", duration: 60, created_at: "2026-01-12T19:30:00Z" },
       { id: ids.ava.recording, user_id: uid.ava, folder_id: ids.ava.folder, title: "Cell Energy", language: "en", status: "ready", duration: 95, created_at: "2026-01-12T19:30:00Z" },
     ]),
   );
@@ -112,6 +114,7 @@ export default async function globalSetup() {
       ...chunkRows(ids.alice.ethics, transcripts.ethics),
       ...chunkRows(ids.ava.recording, transcripts.ava),
       ...chunkRows(ids.chet.recording, transcripts.chet),
+      ...chunkRows(ids.lena.recording, transcripts.ava),
       // More chunks than one API page returns.
       ...chunkRows(ids.uma.longRecording, Array.from({ length: LONG_RECORDING_CHUNKS }, (_, i) => `part-${i}.`)),
     ]),

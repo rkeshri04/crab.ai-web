@@ -153,14 +153,17 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
        │   (nested)                    ├── AI conversation
        │                               └── filtered transcript + summary
        ├─< chats ─< chat messages
-       ├─< daily AI usage
+       ├── subscription ─> plan
+       ├─< daily usage counts
        └── profile
 ```
 
 - Every table has Row Level Security: users reach only their own rows.
 - Folders nest up to 10 levels.
-- Users can't write chat messages or usage directly; database functions do, and
-  cap the answers per day.
+- Users can't write chat messages, plans or usage counts; database functions
+  do.
+- Each user is on a plan. The database enforces its limits on new recordings and
+  AI requests, and one daily limit on AI requests for all users together.
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.
   A daily database job removes older ones. Design notes:
   [nested folders plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash).
@@ -173,7 +176,7 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 3. **Database:** Row Level Security and constraints matching the app's limits.
    The app only ever uses the publishable key.
 4. **AI path:** same-origin check, a server-only worker secret, per-user rate
-   limiting, a daily limit on answers across recordings and size limits. The
+   limiting, the plan's limits and size limits. The
    model has no tools, and its answers are shown as untrusted text.
 5. **Headers:** HSTS, no framing, `nosniff`, strict referrer, microphone-only
    permissions.

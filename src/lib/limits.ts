@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+/**
+ * Usage limits: what the app says when the database refuses a use, and the shape
+ * of `get_my_limits()` as the settings page shows it. The database does the
+ * counting and enforcing; nothing here decides what is allowed.
+ */
+
+const DAY_RESET = "The limit resets at midnight UTC.";
+
+/** What is counted, as the user reads it once a day's worth is used up. */
+const USED_UP = {
+  recordings: "You've started all of today's recordings.",
+  chat_answers: "You've used all of today's answers.",
+  recording_answers: "You've used all of today's questions about recordings.",
+  summaries: "You've used all of today's summaries.",
+};
+
+export type QuotaMetric = keyof typeof USED_UP;
+
+/** Why a use of `metric` was refused, or null when the error isn't about a limit. */
+export function quotaMessage(metric: QuotaMetric, error: { code?: string; details?: string | null }): string | null {
+  if (error.code === "QU002") return "Crab.ai has reached today's limit on AI requests for all users. It resets at midnight UTC.";
+  if (error.code !== "QU001") return null;
+  // Only recordings have a monthly limit as well.
+  if (error.details === "month") return "You've started all of this month's recordings. The limit resets on the 1st at midnight UTC.";
+  return `${USED_UP[metric]} ${DAY_RESET}`;
+}
+
+const count = z.number().int();
+
+const limitsSchema = z.object({
+  plan: z.string(),
+  metrics: z.array(
+    z.object({
+      metric: z.string(),
+      /** Null means unlimited, as for the month. */
+      day_limit: count.nullable(),
+      month_limit: count.nullable(),
+      day_used: count,
+      month_used: count,
+    }),
+  ),
+});
+
+/** The rows of the settings page, in order. A metric not named here isn't shown. */
+const SHOWN: { metric: QuotaMetric; label: string; monthly?: true }[] = [
+  { metric: "recordings", label: "New recordings", monthly: true },
+  { metric: "chat_answers", label: "Chat answers" },
+  { metric: "recording_answers", label: "Questions about a recording" },
+  { metric: "summaries", label: "Summaries" },
+];
+
+export interface UsagePeriod {
+  name: "Today" | "This month";
+  used: number;
+  /** Null means unlimited, as for `left`. */
+  limit: number | null;
+  left: number | null;
+}
+
+export interface PlanUsage {
+  plan: string;
+  items: { metric: QuotaMetric; label: string; periods: UsagePeriod[] }[];
+}
+
+const remaining = (used: number, limit: number | null) => (limit === null ? null : Math.max(0, limit - used));
+
+/** The result of `get_my_limits()` as the page shows it, or null when it isn't one. */
+export function toPlanUsage(data: unknown): PlanUsage | null {
+  const parsed = limitsSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const { plan, metrics } = parsed.data;
+
+  const items = SHOWN.flatMap(({ metric, label, monthly }) => {
+    const row = metrics.find((m) => m.metric === metric);
+    if (!row) return [];
+    const monthLeft = remaining(row.month_used, row.month_limit);
+    const dayLeft = remaining(row.day_used, row.day_limit);
+    // A used-up month leaves nothing for today either.
+    const left = monthLeft === null ? dayLeft : Math.min(monthLeft, dayLeft ?? monthLeft);
+    const periods: UsagePeriod[] = [{ name: "Today", used: row.day_used, limit: row.day_limit, left }];
+    if (monthly) periods.push({ name: "This month", used: row.month_used, limit: row.month_limit, left: monthLeft });
+    return [{ metric, label, periods }];
+  });
+  return { plan, items };
+}
+
+/** "3 of 10 used · 7 left", or "3 used · no limit". */
+export function describeUse({ used, limit, left }: UsagePeriod): string {
+  if (left === null) return `${used} used · no limit`;
+  if (limit === null) return `${used} used · ${left} left`;
+  return `${used} of ${limit} used · ${left} left`;
+}

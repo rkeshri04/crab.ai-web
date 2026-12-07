@@ -1,6 +1,7 @@
 import "server-only";
 import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
+import { toPlanUsage, type PlanUsage } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
@@ -48,6 +49,23 @@ export async function loadTrash(): Promise<{ data: TrashEntry[] | null; error: s
     return failed;
   }
   return { data: parsed.data, error: null };
+}
+
+/** The caller's plan and what is used of it (one get_my_limits call). */
+export async function loadPlanUsage(): Promise<{ data: PlanUsage | null; error: string | null }> {
+  const supabase = await createClient();
+  const failed = { data: null, error: "Failed to load your plan and usage" };
+  const { data, error } = await supabase.rpc("get_my_limits");
+  if (error) {
+    console.error("get_my_limits failed", error);
+    return failed;
+  }
+  const usage = toPlanUsage(data);
+  if (!usage) {
+    console.error("get_my_limits returned an unexpected shape");
+    return failed;
+  }
+  return { data: usage, error: null };
 }
 
 /** The folder's id as stored, or null when it doesn't exist, isn't the caller's or is in Trash. */

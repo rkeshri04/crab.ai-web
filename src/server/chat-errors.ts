@@ -1,4 +1,5 @@
 import "server-only";
+import { quotaMessage } from "@/lib/limits";
 
 /** What the chat database functions refuse, as the user reads it, with the HTTP status the route uses. */
 
@@ -6,7 +7,6 @@ export const CHAT_GONE = "That chat no longer exists.";
 
 const FAILURES = new Map([
   ["P0002", { error: CHAT_GONE, status: 404 }],
-  ["CH001", { error: "You've used all of today's answers. The limit resets at midnight UTC.", status: 429 }],
   ["CH002", { error: "An answer is already being written in this chat.", status: 409 }],
   ["CH003", { error: "There's no question waiting for an answer.", status: 409 }],
   ["CH004", { error: "This chat is full. Start a new one.", status: 409 }],
@@ -22,7 +22,9 @@ export function logChatError(action: string, error: { code?: string; message?: s
 }
 
 /** Logs the error and returns what to tell the user; `fallback` covers anything unexpected. */
-export function chatFailed(action: string, error: { code?: string; message?: string }, fallback: string) {
+export function chatFailed(action: string, error: { code?: string; message?: string; details?: string | null }, fallback: string) {
   logChatError(action, error);
+  const limit = quotaMessage("chat_answers", error);
+  if (limit) return { error: limit, status: 429 };
   return FAILURES.get(error.code ?? "") ?? { error: fallback, status: 500 };
 }

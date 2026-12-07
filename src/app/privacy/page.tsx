@@ -20,6 +20,7 @@ const SECTIONS: LegalSection[] = [
         "Account information: your email address and, if you sign in with Google, your name and profile picture.",
         "Content:transcripts, notes, folders, and messages you send to the AI assistant.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
+        "Usage counts: how many recordings you start and how many AI answers and summaries you ask for each day, so that the limits of your plan can be applied. They contain none of your content.",
       ],
     ],
   },
@@ -69,6 +70,7 @@ const SECTIONS: LegalSection[] = [
     title: "Data retention",
     body: [
       "We keep your content for as long as your account is active. When you delete a recording or your account, we delete the associated data within a reasonable period, except where we are required to keep it by law.",
+      "Usage counts stay when you delete a recording or a chat, and are removed with your account.",
     ],
   },
   {

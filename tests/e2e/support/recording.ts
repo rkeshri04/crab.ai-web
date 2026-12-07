@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, type Page, type Route } from "@playwright/test";
 import type { Database } from "../../../src/lib/supabase/database.types";
+import { folderIdFromPath } from "../../../src/lib/routes";
 import { openFolder } from "./app";
 import { resolveSupabase } from "./env";
 
@@ -24,9 +25,21 @@ export async function stored(title: string) {
   return { status: data.status, chunks: data.chunks.map((c) => `${c.chunk_index}:${c.transcript}`) };
 }
 
+/**
+ * One user starts more recordings in a run than a day allows (limits.spec.ts is
+ * where the limit itself is checked), so their count is cleared before each.
+ */
+async function resetRecordingCount(folderId: string | null) {
+  if (!folderId) throw new Error("A recording is started from inside a folder.");
+  const admin = adminClient();
+  const { data } = await admin.from("folders").select("user_id").eq("id", folderId).single().throwOnError();
+  await admin.from("usage").delete().eq("user_id", data!.user_id).eq("metric", "recordings").throwOnError();
+}
+
 /** Starts a recording. From "/" it first opens the user's only folder, as recordings are made inside one. */
 export async function startRecording(page: Page, name: string) {
   if (new URL(page.url()).pathname === "/") await openFolder(page);
+  await resetRecordingCount(folderIdFromPath(new URL(page.url()).pathname));
   const title = `${name} ${Date.now()}`;
   await page.getByRole("button", { name: "New Recording" }).click();
   await page.getByLabel("Recording Title").fill(title);

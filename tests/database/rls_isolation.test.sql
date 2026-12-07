@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash and Chat tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat and usage limit tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(211);
+select plan(269);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -274,6 +274,9 @@ select throws_ok($$ select public.delete_folder('c1000000-0000-0000-0000-0000000
 -- ---------------------------------------------------------------------------
 reset role;
 insert into auth.users (id, email) values ('dddddddd-0000-0000-0000-000000000004', 'd@x.test');
+-- D makes more recordings than a day allows, and limits aren't what is tested here.
+insert into public.plans (id, name) values ('unlimited', 'Unlimited');
+insert into public.subscriptions (user_id, plan_id) values ('dddddddd-0000-0000-0000-000000000004', 'unlimited');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}', true);
 
@@ -623,7 +626,7 @@ select throws_ok($$ update public.chats set title = '' $$, '23514', null, 'an em
 -- claiming and finishing
 create temp table claim as select public.claim_chat_answer((select id from chat)) as token;
 grant select on claim to authenticated;
-select is((select answers from public.ai_usage), 1, 'a claim counts one answer');
+select is((select count from public.usage where metric = 'chat_answers'), 1, 'a claim counts one answer');
 select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'CH002', null, 'a second claim is refused');
 select throws_ok($$ select public.send_chat_message('another', (select id from chat)) $$, 'CH002', null,
                  'no new question while an answer is being written');
@@ -663,21 +666,24 @@ select lives_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'a
 -- the daily limit
 reset role;
 update public.chats set answer_token = null, answer_started_at = null where id = (select id from chat);
-update public.ai_usage set answers = private.chat_daily_limit() - 1 where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
-insert into public.ai_usage (user_id, day, answers)
-values ('eeeeeeee-0000-0000-0000-000000000005', (now() at time zone 'utc')::date - 1, 50);
+update public.usage set count = (select chat_answers_per_day - 1 from public.plans where id = 'free')
+where user_id = 'eeeeeeee-0000-0000-0000-000000000005' and metric = 'chat_answers';
+insert into public.usage (user_id, day, metric, count)
+values ('eeeeeeee-0000-0000-0000-000000000005', (now() at time zone 'utc')::date - 1, 'chat_answers', 50);
 set local role authenticated;
 create temp table claim5 as select public.claim_chat_answer((select id from chat)) as token;
 grant select on claim5 to authenticated;
 select public.finish_chat_answer((select id from chat), (select token from claim5), '');
-select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'CH001', null,
+select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'QU001', null,
                  'the daily limit holds, counting today only');
-select is((select answers from public.ai_usage where day = (now() at time zone 'utc')::date), 50, 'a refused claim is not counted');
+select is((select count from public.usage where metric = 'chat_answers' and day = (now() at time zone 'utc')::date), 50,
+          'a refused claim is not counted');
 select is((select answer_token from public.chats where id = (select id from chat)), null, 'and leaves no claim');
-select throws_ok($$ update public.ai_usage set answers = 0 $$, '42501', null, 'usage cannot be lowered');
-select throws_ok($$ delete from public.ai_usage $$, '42501', null, 'usage cannot be deleted');
-select throws_ok($$ insert into public.ai_usage values (auth.uid(), current_date + 1, 0) $$, '42501', null, 'usage cannot be inserted');
-select throws_ok($$ select private.chat_daily_limit() $$, '42501', null, 'the limit helper is not callable');
+select throws_ok($$ update public.usage set count = 0 $$, '42501', null, 'usage cannot be lowered');
+select throws_ok($$ delete from public.usage $$, '42501', null, 'usage cannot be deleted');
+select throws_ok($$ insert into public.usage values (auth.uid(), current_date + 1, 'chat_answers', 0) $$,
+                 '42501', null, 'usage cannot be inserted');
+select throws_ok($$ select private.consume_quota('chat_answers') $$, '42501', null, 'the counting helper is not callable');
 
 -- a full chat
 reset role;
@@ -736,7 +742,7 @@ select results_eq(
 select set_config('request.jwt.claims', '{"sub":"ffffffff-0000-0000-0000-000000000006","role":"authenticated"}', true);
 select is_empty($$ select 1 from public.chats $$, 'F cannot read E chats');
 select is_empty($$ select 1 from public.chat_messages $$, 'F cannot read E messages');
-select is_empty($$ select 1 from public.ai_usage $$, 'F cannot read E usage');
+select is_empty($$ select 1 from public.usage where user_id = 'eeeeeeee-0000-0000-0000-000000000005' $$, 'F cannot read E usage');
 update public.chats set title = 'pwned' where id = (select id from chat);
 delete from public.chats where id = (select id from chat);
 select throws_ok($$ select public.send_chat_message('hi', (select id from chat)) $$, 'P0002', null, 'F cannot send to E chat');
@@ -768,15 +774,202 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005","role":"authenticated"}', true);
 delete from public.chats where id = (select id from chat);
 select is_empty($$ select 1 from public.chat_messages $$, 'deleting a chat removes its messages');
-select is((select count(*)::int from public.ai_usage), 2, 'but not the usage count');
+select is((select count(*)::int from public.usage where metric = 'chat_answers'), 2, 'but not the usage count');
 reset role;
-update public.ai_usage set answers = 0 where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+update public.usage set count = 0 where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
 set local role authenticated;
 select public.send_chat_message('last one');
 reset role;
 delete from auth.users where id = 'eeeeeeee-0000-0000-0000-000000000005';
 select is_empty($$ select 1 from public.chats union all select 1 from public.chat_messages
-                   union all select 1 from public.ai_usage $$, 'deleting a user removes everything');
+                   union all select 1 from public.usage where user_id = 'eeeeeeee-0000-0000-0000-000000000005' $$, 'deleting a user removes everything');
+
+-- ---------------------------------------------------------------------------
+-- Usage limits
+-- Fixtures belong to two more users, G and H, and to a plan of the test's own
+-- with small limits.
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email) values
+  ('99999999-0000-0000-0000-000000000007', 'g@x.test'),
+  ('88888888-0000-0000-0000-000000000008', 'h@x.test');
+-- The DETAIL of a refusal, which is how the app knows when the limit resets.
+create function pg_temp.refusal(p_sql text) returns text language plpgsql as $$
+declare v_detail text;
+begin
+  execute p_sql;
+  return 'allowed';
+exception when sqlstate 'QU001' then
+  get stacked diagnostics v_detail = pg_exception_detail;
+  return v_detail;
+end $$;
+grant execute on function pg_temp.refusal(text) to authenticated;
+create temp table today as select (now() at time zone 'utc')::date as day;
+grant select on today to authenticated;
+
+select results_eq(
+  $$ select name, chat_answers_per_day, recording_answers_per_day, summaries_per_day,
+            recordings_per_day, recordings_per_month, planner_scans_per_day
+     from public.plans where id = 'free' $$,
+  $$ values ('Free'::text, 50, 50, 20, 10, 150, 30) $$,
+  'the free plan starts with the planned limits');
+select is((select ai_requests_per_day from private.app_limits), 500, 'and the app with its own');
+select throws_ok($$ update public.plans set summaries_per_day = -1 $$, '23514', null, 'a limit cannot be negative');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"99999999-0000-0000-0000-000000000007","role":"authenticated"}', true);
+
+-- nothing about limits can be written through the API
+select is((select count(*)::int from public.plans), 2, 'a user can read the plans');
+select throws_ok($$ insert into public.plans (id, name) values ('mine', 'Mine') $$, '42501', null, 'a user cannot add a plan');
+select throws_ok($$ update public.plans set summaries_per_day = null $$, '42501', null, 'a user cannot change a plan');
+select throws_ok($$ delete from public.plans $$, '42501', null, 'a user cannot delete a plan');
+select throws_ok($$ insert into public.subscriptions (user_id, plan_id) values (auth.uid(), 'free') $$,
+                 '42501', null, 'a user cannot subscribe themselves');
+select throws_ok($$ update public.subscriptions set plan_id = 'free' $$, '42501', null, 'a user cannot change a subscription');
+select throws_ok($$ delete from public.subscriptions $$, '42501', null, 'a user cannot delete a subscription');
+select throws_ok($$ select * from private.app_usage $$, '42501', null, 'a user cannot read the app''s usage');
+select throws_ok($$ update private.app_usage set count = 0 $$, '42501', null, 'or lower it');
+select throws_ok($$ update private.app_limits set ai_requests_per_day = null $$, '42501', null, 'or lift its limit');
+
+select is(public.get_my_limits()::jsonb ->> 'plan', 'Free', 'without a subscription row the plan is Free');
+select results_eq(
+  $$ select x ->> 'metric', (x ->> 'day_limit')::int, (x ->> 'month_limit')::int, (x ->> 'day_used')::int, (x ->> 'month_used')::int
+     from json_array_elements(public.get_my_limits() -> 'metrics') x $$,
+  $$ values ('recordings'::text, 10, 150, 0, 0), ('chat_answers', 50, null::int, 0, 0), ('recording_answers', 50, null, 0, 0),
+            ('summaries', 20, null, 0, 0), ('planner_scans', 30, null, 0, 0) $$,
+  'with every limit and nothing used');
+
+-- counting for the AI routes
+select throws_ok($$ select public.consume_quota('chat_answers') $$, '22023', null, 'chat answers are only counted by claiming');
+select throws_ok($$ select public.consume_quota('recordings') $$, '22023', null, 'recordings are only counted by creating one');
+select throws_ok($$ select public.consume_quota(null) $$, '22023', null, 'a metric is required');
+select lives_ok($$ select public.consume_quota('summaries') $$, 'a summary can be counted');
+select is((select count from public.usage where metric = 'summaries'), 1, 'as one use');
+reset role;
+update public.usage set count = 19
+where user_id = '99999999-0000-0000-0000-000000000007' and metric = 'summaries';
+create temp table app_before as select count from private.app_usage where day = (select day from today);
+set local role authenticated;
+select lives_ok($$ select public.consume_quota('summaries') $$, 'the last use of the day is allowed');
+select is(pg_temp.refusal($$ select public.consume_quota('summaries') $$), 'day', 'and the next one refused, until tomorrow');
+select is((select count from public.usage where metric = 'summaries'), 20, 'a refused use is not counted');
+reset role;
+select is((select count from private.app_usage where day = (select day from today)),
+          (select count + 1 from app_before), 'nor against the app');
+
+-- a user's own subscription row changes their limits
+insert into public.plans (id, name, chat_answers_per_day, recording_answers_per_day, summaries_per_day,
+                          recordings_per_day, recordings_per_month, planner_scans_per_day)
+values ('test', 'Test', 1, 1, 0, 2, 100, null);
+insert into public.subscriptions (user_id, plan_id) values ('99999999-0000-0000-0000-000000000007', 'test');
+set local role authenticated;
+select is(public.get_my_limits() ->> 'plan', 'Test', 'a subscription row sets the plan');
+select is((select count(*)::int from public.subscriptions), 1, 'which the user can read');
+select lives_ok($$ select public.consume_quota('recording_answers') $$, 'a question in a recording within the plan');
+select is(pg_temp.refusal($$ select public.consume_quota('recording_answers') $$), 'day', 'and one over it');
+
+select is(pg_temp.refusal($$ select public.consume_quota('summaries') $$), 'day', 'a limit of 0 allows nothing');
+
+create temp table chat_g as select public.send_chat_message('first') as id;
+create temp table claim_g as select public.claim_chat_answer((select id from chat_g)) as token;
+select public.finish_chat_answer((select id from chat_g), (select token from claim_g), 'answer');
+delete from public.chats where id = (select id from chat_g);
+create temp table chat_g2 as select public.send_chat_message('second') as id;
+grant select on chat_g2 to authenticated, anon;
+select is(pg_temp.refusal($$ select public.claim_chat_answer((select id from chat_g2)) $$), 'day',
+          'the chat limit holds, and deleting a chat gives nothing back');
+
+-- recordings, per day
+select lives_ok($$ insert into public.recordings (id, user_id, title, status) values
+  ('40000000-0000-0000-0000-000000000001', auth.uid(), 'G one', 'recording'),
+  ('40000000-0000-0000-0000-000000000002', auth.uid(), 'G two', 'ready') $$, 'recordings within the day''s limit');
+select is(pg_temp.refusal($$ insert into public.recordings (user_id, title) values (auth.uid(), 'G three') $$), 'day',
+          'inserting directly cannot pass the limit');
+select public.trash_recording('40000000-0000-0000-0000-000000000002');
+select public.delete_forever('40000000-0000-0000-0000-000000000002');
+select is(pg_temp.refusal($$ insert into public.recordings (user_id, title) values (auth.uid(), 'G three') $$), 'day',
+          'deleting a recording gives nothing back');
+select is((select count from public.usage where metric = 'recordings'), 2, 'only new recordings are counted');
+
+-- an existing recording is never refused
+reset role;
+update public.plans set recordings_per_day = 0, recordings_per_month = 0 where id = 'test';
+set local role authenticated;
+select lives_ok($$ update public.recordings set status = 'recording' where id = '40000000-0000-0000-0000-000000000001' $$,
+                'a recording in progress can still be kept alive or taken over');
+select lives_ok($$ insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time)
+                   values ('40000000-0000-0000-0000-000000000001', 0, 'words', 0, 5) $$, 'uploaded to');
+select lives_ok($$ select public.finalize_recording('40000000-0000-0000-0000-000000000001', 5, '[]') $$, 'and saved');
+
+-- recordings, per month: what was used earlier in it counts, last month's doesn't
+reset role;
+update public.plans set recordings_per_day = null, recordings_per_month = 6 where id = 'test';
+delete from public.usage where user_id = '99999999-0000-0000-0000-000000000007' and metric = 'recordings';
+insert into public.usage (user_id, day, metric, count)
+select '99999999-0000-0000-0000-000000000007', d, 'recordings', n
+from today, lateral (values (date_trunc('month', day)::date, 5), (date_trunc('month', day)::date - 1, 100)) v(d, n);
+set local role authenticated;
+select lives_ok($$ insert into public.recordings (user_id, title) values (auth.uid(), 'G sixth') $$,
+                'the last recording of the month is allowed');
+select is(pg_temp.refusal($$ insert into public.recordings (user_id, title) values (auth.uid(), 'G seventh') $$), 'month',
+          'and the next one refused, until next month');
+select results_eq(
+  $$ select (x ->> 'month_used')::int, (x ->> 'month_limit')::int
+     from json_array_elements(public.get_my_limits() -> 'metrics') x where x ->> 'metric' = 'recordings' $$,
+  $$ values (6, 6) $$, 'the month''s use is reported');
+reset role;
+update public.plans set recordings_per_day = 0 where id = 'test';
+set local role authenticated;
+select is(pg_temp.refusal($$ insert into public.recordings (user_id, title) values (auth.uid(), 'G seventh') $$), 'month',
+          'with both used up, the month is named, as it resets later');
+
+-- empty means unlimited
+reset role;
+update public.plans set summaries_per_day = null where id = 'test';
+set local role authenticated;
+select lives_ok($$ select public.consume_quota('summaries') from generate_series(1, 25) $$, 'no limit means no limit');
+
+-- the app's limit on AI requests, for everyone together
+reset role;
+update private.app_limits set ai_requests_per_day =
+  (select count + 1 from private.app_usage where day = (select day from today));
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"88888888-0000-0000-0000-000000000008","role":"authenticated"}', true);
+select is_empty($$ select 1 from public.usage $$, 'H cannot read G usage');
+select is_empty($$ select 1 from public.subscriptions $$, 'H cannot read G subscription');
+select is(public.get_my_limits() ->> 'plan', 'Free', 'G''s plan is not H''s');
+select lives_ok($$ select public.consume_quota('summaries') $$, 'the app''s last request of the day is allowed');
+select throws_ok($$ select public.consume_quota('recording_answers') $$, 'QU002', null, 'then nobody gets another');
+select is_empty($$ select 1 from public.usage where metric = 'recording_answers' $$, 'and the user is not charged for it');
+create temp table chat_h as select public.send_chat_message('hello') as id;
+grant select on chat_h to authenticated;
+select throws_ok($$ select public.claim_chat_answer((select id from chat_h)) $$, 'QU002', null, 'chat answers included');
+select is((select answer_token from public.chats where id = (select id from chat_h)), null, 'which leaves no claim');
+select lives_ok($$ insert into public.recordings (user_id, title) values (auth.uid(), 'H lecture') $$,
+                'recording is not an AI request, so it goes on');
+reset role;
+delete from private.app_usage;
+update private.app_limits set ai_requests_per_day = 0;
+set local role authenticated;
+select throws_ok($$ select public.consume_quota('summaries') $$, 'QU002', null, 'an app limit of 0 allows nothing');
+
+set local role anon;
+select throws_ok($$ select public.get_my_limits() $$, '42501', null, 'anon cannot read limits');
+select throws_ok($$ select public.consume_quota('summaries') $$, '42501', null, 'anon cannot count');
+select throws_ok($$ select 1 from public.plans $$, '42501', null, 'anon cannot read plans');
+select throws_ok($$ select 1 from public.usage $$, '42501', null, 'anon cannot read usage');
+
+-- maintenance writes have no user to count against
+reset role;
+select set_config('request.jwt.claims', '', true);
+select lives_ok($$ insert into public.recordings (user_id, title)
+                   values ('99999999-0000-0000-0000-000000000007', 'restored by hand') $$,
+                'a row written without a signed-in user is not limited');
+delete from auth.users where id = '99999999-0000-0000-0000-000000000007';
+select is_empty($$ select 1 from public.usage where user_id = '99999999-0000-0000-0000-000000000007'
+                   union all select 1 from public.subscriptions where user_id = '99999999-0000-0000-0000-000000000007' $$,
+                'deleting a user removes their subscription and counts');
 
 select * from finish();
 rollback;

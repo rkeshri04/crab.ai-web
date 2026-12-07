@@ -1,9 +1,22 @@
-/** "/settings": a placeholder for now. */
-export default function SettingsPage() {
+import { PageFrame } from "@/components/layout/PageFrame";
+import { PlanUsageCard } from "@/components/settings/PlanUsageCard";
+import { SettingsHeader } from "@/components/settings/SettingsHeader";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { loadPlanUsage } from "@/server/queries";
+
+/** "/settings": the user's plan and usage, read on the server. */
+export default async function SettingsPage() {
+  const { data, error } = await loadPlanUsage();
   return (
-    <div className="p-4 md:p-8">
-      <h1 className="text-2xl font-bold text-foreground mb-4">Settings</h1>
-      <p className="text-muted-foreground">Settings page coming soon...</p>
-    </div>
+    <PageFrame className="max-w-4xl" header={<SettingsHeader />}>
+      {data ? (
+        <PlanUsageCard usage={data} />
+      ) : (
+        <Alert variant="destructive">
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+    </PageFrame>
   );
 }

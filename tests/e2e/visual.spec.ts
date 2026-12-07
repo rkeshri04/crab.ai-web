@@ -117,7 +117,7 @@ test.describe("logged in", () => {
     await login(page, "alice");
     if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByText("Settings page coming soon...")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
     await shot(page, "settings");
   });
 

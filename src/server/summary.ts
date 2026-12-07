@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { AI_EMPTY_REPLY, SUMMARIZE_PROMPT } from "@/lib/validation";
 import { askWorker } from "./ai";
+import { consumeQuota } from "./quota";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -23,8 +24,9 @@ export async function cacheSummary(supabase: Supabase, recordingId: string, summ
 /**
  * Generates and stores the summary in the background after a recording is
  * saved, so the first click on Summarize is already instant. A recording in
- * Trash gets none (a device that was offline can still save one). Never throws: if
- * it fails, the first click generates the summary instead.
+ * Trash gets none (a device that was offline can still save one), nor does one
+ * over the user's limit. Never throws: without a stored summary, a later click
+ * on Summarize generates it.
  */
 export async function pregenerateSummary(supabase: Supabase, userId: string, recordingId: string): Promise<void> {
   try {
@@ -39,6 +41,8 @@ export async function pregenerateSummary(supabase: Supabase, userId: string, rec
       .maybeSingle();
     if (error) throw error;
     if (!data?.clean_transcript?.trim() || data.summary) return;
+    // With the limit used up, the recording simply has no summary yet.
+    if (await consumeQuota(supabase, "summaries")) return;
 
     const result = await askWorker({ userId, recordingId, transcript: data.clean_transcript, history: [], message: SUMMARIZE_PROMPT });
     if ("error" in result) {

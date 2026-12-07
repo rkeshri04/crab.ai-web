@@ -1,6 +1,8 @@
 # Plan: Usage limits and Planner
 
-Status: **not started**.
+Status: **phase 1 built, not rolled out**. Unit, type, lint and database tests
+pass; the affected e2e specs need the migration on the dev project first, and the
+settings screenshots then need a new baseline.
 
 Two goals, in this order:
 

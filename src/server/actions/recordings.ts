@@ -2,6 +2,7 @@
 
 import "server-only";
 import { after } from "next/server";
+import { quotaMessage } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
 import { appendChunksSchema, finalizeRecordingSchema, moveRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
@@ -47,6 +48,9 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
     .select("id")
     .single();
 
+  // The database counts new recordings against the user's plan.
+  const limit = error && quotaMessage("recordings", error);
+  if (limit) return { error: limit };
   // The folder can still be deleted or trashed between the lookup and the insert.
   if (error) return folderWriteFailed("createRecording", error, "Couldn't create the recording. Try again.");
   return { data: { id: data.id } };

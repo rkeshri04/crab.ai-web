@@ -3,6 +3,7 @@ import { AI_EMPTY_REPLY, AI_STREAM_ERROR_MARKER, SUMMARIZE_PROMPT, aiChatRequest
 import { askWorker } from "@/server/ai";
 import { errorReply, readAiRequest, STREAM_HEADERS } from "@/server/ai-request";
 import { getAiContext } from "@/server/queries";
+import { consumeQuota } from "@/server/quota";
 import { cacheSummary } from "@/server/summary";
 
 /** The reply when the filtered transcript is empty. */
@@ -18,7 +19,8 @@ export const maxDuration = 300;
  * and the new message; the transcript and the stored conversation are read
  * here as the signed-in user (RLS), the profanity filter runs in the database,
  * and only this server holds the worker's secret. The conversation is saved
- * here too, so the browser never writes ai_conversations directly.
+ * here too, so the browser never writes ai_conversations directly. Whatever
+ * reaches the model is first counted against the user's plan.
  */
 export async function POST(request: Request) {
   const checked = await readAiRequest(request, aiChatRequestSchema);
@@ -60,6 +62,10 @@ export async function POST(request: Request) {
     const saved = await save(context.summary);
     return new Response(context.summary + (saved ? "" : saveFailed), { headers: STREAM_HEADERS });
   }
+
+  // Counted only here, so a stored summary and the fixed replies above are free.
+  const refused = await consumeQuota(supabase, action === "summarize" ? "summaries" : "recording_answers");
+  if (refused) return errorReply(refused.error, refused.status);
 
   // A summary doesn't depend on the chat so far; leaving the history out keeps
   // it the same every time and the prompt smaller.

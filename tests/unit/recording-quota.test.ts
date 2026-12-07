@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const getCurrentUser = vi.fn();
+const getAiContext = vi.fn();
+const rpc = vi.fn();
+const maybeSingle = vi.fn();
+const single = vi.fn();
+const upsert = vi.fn();
+const query = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), insert: vi.fn(), upsert, maybeSingle, single };
+const supabase = { rpc, from: () => query };
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (original) => ({ ...(await original()), after: vi.fn() }));
+vi.mock("@/server/auth", () => ({ getCurrentUser }));
+vi.mock("@/server/queries", () => ({ getAiContext }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => supabase }));
+const { POST } = await import("@/app/api/ai/chat/route");
+const { pregenerateSummary } = await import("@/server/summary");
+const { createRecording } = await import("@/server/actions/recordings");
+
+const USER = "a1000000-0000-4000-8000-000000000001";
+const RECORDING = "d4000000-0000-4000-8000-000000000004";
+
+const model = vi.fn<typeof fetch>();
+const counted = () => rpc.mock.calls.filter(([name]) => name === "consume_quota").map(([, args]) => args.p_metric);
+const refuse = (error: object) => rpc.mockImplementation(async (name: string) => ({ data: null, error: name === "consume_quota" ? error : null }));
+
+function ask(body: object = { recordingId: RECORDING, message: "What is ATP?" }) {
+  return POST(
+    new Request("https://app.test/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  );
+}
+const summarize = () => ask({ recordingId: RECORDING, message: "Summarize this transcript", action: "summarize" });
+
+beforeEach(() => {
+  vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
+  vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
+  vi.stubGlobal("fetch", model);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  getCurrentUser.mockResolvedValue({ id: USER });
+  getAiContext.mockResolvedValue({ transcript: "atp is energy", summary: null, messages: [] });
+  rpc.mockResolvedValue({ data: null, error: null });
+  for (const method of [query.select, query.eq, query.is, query.insert]) method.mockReturnValue(query);
+  upsert.mockResolvedValue({ error: null });
+  model.mockImplementation(async () => new Response("An answer."));
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("POST /api/ai/chat limits", () => {
+  it.each([
+    ["a question", ask, "recording_answers"],
+    ["a summary", summarize, "summaries"],
+  ])("counts %s before asking the model", async (_, run, metric) => {
+    model.mockImplementation(async () => {
+      expect(counted()).toEqual([metric]);
+      return new Response("An answer.");
+    });
+    expect(await (await run()).text()).toBe("An answer.");
+    expect(model).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the user's limit", { code: "QU001", details: "day" }, 429, /questions about recordings.*midnight UTC/],
+    ["the app's limit", { code: "QU002" }, 429, /for all users/],
+    ["a failed count", { code: "XX000" }, 500, /Couldn't reach the AI assistant/],
+  ])("never reaches the model past %s", async (_, error, status, message) => {
+    refuse(error);
+    const res = await ask();
+    expect(res.status).toBe(status);
+    expect((await res.json()).error).toMatch(message);
+    expect(model).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("gives a stored summary for free", async () => {
+    getAiContext.mockResolvedValue({ transcript: "atp", summary: "Stored.", messages: [] });
+    expect(await (await summarize()).text()).toBe("Stored.");
+    expect(counted()).toEqual([]);
+  });
+
+  it("doesn't count what it answers without the model", async () => {
+    getAiContext.mockResolvedValue({ transcript: " ", summary: null, messages: [] });
+    await (await ask()).text();
+    expect(counted()).toEqual([]);
+  });
+
+  it("doesn't count a recording that isn't there", async () => {
+    getAiContext.mockResolvedValue(null);
+    expect((await ask()).status).toBe(404);
+    expect(counted()).toEqual([]);
+  });
+});
+
+describe("pregenerateSummary", () => {
+  const run = () => pregenerateSummary(supabase as never, USER, RECORDING);
+  beforeEach(() => {
+    maybeSingle.mockResolvedValueOnce({ data: { id: RECORDING }, error: null });
+    maybeSingle.mockResolvedValueOnce({ data: { clean_transcript: "atp is energy", summary: null }, error: null });
+  });
+
+  it("counts a summary and stores it", async () => {
+    await run();
+    expect(counted()).toEqual(["summaries"]);
+    expect(rpc).toHaveBeenCalledWith("save_recording_summary", { p_recording_id: RECORDING, p_summary: "An answer." });
+  });
+
+  it.each([{ code: "QU001", details: "day" }, { code: "QU002" }])("is skipped quietly when refused ($code)", async (error) => {
+    refuse(error);
+    await run();
+    expect(model).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("createRecording limits", () => {
+  const create = () => createRecording({ title: "Lecture", language: "en", folderId: null });
+
+  it.each([
+    ["day", /today's recordings.*midnight UTC/],
+    ["month", /this month's recordings.*on the 1st/],
+  ])("explains a used-up %s", async (details, message) => {
+    single.mockResolvedValue({ data: null, error: { code: "QU001", details } });
+    expect((await create()).error).toMatch(message);
+  });
+});
