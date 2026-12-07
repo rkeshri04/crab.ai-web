@@ -19,12 +19,13 @@ export interface SidebarProps {
   activeId?: string;
   /** Navigates to the view's route. Wired to the router by AppShell. */
   onNavigate: (view: SidebarView, id?: string) => void;
-  /** Called when something is chosen from a folder's or recording's menu. */
+  onUsage: (focusAfter: HTMLElement | null) => void;
+  /** Called when something is chosen from a menu that opens a dialog. */
   onItemAction?: () => void;
   className?: string;
 }
 
-export function Sidebar({ activeView, activeId, onNavigate, onItemAction, className }: SidebarProps) {
+export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemAction, className }: SidebarProps) {
   const [chatsExpanded, setChatsExpanded] = useState(true);
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
   const { user, signOut } = useAuth();
@@ -122,6 +123,10 @@ export function Sidebar({ activeView, activeId, onNavigate, onItemAction, classN
           avatar={userAvatar}
           settingsActive={activeView === "settings"}
           onSettings={() => onNavigate("settings")}
+          onUsage={(focusAfter) => {
+            onItemAction?.();
+            onUsage(focusAfter);
+          }}
           onSignOut={signOut}
         />
       </div>

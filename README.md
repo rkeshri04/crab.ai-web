@@ -20,7 +20,7 @@ collected in a planner.
   mentioned in lectures, found after saving and checked by the user. A timeline
   and a calendar by course; the chat knows what is there and can offer new items.
 - **Usage limits** per plan on new recordings and AI requests, enforced by the
-  database and shown under Settings.
+  database and shown under Usage.
 
 ## Stack
 

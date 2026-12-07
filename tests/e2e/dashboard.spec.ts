@@ -219,7 +219,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
 
   await chooseFromAccountMenu(page, "Settings");
   await expect(page).toHaveURL("/settings");
-  await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
   await button("Dashboard").click();
   await expect(page).toHaveURL("/");
@@ -297,7 +297,7 @@ test("no Content-Security-Policy violations on the signed-in screens", async ({ 
   await page.reload(); // a full server render of the detail page (streamed)
   await expect(main(page).getByText(transcripts.biology[2])).toBeVisible();
   await chooseFromAccountMenu(page, "Settings");
-  await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await page.goto("/this-page-does-not-exist");
   await expect(page.getByText("Oops! Page not found")).toBeVisible();
 

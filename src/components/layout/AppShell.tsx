@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useOptimistic, useTransition, type ReactNode } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
 import { ChatActionsProvider } from "@/components/chat/ChatActionsProvider";
 import { FolderActionsProvider } from "@/components/folder/FolderActionsProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
+import { UsageDialog } from "@/components/settings/UsageDialog";
 import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, NEW_CHAT_HREF, PLANNER_HREF, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 function hrefFor(view: SidebarView, id?: string): Route {
@@ -47,6 +48,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [activePath, setActivePath] = useOptimistic(pathname);
   const [, startTransition] = useTransition();
 
+  // Held here so the dialog stays open when the phone menu it came from closes.
+  const [usageOpen, setUsageOpen] = useState(false);
+  const usageOpener = useRef<HTMLElement | null>(null);
+
   // The sidebar uses buttons, which Next.js doesn't prefetch the way it does
   // links, so warm the fixed pages.
   useEffect(() => {
@@ -73,9 +78,27 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Above the sidebar and the page, which both have menus that open their dialogs.
     <FolderActionsProvider>
       <ChatActionsProvider>
-        <AppLayout activeView={view} activeId={activeId} onNavigate={navigate}>
+        <AppLayout
+          activeView={view}
+          activeId={activeId}
+          onNavigate={navigate}
+          onUsage={(focusAfter) => {
+            usageOpener.current = focusAfter;
+            setUsageOpen(true);
+          }}
+        >
           {children}
         </AppLayout>
+        <UsageDialog
+          open={usageOpen}
+          onClose={() => setUsageOpen(false)}
+          onCloseAutoFocus={(event) => {
+            // The button is gone if it was in the phone menu.
+            if (!usageOpener.current?.isConnected) return;
+            event.preventDefault();
+            usageOpener.current.focus();
+          }}
+        />
       </ChatActionsProvider>
     </FolderActionsProvider>
   );

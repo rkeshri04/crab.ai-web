@@ -145,8 +145,16 @@ test.describe("logged in", () => {
     await login(page, "alice");
     if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
     await chooseFromAccountMenu(page, "Settings");
-    await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await shot(page, "settings");
+  });
+
+  test("usage dialog", async ({ page, viewport }) => {
+    await login(page, "alice");
+    if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
+    await chooseFromAccountMenu(page, "Usage");
+    await expect(page.getByRole("dialog").getByRole("list", { name: "Usage" })).toBeVisible();
+    await shot(page, "modal-usage", { asShown: true });
   });
 
   test("empty Trash", async ({ page }) => {

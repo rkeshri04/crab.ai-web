@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openFolder } from "./support/app";
+import { accountButton, chooseFromAccountMenu, login, openFolder } from "./support/app";
 import { ids } from "./support/data";
 import { AI_STUB_PORT } from "./support/env";
 import { adminClient } from "./support/recording";
@@ -29,10 +29,12 @@ async function reachedTheAi() {
   return logs.flat().filter((request) => request.userId === userId);
 }
 
-test("settings shows the plan with what is used and left, also on a phone", async ({ page }) => {
+test("the Usage dialog shows the plan with what is used and left, also on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "lena");
-  await page.goto("/settings");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await chooseFromAccountMenu(page, "Usage");
+  await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
 
   const usage = page.getByRole("list", { name: "Usage" });
@@ -41,6 +43,16 @@ test("settings shows the plan with what is used and left, also on a phone", asyn
   await expect(usage.getByRole("listitem").filter({ hasText: "Summaries" })).toContainText("20 of 20 used · 0 left");
   await expect(usage.getByRole("listitem").filter({ hasText: "Lectures checked for the Planner" })).toContainText("30 of 30 used · 0 left");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("closing the Usage dialog returns to the account button", async ({ page }) => {
+  await login(page, "lena");
+  await chooseFromAccountMenu(page, "Usage");
+  const dialog = page.getByRole("dialog", { name: "Usage" });
+  await expect(dialog.getByRole("list", { name: "Usage" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(accountButton(page)).toBeFocused();
 });
 
 test("a used-up limit is explained and nothing reaches the AI", async ({ page }) => {

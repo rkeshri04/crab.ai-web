@@ -1,4 +1,5 @@
-import { ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { useRef } from "react";
+import { ChartNoAxesColumn, ChevronsUpDown, LogOut, Settings } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -10,15 +11,21 @@ interface AccountMenuProps {
   /** /settings is open. */
   settingsActive: boolean;
   onSettings: () => void;
+  /** Opens the Usage dialog; closing it returns the focus to `focusAfter`. */
+  onUsage: (focusAfter: HTMLElement | null) => void;
   onSignOut: () => void;
 }
 
-/** The signed-in user at the foot of the sidebar: opens a menu with Settings and Sign out. */
-export function AccountMenu({ name, initials, avatar, settingsActive, onSettings, onSignOut }: AccountMenuProps) {
+/** The signed-in user at the foot of the sidebar: opens a menu with Settings, Usage and Sign out. */
+export function AccountMenu({ name, initials, avatar, settingsActive, onSettings, onUsage, onSignOut }: AccountMenuProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openedDialog = useRef(false);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label={`Account: ${name}`}
           className={cn(
@@ -34,10 +41,27 @@ export function AccountMenu({ name, initials, avatar, settingsActive, onSettings
           <ChevronsUpDown aria-hidden className="w-4 h-4 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" className="w-[var(--radix-dropdown-menu-trigger-width)]">
+      <DropdownMenuContent
+        side="top"
+        className="w-[var(--radix-dropdown-menu-trigger-width)]"
+        // The dialog that was just opened takes the focus; the menu mustn't take it back.
+        onCloseAutoFocus={(event) => {
+          if (openedDialog.current) event.preventDefault();
+          openedDialog.current = false;
+        }}
+      >
         <DropdownMenuItem aria-current={settingsActive ? "page" : undefined} onSelect={onSettings}>
           <Settings aria-hidden />
           Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            openedDialog.current = true;
+            onUsage(trigger.current);
+          }}
+        >
+          <ChartNoAxesColumn aria-hidden />
+          Usage
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onSignOut}>
           <LogOut aria-hidden />

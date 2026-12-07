@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Usage limits: what the app says when the database refuses a use, and the shape
- * of `get_my_limits()` as the settings page shows it. The database does the
+ * of `get_my_limits()` as the Usage dialog shows it. The database does the
  * counting and enforcing; nothing here decides what is allowed.
  */
 
@@ -44,7 +44,7 @@ const limitsSchema = z.object({
   ),
 });
 
-/** The rows of the settings page, in order. A metric not named here isn't shown. */
+/** The rows of the Usage dialog, in order. A metric not named here isn't shown. */
 const SHOWN: { metric: QuotaMetric; label: string; monthly?: true }[] = [
   { metric: "recordings", label: "New recordings", monthly: true },
   { metric: "chat_answers", label: "Chat answers" },
@@ -86,6 +86,13 @@ export function toPlanUsage(data: unknown): PlanUsage | null {
     return [{ metric, label, periods }];
   });
   return { plan, items };
+}
+
+/** How full a period's bar is, from 0 to 100, or null when there is no limit to fill. */
+export function usedPercent({ used, limit }: UsagePeriod): number | null {
+  if (limit === null) return null;
+  // A limit of nothing is already used up.
+  return limit > 0 ? Math.min(100, (used / limit) * 100) : 100;
 }
 
 /** "3 of 10 used · 7 left", or "3 used · no limit". */

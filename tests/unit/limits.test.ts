@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeUse, quotaMessage, toPlanUsage } from "@/lib/limits";
+import { describeUse, quotaMessage, toPlanUsage, usedPercent } from "@/lib/limits";
 
 describe("quotaMessage", () => {
   it.each([
@@ -88,5 +88,20 @@ describe("describeUse", () => {
 
   it("gives what is left when only the month is limited", () => {
     expect(describeUse({ ...period, limit: null, left: 50 })).toBe("3 used · 50 left");
+  });
+});
+
+describe("usedPercent", () => {
+  const percent = (used: number, limit: number | null) => usedPercent({ name: "Today", used, limit, left: null });
+
+  it("is the share of the limit that is used, never past full", () => {
+    expect(percent(0, 10)).toBe(0);
+    expect(percent(2, 10)).toBe(20);
+    expect(percent(25, 20)).toBe(100);
+    expect(percent(0, 0)).toBe(100);
+  });
+
+  it("has nothing to show without a limit", () => {
+    expect(percent(3, null)).toBeNull();
   });
 });
