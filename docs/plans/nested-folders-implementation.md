@@ -3,8 +3,9 @@
 Status: **agreed**. Phase 1 is completed and pushed to the hosted project, and
 Phases 2 to 5 are completed. Of [Phases 6–8](#phases-68-deleting-recordings-and-trash),
 deleting recordings and Trash, Phase 6 is completed and pushed to the hosted
-project, and Phases 7 and 8 are completed. Left from the [rollout](#rollout):
-deploying them, and then the migration that drops `delete_folder`.
+project, and Phases 7 and 8 are completed. Phases 7 and 8
+are deployed. Left from the [rollout](#rollout): pushing the migration that drops
+`delete_folder`.
 
 Goal: a user can create folders inside folders (`test-a / sub-a / …`), as many
 as they like, and record into any of them. Folders can be renamed, moved and

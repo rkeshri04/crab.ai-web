@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(402);
+select plan(391);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -31,7 +31,6 @@ select ok((select full_name from public.profiles where id = 'aaaaaaaa-0000-0000-
 -- anon (not logged in)
 -- ---------------------------------------------------------------------------
 set local role anon;
-select throws_ok($$ select public.get_dashboard_data('aaaaaaaa-0000-0000-0000-000000000001') $$, '42501', null, 'anon cannot call get_dashboard_data(uuid)');
 select throws_ok($$ select public.get_dashboard_data() $$, '42501', null, 'anon cannot call get_dashboard_data()');
 select throws_ok($$ select public.finalize_recording('10000000-0000-0000-0000-00000000000a', 1, '[]') $$, '42501', null, 'anon cannot call finalize_recording');
 select throws_ok($$ select public.filter_inappropriate_words('x') $$, '42501', null, 'anon cannot call filter_inappropriate_words');
@@ -46,10 +45,10 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
 
-select ok(public.get_dashboard_data('aaaaaaaa-0000-0000-0000-000000000001')::text not like '%A secret lecture%',
-          'C1: passing another user''s id does not leak their recordings');
-select ok(public.get_dashboard_data('aaaaaaaa-0000-0000-0000-000000000001')::text not like '%A folder%',
-          'C1: passing another user''s id does not leak their folders');
+select ok(public.get_dashboard_data()::text not like '%A secret lecture%',
+          'C1: another user''s recordings are not in the dashboard');
+select ok(public.get_dashboard_data()::text not like '%A folder%',
+          'C1: nor are their folders');
 select is_empty($$ select 1 from public.recordings where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' $$, 'B cannot read A recordings');
 select is_empty($$ select 1 from public.chunks where recording_id = '10000000-0000-0000-0000-00000000000a' $$, 'B cannot read A chunks');
 select is_empty($$ select 1 from public.folders where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' $$, 'B cannot read A folders');
@@ -93,8 +92,8 @@ select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-0000000
 
 select is((public.get_dashboard_data()::jsonb -> 'recordings' -> 0 ->> 'preview'), 'A private transcript',
           'owner sees own dashboard with preview');
-select is(public.get_dashboard_data()::jsonb, public.get_dashboard_data(null)::jsonb,
-          'legacy and new get_dashboard_data return the same data');
+select hasnt_function('public', 'get_dashboard_data', array['uuid'], 'no get_dashboard_data takes a user id');
+select hasnt_function('public', 'delete_folder', 'folders are deleted only through Trash');
 select lives_ok($$ insert into public.ai_conversations (recording_id, user_id, messages)
                    values ('10000000-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001', '[]')
                    on conflict (recording_id) do update set messages = excluded.messages $$,
@@ -230,41 +229,12 @@ select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-0000000
 select throws_ok($$ update public.folders set parent_id = 'c1000000-0000-0000-0000-000000000001'
                     where id = 'f0000000-0000-0000-0000-00000000000b' $$,
                  '42501', null, 'B cannot move a folder into C folder');
-select throws_ok($$ select public.delete_folder('c1000000-0000-0000-0000-000000000001') $$,
-                 'P0002', null, 'B cannot delete C folder');
 reset role;
 select throws_ok($$ insert into public.folders (user_id, name, parent_id)
                     values ('bbbbbbbb-0000-0000-0000-000000000002', 'x', 'c1000000-0000-0000-0000-000000000001') $$,
                  '42501', null, 'the trigger rejects a foreign parent even when RLS is bypassed');
-set local role anon;
-select throws_ok($$ select public.delete_folder('c1000000-0000-0000-0000-000000000001') $$,
-                 '42501', null, 'anon cannot call delete_folder');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","role":"authenticated"}', true);
-
--- delete_folder: a nested folder with a subfolder, recordings in both
-insert into public.recordings (id, user_id, title, folder_id, updated_at) values
-  ('20000000-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000003', 'In level 2',
-   'c0000000-0000-0000-0000-000000000002', '2000-01-01T00:00:00Z'),
-  ('20000000-0000-0000-0000-000000000004', 'cccccccc-0000-0000-0000-000000000003', 'In level 10',
-   'c0000000-0000-0000-0000-000000000010', '2000-01-01T00:00:00Z');
-select lives_ok($$ select public.delete_folder('c0000000-0000-0000-0000-000000000002') $$,
-                'owner can delete a folder');
-select is((select count(*)::int from public.folders where name like 'Level %'), 1,
-          'deleting a folder removes its whole subtree and nothing above it');
-select results_eq(
-  $$ select folder_id, updated_at from public.recordings
-     where id in ('20000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000004') order by id $$,
-  $$ values ('c0000000-0000-0000-0000-000000000001'::uuid, '2000-01-01T00:00:00Z'::timestamptz),
-            ('c0000000-0000-0000-0000-000000000001'::uuid, '2000-01-01T00:00:00Z'::timestamptz) $$,
-  'its recordings are kept, moved to the parent, without looking active');
-
-select public.delete_folder('c1000000-0000-0000-0000-000000000001');
-select is((select folder_id from public.recordings where id = '20000000-0000-0000-0000-000000000002'), null,
-          'deleting a top-level folder moves its recordings to Home');
-select is((select count(*)::int from public.recordings), 4, 'no recording was lost');
-select throws_ok($$ select public.delete_folder('c1000000-0000-0000-0000-000000000001') $$,
-                 'P0002', null, 'deleting a folder that is gone raises P0002');
 
 -- ---------------------------------------------------------------------------
 -- Trash
@@ -355,8 +325,6 @@ select throws_ok($$ insert into public.recordings (user_id, title, folder_id)
 select throws_ok($$ update public.recordings set folder_id = 'd0000000-0000-0000-0000-000000000003'
                     where id = '30000000-0000-0000-0000-000000000001' $$,
                  'P0002', null, 'a recording cannot be moved into a trashed folder');
-select throws_ok($$ select public.delete_folder('d0000000-0000-0000-0000-000000000002') $$,
-                 'P0002', null, 'delete_folder treats a trashed folder as gone');
 
 -- another user can't see or touch D's Trash
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
@@ -514,20 +482,8 @@ select isnt_empty($$ select 1 from public.recordings where id = '32000000-0000-0
 select isnt_empty($$ select 1 from cron.job where jobname = 'purge-trash' and schedule = '17 3 * * *' $$,
                   'the daily cleanup is scheduled');
 
--- delete_folder (kept for the deployed app) leaves Trash entries intact
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}', true);
-insert into public.folders (id, name) values ('d5000000-0000-0000-0000-000000000001', 'Old way');
-insert into public.folders (id, name, parent_id) values
-  ('d5000000-0000-0000-0000-000000000002', 'Trashed inside', 'd5000000-0000-0000-0000-000000000001');
-insert into public.recordings (id, user_id, title, folder_id, status) values
-  ('33000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D inside', 'd5000000-0000-0000-0000-000000000002', 'ready');
-select public.trash_folder('d5000000-0000-0000-0000-000000000002');
-select public.delete_folder('d5000000-0000-0000-0000-000000000001');
-select is(public.restore_from_trash('d5000000-0000-0000-0000-000000000002') ->> 'name', 'Trashed inside',
-          'delete_folder keeps a trashed subfolder restorable');
-select is((select folder_id from public.recordings where id = '33000000-0000-0000-0000-000000000001'),
-          'd5000000-0000-0000-0000-000000000002'::uuid, 'with its recordings still in it');
 
 -- the ids of deleted recordings
 insert into public.recordings (id, user_id, title, status) values
@@ -545,6 +501,9 @@ select throws_ok($$ select public.delete_forever('d6000000-0000-0000-0000-000000
                  'P0002', null, 'once gone, it is');
 
 -- empty_trash
+insert into public.folders (id, name) values ('d5000000-0000-0000-0000-000000000002', 'Emptied with its recording');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('33000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'D inside', 'd5000000-0000-0000-0000-000000000002', 'ready');
 select public.trash_recording('34000000-0000-0000-0000-000000000002');
 select public.trash_folder('d5000000-0000-0000-0000-000000000002');
 -- Not everything in this account's Trash was made just above, so it is read first.

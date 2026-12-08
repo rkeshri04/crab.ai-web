@@ -75,7 +75,8 @@ export function LandingPage() {
         await sendResetLink();
       } else if (mode === "signUp") {
         await signUpWithEmail(email, password);
-        setMessage("Check your email to confirm your account.");
+        // Supabase answers the same for a registered address and sends it nothing, so neither may this.
+        setMessage("If that email is new, check your inbox to confirm it. Otherwise, sign in.");
       } else {
         await signInWithEmail(email, password);
       }
