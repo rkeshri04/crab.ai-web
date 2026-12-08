@@ -10,6 +10,8 @@ export function safeNextPath(next: string | null | undefined): string {
     // Resolve against a throwaway origin; anything that escapes it is rejected.
     const url = new URL(next, "https://placeholder.invalid");
     if (url.origin !== "https://placeholder.invalid") return "/";
+    // Checked again after resolving: "/..//evil.com" becomes "//evil.com", which means another host.
+    if (url.pathname.startsWith("//")) return "/";
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return "/";

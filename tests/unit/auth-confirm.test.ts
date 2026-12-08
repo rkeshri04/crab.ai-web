@@ -37,5 +37,6 @@ describe("/auth/confirm", () => {
 
   it("never leads off the site", async () => {
     await expect(follow("?token_hash=abc&type=email&next=//evil.test")).resolves.toBe("https://app.test/");
+    await expect(follow("?token_hash=abc&type=email&next=%2F..%2F%2Fevil.test")).resolves.toBe("https://app.test/");
   });
 });
