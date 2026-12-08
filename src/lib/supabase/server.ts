@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/lib/supabase/database.types";
 import { publicEnv } from "@/lib/env";
@@ -30,5 +31,16 @@ export async function createClient() {
         }
       },
     },
+  });
+}
+
+/**
+ * A client that can't reach the browser's cookies, for confirming an email:
+ * following that link must neither sign the browser in nor touch the session it
+ * already has.
+ */
+export function createDetachedClient() {
+  return createSupabaseClient<Database>(publicEnv.NEXT_PUBLIC_SUPABASE_URL, publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }

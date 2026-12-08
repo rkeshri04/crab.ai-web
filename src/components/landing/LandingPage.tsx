@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { FileText, NotebookPen, Sparkles } from "lucide-react";
 import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,9 @@ export function LandingPage() {
   const [mode, setMode] = useState<keyof typeof SUBMIT_LABELS>("signIn");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  // /auth/confirm leads here with ?confirmed.
+  const confirmed = useSearchParams().has("confirmed");
+  const [message, setMessage] = useState<string | null>(confirmed ? "Email confirmed. Sign in to continue." : null);
   const emailRef = useRef<HTMLInputElement>(null);
 
   /** Moves to or from asking for a reset link. The button pressed goes away, so the focus moves to the form. */

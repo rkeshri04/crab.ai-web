@@ -10,7 +10,7 @@ export default function LinkErrorPage() {
   return (
     <AuthCard
       title="That link didn't work"
-      description="It may have expired, been used already, or been opened in another browser than the one that asked for it. To set a new password, ask for another link with Forgot password?"
+      description="It may have expired or been used already. If you were confirming your email, try signing in. To set a new password, ask for another link with Forgot password?"
     >
       <Button asChild className="w-full">
         <Link href="/">Continue to Crab.ai</Link>
