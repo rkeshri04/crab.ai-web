@@ -530,7 +530,6 @@ export type Database = {
       claim_chat_answer: { Args: { p_chat_id: string }; Returns: string }
       claim_planner_scan: { Args: { p_recording_id: string }; Returns: undefined }
       consume_quota: { Args: { p_metric: string }; Returns: undefined }
-      delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       delete_forever: { Args: { p_id: string }; Returns: string[] }
       delete_my_account: { Args: never; Returns: string[] }
       empty_trash: { Args: never; Returns: string[] }
@@ -563,9 +562,7 @@ export type Database = {
         Returns: Json
       }
       get_chat_texts: { Args: { p_requests: Json }; Returns: Json }
-      get_dashboard_data:
-        | { Args: never; Returns: Json }
-        | { Args: { p_user_id: string }; Returns: Json }
+      get_dashboard_data: { Args: never; Returns: Json }
       get_my_limits: { Args: never; Returns: Json }
       get_trash: { Args: never; Returns: Json }
       resolve_planner_proposal: {
