@@ -22,13 +22,23 @@ export interface SupabaseTestEnv {
   secretKey: string;
 }
 
+// supabase/config.toml still uses the pre-3.x `[inbucket]` section, which CLI 3.x rejects,
+// so the fallback below pins the last 2.x release.
+const SUPABASE_CLI_FALLBACK = "pnpm dlx supabase@2.122.1";
+
 function readLocalStatus(): Record<string, string> {
-  let out: string;
-  try {
-    out = execSync("supabase status -o env", { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch {
+  let out: string | undefined;
+  for (const cmd of ["supabase", SUPABASE_CLI_FALLBACK]) {
+    try {
+      out = execSync(`${cmd} status -o env`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      break;
+    } catch {
+      // try the next one
+    }
+  }
+  if (out === undefined) {
     throw new Error(
-      "Local Supabase is not running. Start it with `supabase start` (requires Docker), " +
+      "Local Supabase is not running. Start it with `pnpm dlx supabase@2.122.1 start` (requires Docker), " +
         "or set E2E_SUPABASE_URL / E2E_SUPABASE_PUBLISHABLE_KEY / E2E_SUPABASE_SECRET_KEY.",
     );
   }
