@@ -1,10 +1,11 @@
 # Plan: Settings
 
-Status: **phases 1 and 2 built**. Phase 1's migration is on the dev project;
-phase 2's (`20261212000000_display_name.sql`) is not pushed. The app isn't
-deployed and the screenshots aren't re-captured. Decisions 1 and 8 to 12 are
-agreed; 2 to 7 are proposals that haven't been discussed (phases 1 and 2 follow
-2 to 5).
+Status: **phases 1 to 3 built**. The migrations of phases 1 and 2 are on the dev
+project; phase 3 has none. Before deploying phase 3, the recovery template and
+its redirect URL go into the hosted project ([Rollout](#rollout)), and no real
+reset email has been sent yet. The app isn't deployed and the screenshots aren't
+re-captured. Decisions 1 and 8 to 12 are agreed; 2 to 7 are proposals that
+haven't been discussed (phases 1 to 3 follow 2 to 7).
 
 `/settings` draws more than it does: apart from Appearance, its controls are
 disabled and marked **Coming soon**. This plan makes them work, one at a time,
@@ -119,8 +120,8 @@ No migration. Auth calls run in the browser, as sign-in does.
 | `AuthProvider`, `useAuth` | `changePassword` (checks the current one with `signInWithPassword`, then `updateUser`, then signs out other sessions), `requestPasswordReset`, `setNewPassword`. Captcha token where Supabase wants one. |
 | Account section | A change password dialog: current, new, repeat. **Forgot password?** sends the email. Hidden for Google-only accounts (`app_metadata.providers`). |
 | `LandingPage.tsx` | **Forgot password?** on the sign-in form. The reply never says whether an account exists. |
-| `/reset-password` (new) | New password and repeat. In `PROTECTED` (`src/proxy.ts`). |
-| `supabase/templates/recovery.html`, `config.toml` | A link to `/auth/confirm?token_hash=…&type=recovery&next=/reset-password`. |
+| `/reset-password` (new) | New password and repeat. Public: the email's token allows the change, spent on submit, and nothing signs in. Google-only accounts are refused. |
+| `supabase/templates/recovery.html`, `config.toml` | A link to `/auth/confirm?token_hash=…&type=recovery`, which passes the token on to `/reset-password`. |
 | `/auth/confirm` | An expired or used link says so instead of landing on `/` silently. |
 
 Supabase enforces the password rules; its messages are shown.

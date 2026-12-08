@@ -79,6 +79,27 @@ export const displayNameSchema = z.object({
 
 export type DisplayNameInput = z.input<typeof displayNameSchema>;
 
+/*
+ * Sign-in and passwords. These are checked in the browser, before Supabase is
+ * called, so obvious mistakes don't spend its per-IP auth rate limit. Supabase
+ * enforces the real rules (password strength, etc.).
+ */
+export const emailSchema = z.email("Enter a valid email address.").max(254, "Email is too long.");
+
+// bcrypt only uses the first 72 bytes.
+const passwordSchema = (missing: string) => z.string().min(1, missing).max(72, "Password must be at most 72 characters.");
+
+export const credentialsSchema = z.object({ email: emailSchema, password: passwordSchema("Enter your password.") });
+
+const newPassword = { password: passwordSchema("Enter a new password."), repeat: z.string() };
+const repeated = (value: { password: string; repeat: string }) => value.password === value.repeat;
+const NOT_REPEATED = { message: "The new passwords don't match.", path: ["repeat"] };
+
+export const newPasswordSchema = z.object(newPassword).refine(repeated, NOT_REPEATED);
+export const changePasswordSchema = z
+  .object({ current: passwordSchema("Enter your current password."), ...newPassword })
+  .refine(repeated, NOT_REPEATED);
+
 /** One AI chat turn as stored in `ai_conversations.messages`. */
 export const chatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),

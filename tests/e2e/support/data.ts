@@ -41,6 +41,8 @@ export const users = {
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
   /** Changes settings (settings.spec.ts). */
   seth: { email: "seth@e2e.test", fullName: "Seth Settings" },
+  /** Changes and resets the password (passwords.spec.ts). */
+  paul: { email: "paul@e2e.test", fullName: "Paul Password" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
   otto: { email: "otto@e2e.test", fullName: "Otto Out" },
   /** Signs in and out while checking for CSP violations (also revokes its sessions). */

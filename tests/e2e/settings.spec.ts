@@ -86,7 +86,8 @@ test("the default language is chosen by keyboard on a phone", async ({ page }) =
 });
 
 const displayName = (page: Page) => page.getByRole("textbox", { name: "Display name" });
-const nameStatus = (page: Page) => page.getByRole("region", { name: "Account" }).getByRole("status");
+const nameRow = (page: Page) => page.getByRole("group", { name: "Display name" });
+const nameStatus = (page: Page) => nameRow(page).getByRole("status");
 const accountMenu = (page: Page, name: string) => page.getByRole("button", { name: `Account: ${name}` });
 
 test("a display name is kept in the account and shown across the app", async ({ page }) => {
@@ -123,7 +124,7 @@ test("a name that couldn't be saved stays in the field, and says why", async ({ 
   await page.route("**/settings", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
   await displayName(page).fill("Ada");
   await displayName(page).press("Enter");
-  await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveText(
+  await expect(nameRow(page).getByRole("alert")).toHaveText(
     "Couldn't reach the server. Check your connection.",
   );
   await expect(displayName(page)).toHaveValue("Ada");

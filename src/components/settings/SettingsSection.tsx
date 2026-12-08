@@ -42,7 +42,7 @@ interface SettingsRowProps {
   /** For one row of a section whose others work. */
   comingSoon?: boolean;
   /** The control, beside the words, or under them on a phone. */
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 export function SettingsRow({ title, description, comingSoon, children }: SettingsRowProps) {
@@ -55,7 +55,7 @@ export function SettingsRow({ title, description, comingSoon, children }: Settin
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{children}</div>
+      {children && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{children}</div>}
     </div>
   );
 }

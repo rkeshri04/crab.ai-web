@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { User } from "@supabase/supabase-js";
+import type { PasswordChanged } from "@/lib/passwords";
 
 /**
  * The signed-in user, as the UI needs it: built from verified JWT claims on
@@ -17,6 +18,15 @@ export interface AuthContextType {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   /** Throws an Error with a user-facing message when sign-up fails. */
   signUpWithEmail: (email: string, password: string) => Promise<void>;
+  /** Emails a link to set a new password. Throws the Supabase error; see publicResetError(). */
+  requestPasswordReset: (email: string) => Promise<void>;
+  /** Signed in: replaces the password. Throws an Error with a user-facing message when it can't. */
+  changePassword: (input: { current: string; password: string; repeat: string }) => Promise<PasswordChanged>;
+  /**
+   * For the token of a reset email: returns the function that saves the new
+   * password, which never signs in. It throws as changePassword does.
+   */
+  startPasswordReset: (tokenHash: string) => (input: { password: string; repeat: string }) => Promise<PasswordChanged>;
   signOut: () => Promise<void>;
 }
 

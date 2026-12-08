@@ -7,6 +7,7 @@ import { useUserData } from "@/context/UserDataContext";
 import { useAuth } from "@/hooks/useAuth";
 import { UNREACHABLE } from "@/lib/use-submit";
 import { setDisplayName } from "@/server/actions/profile";
+import { PasswordSection } from "./PasswordSection";
 
 export function AccountSection() {
   const { user } = useAuth();
@@ -50,5 +51,14 @@ export function AccountSection() {
     setSave({ status: "saved" });
   };
 
-  return <AccountSettings name={draft ?? current} email={user?.email ?? ""} save={save} onNameChange={edit} onSaveName={saveName} />;
+  return (
+    <AccountSettings
+      name={draft ?? current}
+      email={user?.email ?? ""}
+      save={save}
+      onNameChange={edit}
+      onSaveName={saveName}
+      passwordRow={<PasswordSection />}
+    />
+  );
 }

@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { publicEnv } from "@/lib/env";
 
@@ -15,4 +16,22 @@ import { publicEnv } from "@/lib/env";
  */
 export function createClient() {
   return createBrowserClient<Database>(publicEnv.NEXT_PUBLIC_SUPABASE_URL, publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+}
+
+/**
+ * A client for resetting a password, whose session is never stored: following a
+ * reset link must not sign the browser in. It also asks for the link without
+ * PKCE, so a link that goes through Supabase's own page (its default email
+ * template) can't be turned into a sign-in by the client above either.
+ */
+export function createDetachedClient() {
+  return createSupabaseClient<Database>(publicEnv.NEXT_PUBLIC_SUPABASE_URL, publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      flowType: "implicit",
+      storageKey: "password-reset",
+    },
+  });
 }

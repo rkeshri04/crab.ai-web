@@ -72,7 +72,8 @@ sequenceDiagram
 The proxy is only the first gate: pages, actions and routes each check the user
 again, and the database enforces access on its own. Sign-in (email and password,
 or Google) runs in the browser, so Supabase can rate-limit each visitor
-separately.
+separately. So do changing a password, which asks for the current one, and
+resetting a forgotten one by an emailed link.
 
 ## Recording lifecycle
 
@@ -211,4 +212,4 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
    model has no tools, and its answers are shown as untrusted text.
 5. **Headers:** HSTS, no framing, `nosniff`, strict referrer, microphone-only
    permissions.
-6. **Bots:** optional Cloudflare Turnstile on sign-in and sign-up.
+6. **Bots:** optional Cloudflare Turnstile on sign-in, sign-up and password resets.

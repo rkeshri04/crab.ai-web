@@ -5,20 +5,15 @@ import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { AuthContext, type AuthContextType, type AuthUser } from "@/hooks/useAuth";
 import { publicEnv } from "@/lib/env";
-import { createClient } from "@/lib/supabase/client";
+import { passwordReset, replacePassword } from "@/lib/passwords";
+import { createClient, createDetachedClient } from "@/lib/supabase/client";
+import { changePasswordSchema, credentialsSchema, emailSchema, newPasswordSchema } from "@/lib/validation";
 import { useTurnstile } from "./turnstile";
 
-// Checked before calling Supabase so obvious mistakes don't spend the per-IP
-// auth rate limit. Supabase enforces the real rules (password strength, etc.).
-const credentials = z.object({
-  email: z.email("Enter a valid email address.").max(254, "Email is too long."),
-  // bcrypt only uses the first 72 bytes.
-  password: z.string().min(1, "Enter your password.").max(72, "Password must be at most 72 characters."),
-});
-
-function validate(email: string, password: string) {
-  const parsed = credentials.safeParse({ email: email.trim(), password });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid email or password.");
+/** The input as the schema takes it, or an Error saying what is wrong with it. */
+function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
   return parsed.data;
 }
 
@@ -60,7 +55,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
       },
 
       async signInWithEmail(email, password) {
-        const input = validate(email, password);
+        const input = parse(credentialsSchema, { email: email.trim(), password });
         const captchaToken = await getCaptchaToken();
         const { error } = await supabase.auth.signInWithPassword({ ...input, options: { captchaToken } });
         if (error) throw new Error(error.message);
@@ -68,13 +63,43 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
       },
 
       async signUpWithEmail(email, password) {
-        const input = validate(email, password);
+        const input = parse(credentialsSchema, { email: email.trim(), password });
         const captchaToken = await getCaptchaToken();
         const { error } = await supabase.auth.signUp({
           ...input,
           options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/confirm` },
         });
         if (error) throw new Error(error.message);
+      },
+
+      async requestPasswordReset(email) {
+        const address = parse(emailSchema, email.trim());
+        const captchaToken = await getCaptchaToken();
+        // The email's link is /auth/confirm, which passes the token on to /reset-password.
+        const { error } = await createDetachedClient().auth.resetPasswordForEmail(address, {
+          captchaToken,
+          redirectTo: `${window.location.origin}/auth/confirm`,
+        });
+        // As Supabase gave it: what may be shown depends on who is asking.
+        if (error) throw error;
+      },
+
+      async changePassword(input) {
+        const { current, password } = parse(changePasswordSchema, input);
+        const email = initialUser?.email;
+        if (!email) throw new Error("Sign in again to change your password.");
+        const captchaToken = await getCaptchaToken();
+        return replacePassword(supabase.auth, { email, current, password, captchaToken });
+      },
+
+      startPasswordReset(tokenHash) {
+        const reset = passwordReset(createDetachedClient().auth, tokenHash);
+        return async (input) => {
+          const changed = await reset(parse(newPasswordSchema, input).password);
+          // This browser's own session for that account has just been ended; drop its cookies too.
+          if (changed.userId === initialUser?.id) await supabase.auth.signOut({ scope: "local" });
+          return changed;
+        };
       },
 
       async signOut() {
@@ -89,8 +114,9 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   return (
     <AuthContext.Provider value={value}>
       {children}
-      {/* Turnstile challenge, shown only if Cloudflare needs an interaction. Fixed, so it never shifts the layout. */}
-      <div ref={captchaRef} className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2" />
+      {/* Turnstile challenge, shown only if Cloudflare needs an interaction. Fixed, so it never shifts the layout.
+          Above dialogs and still clickable under one: changing a password can raise it from a dialog. */}
+      <div ref={captchaRef} className="pointer-events-auto fixed bottom-4 left-1/2 z-[60] -translate-x-1/2" />
     </AuthContext.Provider>
   );
 }

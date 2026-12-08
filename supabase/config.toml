@@ -187,6 +187,13 @@ otp_expiry = 3600
 subject = "Confirm your Crab.ai account"
 content_path = "./supabase/templates/confirmation.html"
 
+# The password reset link goes the same way, and on to /reset-password, which
+# doesn't sign in. Hosted:
+# Authentication → Emails → Reset password.
+[auth.email.template.recovery]
+subject = "Reset your Crab.ai password"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
