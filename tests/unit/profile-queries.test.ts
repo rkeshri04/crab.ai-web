@@ -12,7 +12,7 @@ const { loadProfile } = await import("@/server/queries");
 
 beforeEach(() => {
   getCurrentUser.mockResolvedValue({ id: "user" });
-  maybeSingle.mockResolvedValue({ data: { default_language: "ja" }, error: null });
+  maybeSingle.mockResolvedValue({ data: { full_name: "Ada", default_language: "ja" }, error: null });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -21,9 +21,14 @@ afterEach(() => {
 });
 
 describe("loadProfile", () => {
-  it("reads the caller's default language", async () => {
-    expect(await loadProfile()).toEqual({ defaultLanguage: "ja" });
+  it("reads the caller's name and default language", async () => {
+    expect(await loadProfile()).toEqual({ fullName: "Ada", defaultLanguage: "ja" });
     expect(eq).toHaveBeenCalledExactlyOnceWith("id", "user");
+  });
+
+  it("reads a name that was never written as none", async () => {
+    maybeSingle.mockResolvedValue({ data: { full_name: null, default_language: "ja" }, error: null });
+    expect(await loadProfile()).toEqual({ fullName: "", defaultLanguage: "ja" });
   });
 
   it.each([
@@ -31,12 +36,12 @@ describe("loadProfile", () => {
     ["there is no row", { data: null, error: null }],
   ])("falls back to English when %s", async (_, answer) => {
     maybeSingle.mockResolvedValue(answer);
-    expect(await loadProfile()).toEqual({ defaultLanguage: "en" });
+    expect(await loadProfile()).toEqual({ fullName: "", defaultLanguage: "en" });
   });
 
   it("reads nothing when signed out", async () => {
     getCurrentUser.mockResolvedValue(null);
-    expect(await loadProfile()).toEqual({ defaultLanguage: "en" });
+    expect(await loadProfile()).toEqual({ fullName: "", defaultLanguage: "en" });
     expect(from).not.toHaveBeenCalled();
   });
 });

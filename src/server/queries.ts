@@ -41,16 +41,16 @@ export async function loadDashboard(): Promise<{ data: DashboardData | null; err
  * worth blocking the app for.
  */
 export async function loadProfile(): Promise<ProfileSettings> {
-  const defaults = { defaultLanguage: DEFAULT_LANGUAGE };
+  const defaults = { fullName: "", defaultLanguage: DEFAULT_LANGUAGE };
   const user = await getCurrentUser();
   if (!user) return defaults;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("profiles").select("default_language").eq("id", user.id).maybeSingle();
+  const { data, error } = await supabase.from("profiles").select("full_name, default_language").eq("id", user.id).maybeSingle();
   if (error) {
     console.error("Failed to load the profile", error);
     return defaults;
   }
-  return data ? { defaultLanguage: data.default_language } : defaults;
+  return data ? { fullName: data.full_name ?? "", defaultLanguage: data.default_language } : defaults;
 }
 
 /** The Trash entries, newest first (one get_trash call). */

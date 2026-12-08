@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dashboardDataSchema, formatDuration, formatRecordingDate, languageBadge, profileFromUser, toRecordingItem, type DashboardRecording } from "@/lib/dashboard";
-import { LANGUAGES } from "@/lib/utils";
+import { getUserInitials, LANGUAGES } from "@/lib/utils";
 
 const row: DashboardRecording = {
   id: "a2000000-0000-4000-8000-000000000001",
@@ -93,9 +93,30 @@ describe("profileFromUser", () => {
     expect(profileFromUser({ id: "u" }).displayName).toBe("User");
   });
 
+  it("puts the name set in the account before the one from sign-in", () => {
+    const user = { id: "u", email: "bob@example.com", user_metadata: { full_name: "Alice Tester" } };
+    expect(profileFromUser(user, "Ada Lovelace").displayName).toBe("Ada Lovelace");
+    expect(profileFromUser(user, "").displayName).toBe("Alice Tester");
+    expect(profileFromUser(user, "   ").displayName).toBe("Alice Tester");
+    expect(profileFromUser({ id: "u", email: "bob@example.com" }, "").displayName).toBe("bob");
+  });
+
   it("takes the avatar from the Google picture claim", () => {
     expect(profileFromUser({ id: "u", user_metadata: { picture: "https://lh3.googleusercontent.com/a" } }).profilePic).toBe(
       "https://lh3.googleusercontent.com/a",
     );
+  });
+});
+
+describe("getUserInitials", () => {
+  const initials = (displayName: string) => getUserInitials(null, { displayName });
+
+  it("takes the first letter of the first two words", () => {
+    expect(initials("ada  king lovelace")).toBe("AK");
+    expect(initials("Ada")).toBe("A");
+  });
+
+  it("keeps a character of two UTF-16 units whole", () => {
+    expect(initials("🦀 Crab")).toBe("🦀C");
   });
 });

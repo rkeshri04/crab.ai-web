@@ -69,6 +69,16 @@ export const defaultLanguageSchema = z.object({ language: languageSchema });
 
 export type DefaultLanguageInput = z.input<typeof defaultLanguageSchema>;
 
+/** Mirrors the check on profiles.full_name. */
+export const MAX_DISPLAY_NAME = 100;
+
+/** Empty is allowed: it goes back to the name from sign-in. */
+export const displayNameSchema = z.object({
+  name: z.string("Enter a name.").trim().max(MAX_DISPLAY_NAME, `Display name must be at most ${MAX_DISPLAY_NAME} characters.`),
+});
+
+export type DisplayNameInput = z.input<typeof displayNameSchema>;
+
 /** One AI chat turn as stored in `ai_conversations.messages`. */
 export const chatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),

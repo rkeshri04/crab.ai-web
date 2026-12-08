@@ -1,9 +1,7 @@
+import { SaveStatus, type SaveState } from "@/components/settings/SaveStatus";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn, LANGUAGES } from "@/lib/utils";
-
-/** How saving the last choice is going. */
-export type SaveState = { status: "idle" | "saving" | "saved" } | { status: "failed"; error: string };
+import { LANGUAGES } from "@/lib/utils";
 
 interface RecordingSettingsProps {
   language: string;
@@ -12,10 +10,7 @@ interface RecordingSettingsProps {
   onLanguageChange: (language: string) => void;
 }
 
-const PROGRESS = { idle: "", saving: "Saving…", saved: "Saved", failed: "" };
-
 export function RecordingSettings({ language, save, onLanguageChange }: RecordingSettingsProps) {
-  const failed = save.status === "failed";
   return (
     <SettingsSection title="Recording">
       {/* On its own, so that the row is still the last of its kind and drops its bottom padding. */}
@@ -35,13 +30,7 @@ export function RecordingSettings({ language, save, onLanguageChange }: Recordin
           </Select>
         </SettingsRow>
       </div>
-      {/* Both are in the page from the start, or screen readers can miss what appears in them. */}
-      <p role="status" className={cn("text-sm text-muted-foreground sm:text-right", PROGRESS[save.status] && "mt-2")}>
-        {PROGRESS[save.status]}
-      </p>
-      <p role="alert" className={cn("text-sm text-destructive sm:text-right", failed && "mt-2")}>
-        {failed && save.error}
-      </p>
+      <SaveStatus save={save} />
     </SettingsSection>
   );
 }

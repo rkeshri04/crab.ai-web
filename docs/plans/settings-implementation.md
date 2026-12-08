@@ -1,9 +1,10 @@
 # Plan: Settings
 
-Status: **phase 1 built**; its migration is on the dev project and
-`settings.spec.ts` passes. The app isn't deployed and the screenshots aren't
-re-captured. Decisions 1 and 8 to 12 are agreed; 2 to 7 are proposals that
-haven't been discussed (phase 1 follows 2 and 3).
+Status: **phases 1 and 2 built**. Phase 1's migration is on the dev project;
+phase 2's (`20261212000000_display_name.sql`) is not pushed. The app isn't
+deployed and the screenshots aren't re-captured. Decisions 1 and 8 to 12 are
+agreed; 2 to 7 are proposals that haven't been discussed (phases 1 and 2 follow
+2 to 5).
 
 `/settings` draws more than it does: apart from Appearance, its controls are
 disabled and marked **Coming soon**. This plan makes them work, one at a time,

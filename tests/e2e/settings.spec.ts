@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { login, say } from "./support/app";
-import { ids } from "./support/data";
+import { ids, users } from "./support/data";
 import { adminClient, stopAndSave } from "./support/recording";
 
 // One user, whose setting every test changes.
@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeEach(async () => {
   const admin = adminClient();
   const { data } = await admin.from("folders").select("user_id").eq("id", ids.seth.folder).single().throwOnError();
-  await admin.from("profiles").update({ default_language: "en" }).eq("id", data!.user_id).throwOnError();
+  await admin.from("profiles").update({ default_language: "en", full_name: users.seth.fullName }).eq("id", data!.user_id).throwOnError();
 });
 
 const defaultLanguage = (page: Page) => page.getByRole("combobox", { name: "Default language" });
@@ -82,5 +82,65 @@ test("the default language is chosen by keyboard on a phone", async ({ page }) =
   await expect(select).toHaveText("Spanish");
   await expect(select).toBeFocused();
   await expect(select).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+const displayName = (page: Page) => page.getByRole("textbox", { name: "Display name" });
+const nameStatus = (page: Page) => page.getByRole("region", { name: "Account" }).getByRole("status");
+const accountMenu = (page: Page, name: string) => page.getByRole("button", { name: `Account: ${name}` });
+
+test("a display name is kept in the account and shown across the app", async ({ page }) => {
+  await login(page, "seth");
+  await page.goto("/settings");
+  await expect(displayName(page)).toHaveValue(users.seth.fullName);
+
+  await displayName(page).fill("  Ada Lovelace  ");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(nameStatus(page)).toHaveText("Saved");
+  await expect(displayName(page)).toHaveValue("Ada Lovelace");
+  // The sidebar follows without a reload, and so does the greeting.
+  await expect(accountMenu(page, "Ada Lovelace")).toContainText("AL");
+  await page.getByRole("button", { name: "Dashboard" }).click();
+  await expect(page.getByRole("heading", { name: "Good morning, Ada" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Good morning, Ada" })).toBeVisible();
+
+  // Cleared, it goes back to the name from sign-in.
+  await page.goto("/settings");
+  await expect(displayName(page)).toHaveValue("Ada Lovelace");
+  await displayName(page).fill("");
+  await displayName(page).press("Enter");
+  await expect(nameStatus(page)).toHaveText("Saved");
+  await expect(displayName(page)).toHaveValue(users.seth.fullName);
+  await page.reload();
+  await expect(accountMenu(page, users.seth.fullName)).toBeVisible();
+});
+
+test("a name that couldn't be saved stays in the field, and says why", async ({ page }) => {
+  await login(page, "seth");
+  await page.goto("/settings");
+  await page.route("**/settings", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await displayName(page).fill("Ada");
+  await displayName(page).press("Enter");
+  await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveText(
+    "Couldn't reach the server. Check your connection.",
+  );
+  await expect(displayName(page)).toHaveValue("Ada");
+  await expect(accountMenu(page, users.seth.fullName)).toBeVisible();
+});
+
+test("the display name is saved by keyboard on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "seth");
+  await page.goto("/settings");
+  await displayName(page).fill("A".repeat(100));
+  await page.keyboard.press("Tab");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(nameStatus(page)).toHaveText("Saved");
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

@@ -342,7 +342,9 @@ USING (EXISTS (SELECT 1 FROM public.recordings r
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name TEXT,
+  -- The name the app shows; empty means the one from sign-in.
+  full_name TEXT
+    CONSTRAINT profiles_full_name_check CHECK (char_length(full_name) <= 100),
   avatar_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
@@ -377,7 +379,7 @@ BEGIN
   INSERT INTO public.profiles (id, full_name, avatar_url)
   VALUES (
     NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
+    LEFT(COALESCE(NEW.raw_user_meta_data->>'full_name', ''), 100),
     COALESCE(NEW.raw_user_meta_data->>'avatar_url', '')
   )
   ON CONFLICT (id) DO UPDATE

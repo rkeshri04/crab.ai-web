@@ -9,7 +9,6 @@ import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
-import { useAuth } from "@/hooks/useAuth";
 import type { RecordingData } from "@/lib/dashboard";
 import { countContents, pathLabel, pathTo } from "@/lib/folder-tree";
 import { useIsClient } from "@/lib/use-is-client";
@@ -36,7 +35,6 @@ interface DashboardProps {
  * level: the top-level folders and all recordings.
  */
 export function Dashboard({ folderId, pending, recordings, onNewRecording, onSelectRecording, onCreateFolder, notice }: DashboardProps) {
-  const { user } = useAuth();
   const isClient = useIsClient();
   const { profile, folderTree, dashboardLoading, dashboardError } = useUserData();
 
@@ -56,26 +54,13 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
   // Beside a folder's dots, the two buttons need narrower sides to share a phone's width.
   const headerButtonClass = folder && "max-sm:px-3";
 
+  const firstName = profile?.displayName.split(/\s+/)[0] ?? "there";
+
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
     if (hour < 18) return "Good afternoon";
     return "Good evening";
-  };
-
-  const getUserFirstName = () => {
-    if (profile?.displayName) {
-      return profile.displayName.split(" ")[0];
-    }
-    if (!user) return "there";
-    const metadata = user.user_metadata;
-    if (metadata?.full_name) {
-      return metadata.full_name.split(" ")[0];
-    }
-    if (metadata?.name) {
-      return metadata.name.split(" ")[0];
-    }
-    return user.email?.split("@")[0] || "there";
   };
 
   return (
@@ -89,7 +74,7 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
             <div className="min-w-0">
               <h1 className="text-3xl font-bold text-foreground mb-2 [overflow-wrap:anywhere]">
                 {/* The greeting uses the viewer's clock, so it waits for the browser (a non-breaking space keeps the height). */}
-                {folder ? folder.name : isClient ? `${getGreeting()}, ${getUserFirstName()}` : "\u00a0"}
+                {folder ? folder.name : isClient ? `${getGreeting()}, ${firstName}` : "\u00a0"}
               </h1>
               {!folder && <p className="text-muted-foreground">Manage your voice notes and transcripts.</p>}
             </div>

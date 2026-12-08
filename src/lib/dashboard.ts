@@ -91,7 +91,7 @@ export function toRecordingItem(rec: DashboardRecording, localDates: boolean): R
   };
 }
 
-/** The signed-in user's display name and avatar, from their auth metadata. */
+/** The signed-in user's display name and avatar. */
 export interface UserProfileData {
   displayName: string;
   id?: string;
@@ -100,14 +100,24 @@ export interface UserProfileData {
 
 /** What the user has chosen in settings, kept in their `profiles` row. */
 export interface ProfileSettings {
+  /** The name to show; empty means the one from sign-in. */
+  fullName: string;
   /** The language preselected for a new recording. */
   defaultLanguage: string;
 }
 
-export function profileFromUser(user: { id: string; email?: string; user_metadata?: Record<string, unknown> }): UserProfileData {
+/**
+ * `fullName` is the one in the account, which wins. Without it: the name from
+ * sign-in, or the start of the email. Sign-in metadata alone can't hold a chosen
+ * name, as Google overwrites it at the next sign-in.
+ */
+export function profileFromUser(
+  user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
+  fullName = "",
+): UserProfileData {
   const metadata = user.user_metadata ?? {};
-  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const email = user.email ?? "";
-  const displayName = str(metadata.full_name) || str(metadata.name) || (email ? email.split("@")[0] : "User");
+  const displayName = str(fullName) || str(metadata.full_name) || str(metadata.name) || (email ? email.split("@")[0] : "User");
   return { displayName, id: user.id, profilePic: str(metadata.picture) };
 }

@@ -35,12 +35,16 @@ export function UserDataProvider({
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(initialError);
 
+  const [fullName, setFullName] = useState(initialSettings.fullName);
   const [defaultLanguage, setDefaultLanguage] = useState(initialSettings.defaultLanguage);
 
   const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
   // Dates use the viewer's time zone, so they're filled in once in the browser.
   const recordings = useMemo(() => rows.map((rec) => toRecordingItem(rec, isClient)), [rows, isClient]);
-  const profile = useMemo(() => (user ? { ...profileFromUser(user), defaultLanguage } : null), [user, defaultLanguage]);
+  const profile = useMemo(
+    () => (user ? { ...profileFromUser(user, fullName), defaultLanguage } : null),
+    [user, fullName, defaultLanguage],
+  );
 
   // One RPC call from the browser, as the signed-in user (RLS). Refreshes can
   // overlap, so only the newest one is applied: an older answer may arrive last.
@@ -73,6 +77,7 @@ export function UserDataProvider({
       dashboardLoading,
       dashboardError,
       refreshDashboard,
+      setFullName,
       setDefaultLanguage,
     }),
     [profile, recordings, folderTree, dashboardLoading, dashboardError, refreshDashboard],

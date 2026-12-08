@@ -39,7 +39,9 @@ export function getUserName(_user: unknown, profile: { displayName?: string } | 
 
 export function getUserInitials(user: unknown, profile: { displayName?: string } | null) {
   const name = getUserName(user, profile);
-  return name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2);
+  // By character, not by UTF-16 unit, so a name that starts with an emoji isn't cut in half.
+  const words = name.split(/\s+/).filter(Boolean).slice(0, 2);
+  return words.map((word) => Array.from(word)[0]).join("").toUpperCase();
 }
 
 export const getUserAvatar = (_user: unknown, profile: { profilePic?: string } | null) => {

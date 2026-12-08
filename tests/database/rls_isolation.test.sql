@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(381);
+select plan(391);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -1351,6 +1351,46 @@ update public.profiles set default_language = 'de';
 reset role;
 select is((select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
           'ja', 'anon cannot change a setting');
+
+
+-- ---------------------------------------------------------------------------
+-- settings: the display name
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
+select lives_ok($$ update public.profiles set full_name = repeat('é', 100) where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                'the user can set a name of 100 characters');
+select throws_ok($$ update public.profiles set full_name = repeat('a', 101) where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                 '23514', null, 'a longer name is refused');
+select lives_ok($$ update public.profiles set full_name = '' where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                'and can clear it');
+update public.profiles set full_name = 'Ada' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select full_name from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'Ada', 'and read it back');
+
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select is_empty($$ select full_name from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                'another user cannot read the name');
+-- RLS filters this to 0 rows; the effect is checked below.
+update public.profiles set full_name = 'Mallory' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+reset role;
+select is((select full_name from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'Ada', 'another user cannot change the name');
+
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+update public.profiles set full_name = 'Mallory';
+reset role;
+select is((select full_name from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'Ada', 'anon cannot change a name');
+
+select lives_ok($$ insert into auth.users (id, email, raw_user_meta_data)
+                   values ('5e5e5e5e-0000-0000-0000-000000000100', 'long-name@x.test', jsonb_build_object('full_name', repeat('é', 150))) $$,
+                'a long name from sign-in does not stop the sign-up');
+select is((select full_name from public.profiles where id = '5e5e5e5e-0000-0000-0000-000000000100'),
+          repeat('é', 100), 'it is cut to 100 characters');
+select ok(not has_function_privilege('authenticated', 'public.handle_new_user_profile()', 'execute'),
+          'the sign-up function still cannot be called');
 
 select * from finish();
 rollback;

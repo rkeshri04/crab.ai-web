@@ -10,7 +10,8 @@ export type { Folder, RecordingData, UserProfileData } from "@/lib/dashboard";
  * src/components/data/UserDataProvider.tsx (seeded by the server).
  */
 export interface UserDataContextValue {
-  profile: (UserProfileData & ProfileSettings) | null;
+  /** `displayName` already takes the name set in settings into account. */
+  profile: (UserProfileData & Pick<ProfileSettings, "defaultLanguage">) | null;
   recordings: RecordingData[];
   /** The folders as a tree (see src/lib/folder-tree.ts). */
   folderTree: FolderTree;
@@ -18,6 +19,8 @@ export interface UserDataContextValue {
   dashboardError: string | null;
   /** Re-reads folders and recordings (one get_dashboard_data call). */
   refreshDashboard: () => Promise<void>;
+  /** Takes over a display name that has been saved. It doesn't save it. */
+  setFullName: (fullName: string) => void;
   /** Takes over a default language that has been saved. It doesn't save it. */
   setDefaultLanguage: (language: string) => void;
 }
