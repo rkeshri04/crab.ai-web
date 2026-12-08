@@ -13,6 +13,15 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=(), payment=(), usb=()" },
 ];
 
+// The security-testing cloud sessions must only ever talk to the local Supabase started by
+// .claude/hooks/session-start.sh. Fail loudly if something points elsewhere.
+if (process.env.CLAUDE_CODE_REMOTE === "true") {
+  const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1").hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(`Refusing to start: NEXT_PUBLIC_SUPABASE_URL points at ${host}, not the local Supabase.`);
+  }
+}
+
 const nextConfig: NextConfig = {
   // The E2E suite builds into its own folder, so it can run while `pnpm dev`
   // is open (Next allows one dev server per build folder).
