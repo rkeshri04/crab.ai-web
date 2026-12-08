@@ -34,6 +34,16 @@ test("sign up asks the user to confirm their email", async ({ page }) => {
   await expect(page.getByText("Check your email to confirm your account.")).toBeVisible();
 });
 
+test("an email confirmation leads to sign-in without signing in", async ({ page }) => {
+  await prepare(page);
+  // A default-template link: Supabase has confirmed the address before it gets here.
+  await page.goto("/auth/confirm?code=unused");
+  await expect(page).toHaveURL("/?confirmed");
+  await expect(page.getByRole("status")).toHaveText("Email confirmed. Sign in to continue.");
+  await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
+  expect((await page.context().cookies()).filter((cookie) => cookie.name.includes("auth-token"))).toEqual([]);
+});
+
 test("sign out returns to the landing page", async ({ page }) => {
   await login(page, "otto");
   await chooseFromAccountMenu(page, "Sign out");
