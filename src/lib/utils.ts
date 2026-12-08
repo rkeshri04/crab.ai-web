@@ -19,6 +19,9 @@ export const LANGUAGES = [
   { code: "ja", label: "Japanese" },
 ];
 
+/** What a new recording starts on until the user chooses otherwise (profiles.default_language). */
+export const DEFAULT_LANGUAGE = "en";
+
 export const getLanguageLabel = (code: string) => {
     const languages: Record<string, string> = {
       en: "English",

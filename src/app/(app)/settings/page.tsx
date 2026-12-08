@@ -1,10 +1,11 @@
 import { PageFrame } from "@/components/layout/PageFrame";
-import { DataSettings, RecordingSettings } from "@/components/settings/PlaceholderSettings";
+import { DataSettings } from "@/components/settings/PlaceholderSettings";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { SettingsHeader } from "@/components/settings/SettingsHeader";
 import { isPlanEnabled } from "@/lib/flags";
 import { AccountSection } from "./AccountSection";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { RecordingSection } from "./RecordingSection";
 
 /** "/settings": account and preferences. Plan and usage are in the account menu's Usage dialog. */
 export default function SettingsPage() {
@@ -14,7 +15,7 @@ export default function SettingsPage() {
         <AccountSection />
         {isPlanEnabled(process.env.enable_plan) && <PlanSettings />}
         <AppearanceSettings />
-        <RecordingSettings />
+        <RecordingSection />
         <DataSettings />
       </div>
     </PageFrame>

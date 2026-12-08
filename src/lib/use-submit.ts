@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const UNREACHABLE = "Couldn't reach the server. Check your connection.";
+export const UNREACHABLE = "Couldn't reach the server. Check your connection.";
 
 /**
  * The state of a dialog's submit button: one run at a time, and the error to

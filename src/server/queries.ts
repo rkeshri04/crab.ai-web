@@ -1,10 +1,11 @@
 import "server-only";
 import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
-import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData } from "@/lib/dashboard";
+import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData, type ProfileSettings } from "@/lib/dashboard";
 import { PLANNER_ITEM_COLUMNS, PLANNER_LECTURE, toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
+import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
 import { filterChunks, loadChunks } from "./chunks";
@@ -33,6 +34,23 @@ export async function loadDashboard(): Promise<{ data: DashboardData | null; err
     return { data: null, error: "Failed to load dashboard data" };
   }
   return { data: parsed.data, error: null };
+}
+
+/**
+ * The user's settings. A failed read gives the defaults: a setting is never
+ * worth blocking the app for.
+ */
+export async function loadProfile(): Promise<ProfileSettings> {
+  const defaults = { defaultLanguage: DEFAULT_LANGUAGE };
+  const user = await getCurrentUser();
+  if (!user) return defaults;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("default_language").eq("id", user.id).maybeSingle();
+  if (error) {
+    console.error("Failed to load the profile", error);
+    return defaults;
+  }
+  return data ? { defaultLanguage: data.default_language } : defaults;
 }
 
 /** The Trash entries, newest first (one get_trash call). */

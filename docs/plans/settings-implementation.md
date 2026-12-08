@@ -1,7 +1,9 @@
 # Plan: Settings
 
-Status: **nothing built.** Decisions 1 and 8 to 12 are agreed; 2 to 7 are
-proposals that haven't been discussed.
+Status: **phase 1 built**; its migration is on the dev project and
+`settings.spec.ts` passes. The app isn't deployed and the screenshots aren't
+re-captured. Decisions 1 and 8 to 12 are agreed; 2 to 7 are proposals that
+haven't been discussed (phase 1 follows 2 and 3).
 
 `/settings` draws more than it does: apart from Appearance, its controls are
 disabled and marked **Coming soon**. This plan makes them work, one at a time,
@@ -29,9 +31,9 @@ L8).
 | Delete account | Disabled, although the privacy page and terms say it can be done in the app. Every table already cascades from `auth.users`. | |
 | Appearance | Works, kept per browser. | `AppearanceSettings.tsx` |
 
-Outside settings, but fixed in phase 1: recording cards and the recording page
-show `ja`, `es`, `fr` or `de` instead of the language's name (`languageBadge()`
-in `lib/dashboard.ts`).
+Outside settings, but fixed in phase 1: the recording page shows `ja`, `es`, `fr`
+or `de` instead of the language's name (`languageBadge()` in `lib/dashboard.ts`).
+Recording cards show no language.
 
 ## Decisions
 
@@ -80,7 +82,7 @@ offline speech pack already follows the language chosen in the dialog.
 **Tests:** the action (signed out, unsupported code, database error); another
 user can't read or change the setting; the check refuses other codes; e2e: choose
 Japanese, reload, the new recording dialog has it selected and the recording is
-created as `ja`, and its card and page say Japanese; the name of every supported
+created as `ja`, and its page says Japanese; the name of every supported
 language; keyboard and 390 px. Also `supabase/schema.sql`,
 `database.types.ts`, `rls_isolation.test.sql` (raise `plan()`), and
 `docs/agents/` (`database.md`, `recording.md`, `ui.md`, index).

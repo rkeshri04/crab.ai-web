@@ -3,13 +3,13 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { UserDataContext, type UserDataContextValue } from "@/context/UserDataContext";
 import { useAuth } from "@/hooks/useAuth";
-import { dashboardDataSchema, type DashboardData, profileFromUser, toRecordingItem } from "@/lib/dashboard";
+import { dashboardDataSchema, type DashboardData, type ProfileSettings, profileFromUser, toRecordingItem } from "@/lib/dashboard";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { createClient } from "@/lib/supabase/client";
 import { useIsClient } from "@/lib/use-is-client";
 
 /**
- * The signed-in user's folders and recordings. The (app) layout fetches them
+ * The signed-in user's folders, recordings and settings. The (app) layout fetches them
  * on the server and passes them in, so the dashboard renders with its data and
  * no loading phase.
  *
@@ -18,10 +18,12 @@ import { useIsClient } from "@/lib/use-is-client";
 export function UserDataProvider({
   initialData,
   initialError,
+  initialSettings,
   children,
 }: {
   initialData: DashboardData | null;
   initialError: string | null;
+  initialSettings: ProfileSettings;
   children: ReactNode;
 }) {
   const { user } = useAuth();
@@ -33,10 +35,12 @@ export function UserDataProvider({
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(initialError);
 
+  const [defaultLanguage, setDefaultLanguage] = useState(initialSettings.defaultLanguage);
+
   const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
   // Dates use the viewer's time zone, so they're filled in once in the browser.
   const recordings = useMemo(() => rows.map((rec) => toRecordingItem(rec, isClient)), [rows, isClient]);
-  const profile = useMemo(() => (user ? profileFromUser(user) : null), [user]);
+  const profile = useMemo(() => (user ? { ...profileFromUser(user), defaultLanguage } : null), [user, defaultLanguage]);
 
   // One RPC call from the browser, as the signed-in user (RLS). Refreshes can
   // overlap, so only the newest one is applied: an older answer may arrive last.
@@ -69,6 +73,7 @@ export function UserDataProvider({
       dashboardLoading,
       dashboardError,
       refreshDashboard,
+      setDefaultLanguage,
     }),
     [profile, recordings, folderTree, dashboardLoading, dashboardError, refreshDashboard],
   );

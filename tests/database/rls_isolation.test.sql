@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit and Planner tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner and settings tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(372);
+select plan(381);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -1317,6 +1317,40 @@ select is_empty($$ select 1 from public.planner_items where user_id = '77777777-
                    union all select 1 from public.planner_hints where user_id = '77777777-0000-0000-0000-000000000009'
                    union all select 1 from public.planner_scans where user_id = '77777777-0000-0000-0000-000000000009' $$,
                 'deleting a user removes everything in the Planner');
+
+-- ---------------------------------------------------------------------------
+-- settings: the default recording language
+-- ---------------------------------------------------------------------------
+select is((select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'en', 'a new profile starts on English');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
+select lives_ok($$ update public.profiles set default_language = 'ja' where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                'the user can set their default language');
+select is((select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'ja', 'and read it back');
+select throws_ok($$ update public.profiles set default_language = 'it' where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                 '23514', null, 'an unsupported language is refused');
+select throws_ok($$ update public.profiles set default_language = null where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                 '23502', null, 'so is none at all');
+
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select is_empty($$ select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
+                'another user cannot read the setting');
+-- RLS filters this to 0 rows; the effect is checked below.
+update public.profiles set default_language = 'de' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+reset role;
+select is((select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'ja', 'another user cannot change the setting');
+
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select is_empty($$ select default_language from public.profiles $$, 'anon sees no settings');
+update public.profiles set default_language = 'de';
+reset role;
+select is((select default_language from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+          'ja', 'anon cannot change a setting');
 
 select * from finish();
 rollback;

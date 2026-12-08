@@ -22,24 +22,27 @@ interface NewRecordingModalProps {
   folderTree: FolderTree;
   /** The open folder, where the recording goes unless another is chosen; null at the top level, where one has to be. */
   currentFolderId: string | null;
+  /** The language preselected for each new recording; another choice holds for that recording only. */
+  defaultLanguage: string;
   /** Starts the recording. Resolves with the error to show, or null. */
   onStart: (input: NewRecordingInput) => Promise<string | null>;
 }
 
-export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, onStart }: NewRecordingModalProps) {
+export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, defaultLanguage, onStart }: NewRecordingModalProps) {
   const [title, setTitle] = useState("");
-  const [language, setLanguage] = useState("en");
+  const [chosenLanguage, setChosenLanguage] = useState<string | null>(null);
   const [chosenFolderId, setChosenFolderId] = useState<string | null>(null);
   const { error, isSubmitting, submit, clearError } = useSubmit();
 
   // A folder that has gone since it was chosen no longer counts.
   const wantedFolderId = chosenFolderId ?? currentFolderId;
   const folderId = wantedFolderId !== null && folderTree.byId.has(wantedFolderId) ? wantedFolderId : null;
+  const language = chosenLanguage ?? defaultLanguage;
   const complete = title.trim() !== "" && folderId !== null;
 
   const close = () => {
     setTitle("");
-    setLanguage("en");
+    setChosenLanguage(null);
     setChosenFolderId(null);
     clearError();
     onClose();
@@ -107,7 +110,8 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
                   <button
                     key={lang.code}
                     type="button"
-                    onClick={() => setLanguage(lang.code)}
+                    onClick={() => setChosenLanguage(lang.code)}
+                    aria-pressed={language === lang.code}
                     className={cn(
                       "px-4 py-2 rounded-lg border text-sm font-medium transition-all",
                       language === lang.code

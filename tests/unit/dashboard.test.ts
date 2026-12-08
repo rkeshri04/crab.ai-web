@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dashboardDataSchema, formatDuration, formatRecordingDate, profileFromUser, toRecordingItem, type DashboardRecording } from "@/lib/dashboard";
+import { dashboardDataSchema, formatDuration, formatRecordingDate, languageBadge, profileFromUser, toRecordingItem, type DashboardRecording } from "@/lib/dashboard";
+import { LANGUAGES } from "@/lib/utils";
 
 const row: DashboardRecording = {
   id: "a2000000-0000-4000-8000-000000000001",
@@ -56,8 +57,8 @@ describe("toRecordingItem", () => {
     expect(item.transcript).toBe(long);
   });
 
-  it("shows other language codes as-is", () => {
-    expect(toRecordingItem({ ...row, language: "es" }, false).language).toBe("es");
+  it("names the recording's language", () => {
+    expect(toRecordingItem({ ...row, language: "es" }, false).language).toBe("Spanish");
   });
 });
 
@@ -69,6 +70,18 @@ describe("dashboardDataSchema", () => {
 
   it("rejects an unknown status instead of passing it through", () => {
     expect(dashboardDataSchema.safeParse({ folders: [], recordings: [{ ...row, status: "deleted" }] }).success).toBe(false);
+  });
+});
+
+describe("languageBadge", () => {
+  it("names every supported language", () => {
+    expect(["en", "es", "fr", "de", "ja"].map(languageBadge)).toEqual(["English", "Spanish", "French", "German", "Japanese"]);
+    // The list the app offers has no language without a name.
+    for (const { code, label } of LANGUAGES) expect(languageBadge(code)).toBe(label);
+  });
+
+  it("shows a code it doesn't know as it is", () => {
+    expect(languageBadge("xx")).toBe("xx");
   });
 });
 

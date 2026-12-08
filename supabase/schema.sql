@@ -345,7 +345,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   full_name TEXT,
   avatar_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  -- Preselected for a new recording. The codes are those of recordings.language.
+  default_language TEXT NOT NULL DEFAULT 'en'
+    CONSTRAINT profiles_default_language_check CHECK (default_language IN ('en', 'es', 'fr', 'de', 'ja'))
 );
 
 CREATE TRIGGER update_profiles_updated_at

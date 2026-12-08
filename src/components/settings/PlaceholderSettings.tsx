@@ -1,8 +1,6 @@
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LANGUAGES } from "@/lib/utils";
 
 /*
  * Settings that are drawn but not built: every control is disabled, so nothing
@@ -28,27 +26,6 @@ export function AccountSettings({ name, email }: { name: string; email: string }
         <Button variant="outline" disabled>
           Change password
         </Button>
-      </SettingsRow>
-    </SettingsSection>
-  );
-}
-
-export function RecordingSettings() {
-  return (
-    <SettingsSection title="Recording" comingSoon>
-      <SettingsRow title="Default language" description="Preselected when you start a new recording.">
-        <Select value="en" disabled>
-          <SelectTrigger aria-label="Default language" className="w-48 sm:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LANGUAGES.map(({ code, label }) => (
-              <SelectItem key={code} value={code}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </SettingsRow>
     </SettingsSection>
   );

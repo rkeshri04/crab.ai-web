@@ -50,17 +50,24 @@ export type DeleteRecordingInput = z.input<typeof deleteRecordingSchema>;
 export type RestoreFromTrashInput = z.input<typeof restoreFromTrashSchema>;
 export type DeleteForeverInput = z.input<typeof deleteForeverSchema>;
 
+const languageSchema = z.enum(languageCodes, "Choose a supported language.");
+
 export const newRecordingSchema = z.object({
   title: z
     .string("Enter a recording title.")
     .trim()
     .min(1, "Enter a recording title.")
     .max(200, "Title must be at most 200 characters."),
-  language: z.enum(languageCodes, "Choose a supported language."),
+  language: languageSchema,
   folderId: idSchema.nullable(),
 });
 
 export type NewRecordingInput = z.input<typeof newRecordingSchema>;
+
+/** Settings (src/server/actions/profile.ts). */
+export const defaultLanguageSchema = z.object({ language: languageSchema });
+
+export type DefaultLanguageInput = z.input<typeof defaultLanguageSchema>;
 
 /** One AI chat turn as stored in `ai_conversations.messages`. */
 export const chatMessageSchema = z.object({

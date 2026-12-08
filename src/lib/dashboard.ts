@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getLanguageLabel } from "@/lib/utils";
 
 /**
  * Shape of the `get_dashboard_data()` RPC and the transform the UI applies to
@@ -58,8 +59,8 @@ export function formatDuration(totalSeconds: number) {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-/** The badge shows "English" for `en` and the raw code for the others (kept as-is). */
-export const languageBadge = (code: string) => (code === "en" ? "English" : code);
+/** The language's name on cards and the recording page; an unsupported code shows as it is. */
+export const languageBadge = (code: string) => getLanguageLabel(code);
 
 /**
  * Date and time in the viewer's time zone, e.g. "01/12/2026" and "02:30:00 PM".
@@ -95,6 +96,12 @@ export interface UserProfileData {
   displayName: string;
   id?: string;
   profilePic?: string;
+}
+
+/** What the user has chosen in settings, kept in their `profiles` row. */
+export interface ProfileSettings {
+  /** The language preselected for a new recording. */
+  defaultLanguage: string;
 }
 
 export function profileFromUser(user: { id: string; email?: string; user_metadata?: Record<string, unknown> }): UserProfileData {

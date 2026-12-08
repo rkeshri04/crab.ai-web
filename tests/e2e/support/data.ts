@@ -39,6 +39,8 @@ export const users = {
   pia: { email: "pia@e2e.test", fullName: "Pia Planner" },
   /** Uses the AI assistant. */
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
+  /** Changes settings (settings.spec.ts). */
+  seth: { email: "seth@e2e.test", fullName: "Seth Settings" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
   otto: { email: "otto@e2e.test", fullName: "Otto Out" },
   /** Signs in and out while checking for CSP violations (also revokes its sessions). */
@@ -93,6 +95,8 @@ export const ids = {
     folder: "c1000000-0000-4000-8000-000000000001",
     recording: "c2000000-0000-4000-8000-000000000001",
   },
+  /** A folder that is never changed; recordings are made inside it. */
+  seth: { folder: "5e000000-0000-4000-8000-000000000001" },
   otto: { folder: "d1000000-0000-4000-8000-000000000001" },
   nina: { folder: "e1000000-0000-4000-8000-000000000001" },
 } as const;

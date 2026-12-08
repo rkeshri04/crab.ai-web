@@ -13,6 +13,7 @@ import { startLiveSession } from "@/lib/live-session";
 import type { LiveLanguage } from "@/lib/recording/speechApi";
 import { useOfflineSpeechOffer } from "@/lib/recording/useOfflineSpeechOffer";
 import { recordingHref } from "@/lib/routes";
+import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import type { NewRecordingInput } from "@/lib/validation";
 import { createFolder } from "@/server/actions/folders";
 import { createRecording } from "@/server/actions/recordings";
@@ -27,7 +28,7 @@ interface DashboardScreenProps {
 /** The dashboard, at "/" or inside a folder, wired to the router and the Server Actions. */
 export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   const router = useRouter();
-  const { recordings, folderTree, refreshDashboard } = useUserData();
+  const { profile, recordings, folderTree, refreshDashboard } = useUserData();
   const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
   const offlineSpeech = useOfflineSpeechOffer();
@@ -84,6 +85,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
         onClose={() => setIsNewRecordingOpen(false)}
         folderTree={folderTree}
         currentFolderId={folderId}
+        defaultLanguage={profile?.defaultLanguage ?? DEFAULT_LANGUAGE}
         onStart={handleStartRecording}
       />
       <OfflineSpeechDialog {...offlineSpeech.dialog} />
