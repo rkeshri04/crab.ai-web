@@ -167,6 +167,26 @@ export default async function globalSetup() {
     ]),
   );
 
+  // Xena's data, for the export. Trashed by marking, as above.
+  ok(await subfolder("xena", ids.xena.school, null, "School"));
+  ok(await subfolder("xena", ids.xena.biology, ids.xena.school, "Biology"));
+  ok(
+    await admin.from("recordings").insert([
+      { id: ids.xena.cells, user_id: uid.xena, folder_id: ids.xena.biology, title: "# Cells", language: "en", status: "ready", duration: 754, created_at: "2026-01-12T19:30:00Z" },
+      { id: ids.xena.japanese, user_id: uid.xena, folder_id: null, title: "日本語の授業", language: "ja", status: "ready", duration: 60, created_at: "2026-01-13T19:30:00Z" },
+      { id: ids.xena.trashed, user_id: uid.xena, folder_id: null, title: "Thrown away", language: "en", status: "ready", duration: 5, created_at: "2026-01-14T19:30:00Z" },
+    ]),
+  );
+  ok(await admin.from("recordings").update(trashed(1, ids.xena.trashed)).eq("id", ids.xena.trashed));
+  ok(
+    await admin.from("chunks").insert([
+      ...chunkRows(ids.xena.cells, ["Cells are the unit of life."]),
+      ...chunkRows(ids.xena.japanese, ["こんにちは。"]),
+      ...chunkRows(ids.xena.trashed, ["Never exported."]),
+    ]),
+  );
+  ok(await admin.from("recording_ai").insert({ recording_id: ids.xena.cells, summary: "## Key points\n- Cells divide" }));
+
   // 8. Alice's Planner: something in every group of the timeline around FIXED_NOW
   // (Thursday 15 January 2026), a suggestion with hints and a proposed date. Two
   // lectures have been checked, so two are left.

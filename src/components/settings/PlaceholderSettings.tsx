@@ -1,20 +1,25 @@
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 
-/*
- * Settings that are drawn but not built: every control is disabled, so nothing
- * looks as if it worked. Replace one section at a time with a working one.
- */
+interface DataSettingsProps {
+  /** Where the export is downloaded from. */
+  exportHref: string;
+}
 
-export function DataSettings() {
+/* Delete account is drawn but not built, so it is disabled and marked. */
+
+export function DataSettings({ exportHref }: DataSettingsProps) {
   return (
-    <SettingsSection title="Your data" comingSoon className="divide-y divide-border">
+    <SettingsSection title="Your data" className="divide-y divide-border">
       <SettingsRow title="Export my data" description="Download your transcripts and summaries.">
-        <Button variant="outline" disabled>
-          Export
+        {/* A plain link: the browser saves the file as it arrives and reports a failed download. */}
+        <Button asChild variant="outline">
+          <a href={exportHref} download>
+            Export
+          </a>
         </Button>
       </SettingsRow>
-      <SettingsRow title="Delete account" description="Permanently removes your account and everything in it.">
+      <SettingsRow title="Delete account" description="Permanently removes your account and everything in it." comingSoon>
         <Button variant="destructive" disabled>
           Delete account
         </Button>

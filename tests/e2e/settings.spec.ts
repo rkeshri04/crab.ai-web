@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { login, say } from "./support/app";
 import { ids, users } from "./support/data";
 import { adminClient, stopAndSave } from "./support/recording";
@@ -144,4 +145,50 @@ test("the display name is saved by keyboard on a phone", async ({ page }) => {
   await expect(save).toBeFocused();
   await expect(save).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+const exportLink = (page: Page) => page.getByRole("region", { name: "Your data" }).getByRole("link", { name: "Export" });
+
+/** Presses Export and reads the file the browser saved. */
+async function download(page: Page, press: () => Promise<void>) {
+  const [file] = await Promise.all([page.waitForEvent("download"), press()]);
+  return { name: file.suggestedFilename(), text: await readFile(await file.path(), "utf8") };
+}
+
+test("the export holds the user's recordings outside Trash, and nobody else's", async ({ page }) => {
+  await login(page, "xena");
+  await page.goto("/settings");
+  // The link carries the browser's time zone once the page has hydrated.
+  await expect(exportLink(page)).toHaveAttribute("href", "/api/export?timeZone=America%2FNew_York");
+  const { name, text } = await download(page, () => exportLink(page).click());
+
+  expect(name).toMatch(/^crab-ai-export-\d{4}-\d{2}-\d{2}\.md$/);
+  expect(text).toContain("2 recordings.");
+  // In no folder comes first; a "#" typed into a title stays part of it.
+  expect(text.match(/^## .*$/gm)).toEqual(["## 日本語の授業", "## # Cells"]);
+  expect(text).toContain("- Folder: Home / School / Biology\n");
+  expect(text).toMatch(/- Recorded: January 12, 2026 at 2:30\sPM\n/);
+  expect(text).toContain("- Language: Japanese\n");
+  expect(text).toContain("### Summary\n\n#### Key points\n- Cells divide\n");
+  expect(text).toContain("### Transcript\n\nCells are the unit of life.\n");
+  expect(text).toContain("こんにちは。");
+  expect(text).not.toContain("Thrown away");
+  expect(text).not.toContain("Never exported");
+  expect(text).not.toContain("Intro to Biology");
+});
+
+test("the export is downloaded by keyboard on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "xena");
+  await page.goto("/settings");
+  await exportLink(page).focus();
+  const { text } = await download(page, () => page.keyboard.press("Enter"));
+  expect(text).toContain("# Crab.ai export");
+  await expect(exportLink(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("nobody signed out can export", async ({ request }) => {
+  const response = await request.get("/api/export");
+  expect(response.status()).toBe(401);
 });

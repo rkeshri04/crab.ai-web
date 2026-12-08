@@ -41,6 +41,8 @@ export const users = {
   ava: { email: "ava@e2e.test", fullName: "Ava Asker" },
   /** Changes settings (settings.spec.ts). */
   seth: { email: "seth@e2e.test", fullName: "Seth Settings" },
+  /** Downloads the export of their data, read-only (settings.spec.ts). */
+  xena: { email: "xena@e2e.test", fullName: "Xena Export" },
   /** Changes and resets the password (passwords.spec.ts). */
   paul: { email: "paul@e2e.test", fullName: "Paul Password" },
   /** Signs out (sign-out revokes the user's sessions, so it gets its own user). */
@@ -73,6 +75,14 @@ export const ids = {
     /** Saved chats: one holding a conversation, and an older one. */
     comparedChat: "a3000000-0000-4000-8000-000000000001",
     topicsChat: "a3000000-0000-4000-8000-000000000002",
+  },
+  /** School / Biology holds one recording; one in Japanese is in no folder, and one is in Trash. */
+  xena: {
+    school: "e3000000-0000-4000-8000-000000000001",
+    biology: "e3000000-0000-4000-8000-000000000002",
+    cells: "e4000000-0000-4000-8000-000000000001",
+    japanese: "e4000000-0000-4000-8000-000000000002",
+    trashed: "e4000000-0000-4000-8000-000000000003",
   },
   dana: {
     /** One folder inside the next, from level 1 to level 10. */
