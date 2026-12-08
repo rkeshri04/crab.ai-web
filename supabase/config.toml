@@ -203,7 +203,10 @@ content_path = "./supabase/templates/recovery.html"
 # Allow/disallow new user signups via SMS to your project.
 enable_signup = false
 # If enabled, users need to confirm their phone number before signing in.
-enable_confirmations = false
+# Must stay on although phone sign-up is off: otherwise signing up with a
+# registered email answers "User already registered", which reveals who has an
+# account. The hosted project needs the same (and "Confirm email").
+enable_confirmations = true
 # Template for sending OTP to users
 template = "Your code is {{ .Code }}"
 # Controls the minimum amount of time that must pass before sending another sms otp.

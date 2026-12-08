@@ -21,6 +21,20 @@ test("wrong password does not sign in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
 });
 
+const SIGNED_UP = "If that email is new, check your inbox to confirm it. Otherwise, sign in.";
+
+test("the answer to a sign-up doesn't claim an email was sent", async ({ page }) => {
+  // Supabase's answer is faked, so no email is sent.
+  await page.route("**/auth/v1/signup**", (route) => route.fulfill({ json: { id: "00000000-0000-4000-8000-000000000000", identities: [] } }));
+  await prepare(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "New here? Create an account" }).click();
+  await page.getByPlaceholder("Email").fill(users.erin.email);
+  await page.getByPlaceholder("Password").fill("Signup-Password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toHaveText(SIGNED_UP);
+});
+
 test("sign up asks the user to confirm their email", async ({ page }) => {
   // Sends a real confirmation email. On a hosted project that email bounces
   // (fake address) and counts against the email rate limit, so it's opt-in there.
@@ -31,7 +45,7 @@ test("sign up asks the user to confirm their email", async ({ page }) => {
   await page.getByPlaceholder("Email").fill(`signup-${Date.now()}@e2e.test`);
   await page.getByPlaceholder("Password").fill("Signup-Password-123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Check your email to confirm your account.")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(SIGNED_UP);
 });
 
 test("an email confirmation leads to sign-in without signing in", async ({ page }) => {
