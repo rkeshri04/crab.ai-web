@@ -6,11 +6,12 @@ const select = vi.fn(() => ({ maybeSingle }));
 const eq = vi.fn(() => ({ select }));
 const update = vi.fn(() => ({ eq }));
 const from = vi.fn(() => ({ update }));
+const rpc = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from }) }));
-const { setDefaultLanguage, setDisplayName } = await import("@/server/actions/profile");
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from, rpc }) }));
+const { deleteAccount, setDefaultLanguage, setDisplayName } = await import("@/server/actions/profile");
 const { SIGNED_OUT } = await import("@/server/actions/result");
 
 const NOT_SAVED = "Couldn't save your default language. Try again.";
@@ -96,5 +97,57 @@ describe("setDisplayName", () => {
   ])("doesn't claim to have saved when %s", async (_, answer) => {
     maybeSingle.mockResolvedValue(answer);
     expect(await setDisplayName({ name: "Ada" })).toEqual({ error: NAME_NOT_SAVED });
+  });
+});
+
+describe("deleteAccount", () => {
+  const MISMATCH = "That isn't the email address of this account.";
+  const RECORDING = "10000000-0000-0000-0000-00000000000a";
+
+  beforeEach(() => {
+    getCurrentUser.mockResolvedValue({ id: "user", email: "ada@example.com" });
+    rpc.mockResolvedValue({ data: [RECORDING], error: null });
+  });
+
+  it("deletes the caller's account and returns the recordings that went", async () => {
+    expect(await deleteAccount({ email: "ada@example.com" })).toEqual({ data: { recordingIds: [RECORDING] } });
+    // No argument: the database takes the account from the session.
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("delete_my_account");
+  });
+
+  it("accepts the address with other capitals and spaces around it", async () => {
+    expect(await deleteAccount({ email: "  Ada@Example.COM " })).toEqual({ data: { recordingIds: [RECORDING] } });
+  });
+
+  it("does nothing when signed out", async () => {
+    getCurrentUser.mockResolvedValue(null);
+    expect(await deleteAccount({ email: "ada@example.com" })).toEqual({ error: SIGNED_OUT });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "ada@example.co", "grace@example.com"])("refuses %j and deletes nothing", async (email) => {
+    expect(await deleteAccount({ email })).toEqual({ error: MISMATCH });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing for a session without an email address", async () => {
+    getCurrentUser.mockResolvedValue({ id: "user" });
+    expect(await deleteAccount({ email: "" })).toEqual({ error: MISMATCH });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([{ email: null }, {}, null])("refuses %j without calling the database", async (input) => {
+    expect(await deleteAccount(input)).toEqual({ error: expect.any(String) });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("says so when the database fails", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+    expect(await deleteAccount({ email: "ada@example.com" })).toEqual({ error: "Couldn't delete your account. Try again." });
+  });
+
+  it("doesn't report a failure once the account is gone, whatever came back", async () => {
+    rpc.mockResolvedValue({ data: "?", error: null });
+    expect(await deleteAccount({ email: "ada@example.com" })).toEqual({ data: { recordingIds: [] } });
   });
 });

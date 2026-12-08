@@ -76,6 +76,7 @@ const SECTIONS: LegalSection[] = [
       "Deleting a Planner item you added removes it. One found in a lecture is kept as dismissed instead, hidden from your Planner, so that it is not suggested again.",
       "Deleting a recording removes the exam hints and unconfirmed Planner items found in it. Items you confirmed or dismissed stay, without the quote from the lecture but with the words the lecturer used for the date, such as \"after the break\".",
       "Usage counts stay when you delete a recording or a chat, and are removed with your account.",
+      "Deleting your account in settings removes it from our database right away, with your recordings (also those in Trash), transcripts, summaries, folders, chats and Planner items. It cannot be undone. Transcript text that another device has not uploaded yet stays in that browser until you clear the site's data.",
     ],
   },
   {

@@ -1,0 +1,60 @@
+import { useId, useState } from "react";
+import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { isOwnEmail } from "@/lib/account";
+import { useSubmit } from "@/lib/use-submit";
+
+interface DeleteAccountDialogProps {
+  control: DialogControl;
+  /** The account's address, which has to be typed. */
+  email: string;
+  /** Where the export is downloaded from. */
+  exportHref: string;
+  /** Deletes the account. Resolves with the error to show, or null. */
+  onDelete: (email: string) => Promise<string | null>;
+}
+
+export function DeleteAccountDialog({ control, email, exportHref, onDelete }: DeleteAccountDialogProps) {
+  const [typed, setTyped] = useState("");
+  const form = useSubmit();
+  const inputId = useId();
+  const errorId = useId();
+
+  return (
+    <ActionDialog
+      control={control}
+      form={form}
+      title="Delete account"
+      description="This permanently deletes your account with all your recordings, transcripts, summaries, folders, chats and Planner items, including what is in Trash. It can't be undone."
+      submitLabel="Delete account"
+      destructive
+      incomplete={!isOwnEmail(typed, email)}
+      errorId={errorId}
+      onSubmit={() => onDelete(typed)}
+    >
+      <p className="text-sm text-muted-foreground">
+        Want a copy first?{" "}
+        <a href={exportHref} download className="font-medium text-foreground underline underline-offset-4">
+          Export your transcripts and summaries
+        </a>
+      </p>
+      <div className="space-y-2">
+        <Label htmlFor={inputId} className="block leading-snug [overflow-wrap:anywhere]">
+          Type {email} to confirm
+        </Label>
+        <Input
+          id={inputId}
+          type="email"
+          // Filled in by the browser, it would confirm nothing.
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby={form.error === null ? undefined : errorId}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      </div>
+    </ActionDialog>
+  );
+}

@@ -199,6 +199,8 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 - Deleted folders and recordings stay in Trash for 30 days and can be restored.
   A daily database job removes older ones. Design notes:
   [nested folders plan](plans/nested-folders-implementation.md#phases-68-deleting-recordings-and-trash).
+- Deleting an account removes it and all its data at once, without Trash. A
+  database function does it, and can only delete its caller.
 
 ## Security layers
 

@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner and settings tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner and settings (also account deletion) tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(391);
+select plan(402);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -1391,6 +1391,120 @@ select is((select full_name from public.profiles where id = '5e5e5e5e-0000-0000-
           repeat('é', 100), 'it is cut to 100 characters');
 select ok(not has_function_privilege('authenticated', 'public.handle_new_user_profile()', 'execute'),
           'the sign-up function still cannot be called');
+
+-- ---------------------------------------------------------------------------
+-- settings: deleting the account
+-- K has a row in every table that belongs to a user, some in Trash; L has some
+-- too and must keep them.
+-- ---------------------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claims', '', true);
+-- As in a real request: an earlier Planner test left every check immediate.
+set constraints all deferred;
+insert into auth.users (id, email) values
+  ('4b4b4b4b-0000-0000-0000-000000000101', 'k@x.test'),
+  ('4c4c4c4c-0000-0000-0000-000000000102', 'l@x.test');
+insert into public.folders (id, user_id, parent_id, name) values
+  ('4b100000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', null, 'Course'),
+  ('4b100000-0000-0000-0000-000000000002', '4b4b4b4b-0000-0000-0000-000000000101', '4b100000-0000-0000-0000-000000000001', 'Week'),
+  ('4b100000-0000-0000-0000-000000000003', '4b4b4b4b-0000-0000-0000-000000000101', null, 'Binned'),
+  ('4c100000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', null, 'L folder');
+insert into public.recordings (id, user_id, title, folder_id, status) values
+  ('4b200000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', 'Filed', '4b100000-0000-0000-0000-000000000002', 'ready'),
+  ('4b200000-0000-0000-0000-000000000002', '4b4b4b4b-0000-0000-0000-000000000101', 'In Trash', '4b100000-0000-0000-0000-000000000003', 'ready'),
+  ('4b200000-0000-0000-0000-000000000003', '4b4b4b4b-0000-0000-0000-000000000101', 'Live', null, 'recording'),
+  ('4c200000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', 'L lecture', '4c100000-0000-0000-0000-000000000001', 'ready');
+update public.folders set deleted_at = now(), deleted_with = id where id = '4b100000-0000-0000-0000-000000000003';
+update public.recordings set deleted_at = now(), deleted_with = '4b100000-0000-0000-0000-000000000003'
+where id = '4b200000-0000-0000-0000-000000000002';
+insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time) values
+  ('4b200000-0000-0000-0000-000000000001', 0, 'k filed', 0, 5),
+  ('4b200000-0000-0000-0000-000000000002', 0, 'k binned', 0, 5),
+  ('4c200000-0000-0000-0000-000000000001', 0, 'l words', 0, 5);
+insert into public.recording_ai (recording_id, clean_transcript) values
+  ('4b200000-0000-0000-0000-000000000001', 'k filed'),
+  ('4c200000-0000-0000-0000-000000000001', 'l words');
+insert into public.ai_conversations (recording_id, user_id, messages) values
+  ('4b200000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', '[]'),
+  ('4c200000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', '[]');
+insert into public.chats (id, user_id, title) values
+  ('4b300000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', 'K chat'),
+  ('4c300000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', 'L chat');
+insert into public.chat_messages (chat_id, seq, role, content) values
+  ('4b300000-0000-0000-0000-000000000001', 1, 'user', 'k asks'),
+  ('4c300000-0000-0000-0000-000000000001', 1, 'user', 'l asks');
+insert into public.subscriptions (user_id, plan_id)
+select u, p.id
+from unnest(array['4b4b4b4b-0000-0000-0000-000000000101', '4c4c4c4c-0000-0000-0000-000000000102']::uuid[]) u,
+     (select id from public.plans order by id limit 1) p;
+insert into public.usage (user_id, day, metric, count) values
+  ('4b4b4b4b-0000-0000-0000-000000000101', current_date, 'summaries', 1),
+  ('4c4c4c4c-0000-0000-0000-000000000102', current_date, 'summaries', 1);
+insert into public.planner_items (user_id, type, title, folder_id, recording_id, status) values
+  ('4b4b4b4b-0000-0000-0000-000000000101', 'exam', 'K confirmed', '4b100000-0000-0000-0000-000000000001', '4b200000-0000-0000-0000-000000000001', 'confirmed'),
+  ('4b4b4b4b-0000-0000-0000-000000000101', 'quiz', 'K suggested', null, '4b200000-0000-0000-0000-000000000001', 'suggested'),
+  ('4c4c4c4c-0000-0000-0000-000000000102', 'exam', 'L exam', '4c100000-0000-0000-0000-000000000001', '4c200000-0000-0000-0000-000000000001', 'confirmed');
+insert into public.planner_hints (user_id, recording_id, text, quote) values
+  ('4b4b4b4b-0000-0000-0000-000000000101', '4b200000-0000-0000-0000-000000000001', 'k hint', 'q'),
+  ('4c4c4c4c-0000-0000-0000-000000000102', '4c200000-0000-0000-0000-000000000001', 'l hint', 'q');
+insert into public.planner_scans (user_id, recording_id, text_hash) values
+  ('4b4b4b4b-0000-0000-0000-000000000101', '4b200000-0000-0000-0000-000000000001', 'k'),
+  ('4c4c4c4c-0000-0000-0000-000000000102', '4c200000-0000-0000-0000-000000000001', 'l');
+
+-- Rows per table that belong to a user, directly or through a recording or chat.
+-- The ids of K's rows start with 4b and L's with 4c.
+create function pg_temp.owned(p_user uuid, p_prefix text) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'users', (select count(*) from auth.users where id = p_user),
+    'profiles', (select count(*) from public.profiles where id = p_user),
+    'folders', (select count(*) from public.folders where user_id = p_user),
+    'recordings', (select count(*) from public.recordings where user_id = p_user),
+    'chunks', (select count(*) from public.chunks where recording_id::text like p_prefix || '%'),
+    'recording_ai', (select count(*) from public.recording_ai where recording_id::text like p_prefix || '%'),
+    'ai_conversations', (select count(*) from public.ai_conversations where user_id = p_user),
+    'chats', (select count(*) from public.chats where user_id = p_user),
+    'chat_messages', (select count(*) from public.chat_messages where chat_id::text like p_prefix || '%'),
+    'subscriptions', (select count(*) from public.subscriptions where user_id = p_user),
+    'usage', (select count(*) from public.usage where user_id = p_user),
+    'planner_items', (select count(*) from public.planner_items where user_id = p_user),
+    'planner_hints', (select count(*) from public.planner_hints where user_id = p_user),
+    'planner_scans', (select count(*) from public.planner_scans where user_id = p_user))
+$$;
+create temporary table kept as
+  select pg_temp.owned('4c4c4c4c-0000-0000-0000-000000000102', '4c') as rows;
+select ok((select bool_and(value::int > 0) from jsonb_each_text(pg_temp.owned('4b4b4b4b-0000-0000-0000-000000000101', '4b'))),
+          'the account to delete has a row in every table');
+
+select ok((select prosecdef and proconfig @> array['search_path=""'] and pronargs = 0
+           from pg_proc where oid = 'public.delete_my_account()'::regprocedure),
+          'delete_my_account takes no argument, is SECURITY DEFINER and has an empty search_path');
+set local role anon;
+select throws_ok($$ select public.delete_my_account() $$, '42501', null, 'anon cannot delete an account');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '', true);
+select throws_ok($$ select public.delete_my_account() $$, '42501', null, 'nor can a caller without a user');
+select throws_ok($$ delete from auth.users where id = '4c4c4c4c-0000-0000-0000-000000000102' $$,
+                 '42501', null, 'users cannot delete from auth.users themselves');
+
+select set_config('request.jwt.claims', '{"sub":"4b4b4b4b-0000-0000-0000-000000000101","role":"authenticated"}', true);
+create temporary table gone as select public.delete_my_account() as ids;
+reset role;
+select set_eq($$ select unnest(ids) from gone $$,
+              $$ values ('4b200000-0000-0000-0000-000000000001'::uuid), ('4b200000-0000-0000-0000-000000000002'::uuid),
+                        ('4b200000-0000-0000-0000-000000000003'::uuid) $$,
+              'it returns the recordings that went, also those in Trash');
+select lives_ok($$ set constraints all immediate $$, 'it leaves no dangling reference');
+select ok((select bool_and(value::int = 0) from jsonb_each_text(pg_temp.owned('4b4b4b4b-0000-0000-0000-000000000101', '4b'))),
+          'nothing of the account is left');
+select is(pg_temp.owned('4c4c4c4c-0000-0000-0000-000000000102', '4c'), (select rows from kept),
+          'another user keeps everything');
+
+set local role authenticated;
+select is(public.delete_my_account(), '{}'::uuid[], 'a token that outlived the account finds nothing to delete');
+select throws_ok($$ insert into public.recordings (user_id, title) values ('4b4b4b4b-0000-0000-0000-000000000101', 'late') $$, '23503', null,
+                 'and can write nothing');
+reset role;
 
 select * from finish();
 rollback;

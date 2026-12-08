@@ -79,6 +79,11 @@ export const displayNameSchema = z.object({
 
 export type DisplayNameInput = z.input<typeof displayNameSchema>;
 
+/** Deleting the account: the user types their email to confirm (see isOwnEmail). */
+export const deleteAccountSchema = z.object({ email: z.string("Type your email address to confirm.") });
+
+export type DeleteAccountInput = z.input<typeof deleteAccountSchema>;
+
 /*
  * Sign-in and passwords. These are checked in the browser, before Supabase is
  * called, so obvious mistakes don't spend its per-IP auth rate limit. Supabase

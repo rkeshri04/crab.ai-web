@@ -532,6 +532,7 @@ export type Database = {
       consume_quota: { Args: { p_metric: string }; Returns: undefined }
       delete_folder: { Args: { p_folder_id: string }; Returns: undefined }
       delete_forever: { Args: { p_id: string }; Returns: string[] }
+      delete_my_account: { Args: never; Returns: string[] }
       empty_trash: { Args: never; Returns: string[] }
       filter_inappropriate_words: { Args: { p_text: string }; Returns: string }
       finalize_recording: {

@@ -1,12 +1,11 @@
 # Plan: Settings
 
-Status: **phases 1 to 4 built**. The migrations of phases 1 and 2 are on the dev
-project; phases 3 and 4 have none. Before deploying phase 3, the recovery
-template and its redirect URL go into the hosted project ([Rollout](#rollout)),
-and no real reset email has been sent yet. Export has not been tried on a large
-account. The app isn't deployed and the screenshots aren't re-captured.
-Decisions 1 and 8 to 12 are agreed; 2 to 7 are proposals that haven't been
-discussed (phases 1 to 3 follow 2 to 7).
+Status: **all 5 phases built**. The migrations of phases 1, 2 and 5 are on the
+dev project, where account deletion works. Before deploying, the recovery
+template and its redirect URL must be in the hosted project ([Rollout](#rollout));
+no real reset email has been sent yet. Export has not been tried on a large
+account. The app isn't deployed. Decisions 1 and 8 to 12 are agreed; 2 to 7 are
+proposals that haven't been discussed (the build follows them).
 
 `/settings` draws more than it does: apart from Appearance, its controls are
 disabled and marked **Coming soon**. This plan makes them work, one at a time,
@@ -195,8 +194,6 @@ Each step needs a go-ahead.
 
 ## To verify
 
-- On hosted Supabase, a `SECURITY DEFINER` function owned by `postgres` may
-  delete from `auth.users`. The local tests don't prove it.
 - The hosted project can send reset emails to any address. Supabase's built-in
   sender is heavily limited; a real SMTP service may be needed.
 - Whether the hosted project requires a recent sign-in to change a password.

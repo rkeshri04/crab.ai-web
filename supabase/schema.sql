@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261210000000_planner.sql
+-- Last synced with: 20261213000000_delete_account.sql
 -- =============================================================================
 
 
@@ -2386,3 +2386,35 @@ revoke execute on function private.release_planner_items() from public, anon, au
 create trigger release_planner_items
 before delete on public.recordings
 for each row execute function private.release_planner_items();
+
+
+-- -----------------------------------------------------------------------------
+-- Delete account
+--    SECURITY DEFINER because users can't delete from auth.users. No argument,
+--    so a caller can only delete themselves; every table cascades. Returns the
+--    ids of the recordings that went.
+-- -----------------------------------------------------------------------------
+create or replace function public.delete_my_account()
+returns uuid[]
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_recordings uuid[];
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  select coalesce(array_agg(r.id), '{}') into v_recordings
+  from public.recordings r
+  where r.user_id = v_uid;
+
+  delete from auth.users u where u.id = v_uid;
+  return v_recordings;
+end $$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

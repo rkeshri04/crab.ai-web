@@ -1,14 +1,15 @@
+import type { Ref } from "react";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 
 interface DataSettingsProps {
   /** Where the export is downloaded from. */
   exportHref: string;
+  deleteButtonRef: Ref<HTMLButtonElement>;
+  onDeleteAccount: () => void;
 }
 
-/* Delete account is drawn but not built, so it is disabled and marked. */
-
-export function DataSettings({ exportHref }: DataSettingsProps) {
+export function DataSettings({ exportHref, deleteButtonRef, onDeleteAccount }: DataSettingsProps) {
   return (
     <SettingsSection title="Your data" className="divide-y divide-border">
       <SettingsRow title="Export my data" description="Download your transcripts and summaries.">
@@ -19,8 +20,8 @@ export function DataSettings({ exportHref }: DataSettingsProps) {
           </a>
         </Button>
       </SettingsRow>
-      <SettingsRow title="Delete account" description="Permanently removes your account and everything in it." comingSoon>
-        <Button variant="destructive" disabled>
+      <SettingsRow title="Delete account" description="Permanently removes your account and everything in it.">
+        <Button ref={deleteButtonRef} variant="destructive" onClick={onDeleteAccount}>
           Delete account
         </Button>
       </SettingsRow>

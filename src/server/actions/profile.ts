@@ -1,16 +1,20 @@
 "use server";
 
 import "server-only";
+import { isOwnEmail } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
-import { defaultLanguageSchema, displayNameSchema } from "@/lib/validation";
+import { deletedRecordingsSchema } from "@/lib/trash";
+import { defaultLanguageSchema, deleteAccountSchema, displayNameSchema } from "@/lib/validation";
 import { authorize } from "./authorize";
 import type { ActionResult } from "./result";
 
-/** Settings kept in the user's `profiles` row. */
+/** What settings change: the user's `profiles` row, and the account itself. */
 
 const LANGUAGE_NOT_SAVED = "Couldn't save your default language. Try again.";
 const NAME_NOT_SAVED = "Couldn't save your name. Try again.";
+const EMAIL_MISMATCH = "That isn't the email address of this account.";
+const ACCOUNT_NOT_DELETED = "Couldn't delete your account. Try again.";
 
 type ProfileUpdate = Database["public"]["Tables"]["profiles"]["Update"];
 
@@ -44,4 +48,27 @@ export async function setDisplayName(input: unknown): Promise<ActionResult<{ ful
   const fullName = auth.input.name;
   const saved = await updateProfile(auth.user.id, { full_name: fullName });
   return saved ? { data: { fullName } } : { error: NAME_NOT_SAVED };
+}
+
+/**
+ * Deletes the caller's account and everything in it, for good. Returns the ids
+ * of the recordings that went, so the browser can drop its copies of them.
+ */
+export async function deleteAccount(input: unknown): Promise<ActionResult<{ recordingIds: string[] }>> {
+  const auth = await authorize(deleteAccountSchema, input);
+  if (auth.error !== undefined) return { error: auth.error };
+  // The dialog checks this too; here it holds for any other caller of the action.
+  if (!isOwnEmail(auth.input.email, auth.user.email)) return { error: EMAIL_MISMATCH };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_my_account");
+  if (error) {
+    console.error("Failed to delete the account", error);
+    return { error: ACCOUNT_NOT_DELETED };
+  }
+
+  // The account is gone either way, so an odd answer isn't reported as a failure.
+  const ids = deletedRecordingsSchema.safeParse(data);
+  if (!ids.success) console.error("delete_my_account returned an unexpected shape", ids.error);
+  return { data: { recordingIds: ids.data ?? [] } };
 }
