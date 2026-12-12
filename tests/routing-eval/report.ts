@@ -2,7 +2,13 @@ import { NEEDED_SHARE, type QuestionScore, type Verdict } from "./score";
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-export function summaryLines(strategy: string, budget: number, verdict: Verdict, scores: readonly QuestionScore[]): string {
+export function summaryLines(
+  strategy: string,
+  budget: number,
+  verdict: Verdict,
+  scores: readonly QuestionScore[],
+  notes: readonly string[] = [],
+): string {
   const average = scores.length ? Math.round(scores.reduce((sum, s) => sum + s.sentSize, 0) / scores.length) : 0;
   return [
     `Verdict: ${verdict.verdict.toUpperCase()} (strategy "${strategy}", ${verdict.questions} questions, budget ${budget})`,
@@ -10,6 +16,7 @@ export function summaryLines(strategy: string, budget: number, verdict: Verdict,
     `Detail questions answered: ${percent(verdict.detail)} (needs ${percent(NEEDED_SHARE.detail)})`,
     `Library: ${verdict.libraryTimesBudget.toFixed(1)} times the budget`,
     `Lecture text sent per question: ${average} weighted characters on average`,
+    ...notes,
     ...(verdict.missing.length ? [`Still needed for a pass: ${verdict.missing.join("; ")}`] : []),
   ].join("\n");
 }

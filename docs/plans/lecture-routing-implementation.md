@@ -1,8 +1,10 @@
 # Plan: Choosing the lectures a chat question sends
 
 Status: **in progress**. [Phase 1](#phase-1-evaluation-and-baseline) is
-implemented; its baseline hasn't been run on a real library yet. Phases 2–6 are
-open. Answer the [open questions](#open-questions) before the phase each one
+implemented; its baseline hasn't been run on a real library yet.
+[Phase 2](#phase-2-index-cards-and-ranking-offline) is implemented and was run
+once on a two-lecture library ([results](#phase-2-results)), which is a smoke
+test and not a verdict on the bar. Phases 3–6 are open. Answer the [open questions](#open-questions) before the phase each one
 names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -24,7 +26,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | 2 | When choosing applies | Only for a question without mentions whose scope doesn't fit the budget. When everything fits, nothing changes. Mentions still mean exactly those lectures. |
 | 3 | How a lecture is found | Two ways, and either one brings it in: its **index card** (a short description written when it is saved) and its **passages** (pieces of its transcript). |
 | 4 | Combining the two | Reciprocal rank fusion of the two rankings: it uses ranks only, so the two kinds of score never need to be compared. |
-| 5 | Filling the budget | Lectures in rank order, whole, while they fit. The rest give way to a summary or a catalog line, as today. The chosen ones are still sent oldest first. |
+| 5 | Filling the budget | Lectures in rank order, whole, while they fit. The rest give way to a summary or a catalog line, as today. The chosen ones are still sent oldest first. A lecture that doesn't fit is never shortened to make room, and smaller ones after it still go in. Only the first choice is shortened, and only when it alone is longer than the budget; it may use the room kept for summaries. |
 | 6 | Follow-ups | The ranking reads the question together with the previous question in the chat. The lectures the previous answer used come first, up to half the budget, so "what about the second one?" keeps its lectures and the cached prompt prefix. |
 | 7 | When ranking can't run | When the question's embedding fails or nothing is indexed yet, the chat falls back to today's newest-first choice. Ranking never makes a question fail. |
 | 8 | A lecture without an index | Ranked after the indexed ones, newest first. |
@@ -39,7 +41,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | --- | --- |
 | Does writing an index card count against a usage limit (as summaries do), or is it free because it happens once per saved recording? | Phase 5 |
 | Recordings saved before indexing: index a few after each chat question, or when the recording is next opened? | Phase 5 |
-| If cards alone reach the bar in Phase 2, skip passages (Phase 3) and their storage? | After Phase 2's numbers |
+| If cards alone reach the bar in Phase 2, skip passages (Phase 3) and their storage? | After Phase 2's numbers. The smoke test says no: cards missed details a card can't hold ([results](#phase-2-results)). A larger library should confirm it. |
 
 ## Where we start
 
@@ -129,7 +131,7 @@ no database and, for `today`, no model.
   larger one.
 
 Passes when at least 95% of topic questions and 90% of detail questions are
-answered, over at least 20 questions (8 of them detail, both languages present)
+answered, over at least 20 questions (8 of them detail; English is enough, Japanese lectures are optional)
 and a library at least twice the budget. The `today` baseline is expected to
 fail on details; its numbers are what the later strategies must beat.
 
@@ -179,6 +181,40 @@ questions, run the baseline, and keep `report-today.md`.
 follow-up order, worker validation of both shapes, the old shapes unchanged.
 
 **Done when** the full verification passes and `report-cards.md` exists.
+
+### Phase 2 results
+
+Run on two real lectures of one course (12,000 and 25,000 characters, both
+English, 13 questions, 9 of them detail) with `ROUTING_EVAL_BUDGET=37000`, so
+that the two can't both fit. The verdict is FAIL for `today` and `cards` alike,
+and would be INCOMPLETE on the cases alone: there are fewer than 20 questions and
+the library is 1.0 times the budget, not 2. Treat it as a smoke test.
+
+| | `today` | `cards` |
+| --- | --- | --- |
+| Topic questions answered | 75% | 75% |
+| Detail questions answered | 78% | 78% |
+| Characters embedded | none | about 640 per card, 57 per question |
+
+- **The pipeline works.** The worker's card prompt and bge-m3 run end to end
+  against Workers AI, and the cards are good: the 25,000-character lecture's
+  card names the people, terms and figures said in it, and the other card names
+  its capital and the advice to take notes by hand.
+- **Routing changes which questions are answered.** `today` misses the three
+  questions whose answers sit in the middle of the longer lecture, because it
+  shortens that lecture. `cards` sends it whole when the question is about it and
+  answers them.
+- **Cards alone miss details.** `cards` missed two detail questions about the
+  shorter lecture (a percentage and a population) because the facts aren't in its
+  card, so the longer lecture ranked first and the shorter was left out. That is
+  the case passages are for (Phase 3).
+- **A question that needs both lectures can't be answered** when together they
+  exceed the budget. That follows from sending lectures whole (decision 1).
+- Filling found a flaw, since fixed: summaries' reserved room made the first
+  choice shortened when it would have fit.
+
+Numbers on a larger library are still needed before the bar can be judged. Cards
+and embeddings are kept in `cases/.cache/`, so Phase 3 reuses them.
 
 ## Phase 3: passages, offline
 

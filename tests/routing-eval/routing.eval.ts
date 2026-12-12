@@ -18,13 +18,13 @@ it("what a question sends holds its answer", { timeout: 30 * 60_000 }, async () 
 
   const budget = evalBudget(process.env.ROUTING_EVAL_BUDGET, CHAT_BUDGET);
   const { library, questions } = readCases(CASES);
-  const strategy = make(library);
+  const strategy = make(library, { casesDir: CASES });
 
   const scores = [];
   for (const question of questions) scores.push(scoreQuestion(question, await strategy.choose(question, budget)));
 
   const verdict = judge(scores, library, budget);
-  const summary = summaryLines(name, budget, verdict, scores);
+  const summary = summaryLines(name, budget, verdict, scores, strategy.notes?.());
   const report = path.join(CASES, `report-${name}.md`);
   writeFileSync(report, buildReport(summary, scores));
   console.log(`${summary}\nDetails: ${report}`);

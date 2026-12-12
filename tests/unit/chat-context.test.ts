@@ -160,6 +160,82 @@ describe("planChatContext", () => {
   });
 });
 
+describe("planChatContext in an order", () => {
+  const ids = (plan: ChatContextPlan) => plan.included.map((i) => i.recording.id);
+  /** Everything of the recording that is sent. */
+  const sentOf = (plan: ChatContextPlan, n: number) => {
+    const request = requestFor(plan, n);
+    return request && !("summary" in request) ? request.head + request.tail : undefined;
+  };
+
+  it("plans as without an order when everything fits, whatever the order", () => {
+    const library = sources(many(10, { chars: 20_000, summary_chars: 500 }));
+    const reversed = library.recordings.map((r) => r.id).reverse();
+    expect(planChatContext(library, CHAT_BUDGET, reversed)).toEqual(planChatContext(library));
+  });
+
+  it("sends the first lectures of the order whole, and the oldest still come first", () => {
+    const plan = planChatContext(sources(many(10, { chars: 100_000 })), CHAT_BUDGET, [id(9), id(8), id(7)]);
+    expect(ids(plan)).toEqual([id(9), id(8), id(7)]);
+    for (const n of [9, 8, 7]) expect(sentOf(plan, n)).toBeGreaterThanOrEqual(100_000);
+    expect(plan.leftOut).toBe(7);
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
+  });
+
+  it("starts with the newest for those the order doesn't name", () => {
+    const plan = planChatContext(sources(many(10, { chars: 100_000 })), CHAT_BUDGET, [id(9)]);
+    expect(ids(plan)).toEqual([id(9), id(2), id(1)]);
+  });
+
+  it("gives a lecture that doesn't fit its summary, using the room the whole ones left", () => {
+    const plan = planChatContext(sources(many(10, { chars: 100_000, summary_chars: 5_000 })), CHAT_BUDGET, [id(9), id(8), id(7)]);
+    expect(sentOf(plan, 9)).toBeGreaterThanOrEqual(100_000);
+    expect(plan.included).toHaveLength(10);
+    expect(requestFor(plan, 1)).toEqual({ id: id(1), summary: true });
+    expect(plan.leftOut).toBe(0);
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
+  });
+
+  it("lets a first choice take the room kept for summaries, rather than being shortened", () => {
+    const library = sources([recording(1, { chars: 370_000 }), ...[2, 3, 4].map((n) => recording(n, { chars: 100_000, summary_chars: 10_000 }))]);
+    const plan = planChatContext(library, CHAT_BUDGET, [id(1), id(2), id(3), id(4)]);
+    expect(sentOf(plan, 1)).toBeGreaterThanOrEqual(370_000);
+    // What it leaves over is all the summaries get.
+    expect(plan.included.filter((i) => "summary" in i.request)).toHaveLength(1);
+    expect(plan.leftOut).toBe(2);
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
+  });
+
+  it("shortens a first choice that is longer than the whole budget, and leaves the rest out", () => {
+    const library = sources([recording(1, { chars: 500_000 }), recording(2), recording(3)]);
+    const plan = planChatContext(library, CHAT_BUDGET, [id(1), id(2), id(3)]);
+    expect(ids(plan)).toEqual([id(1)]);
+    expect(sentOf(plan, 1)).toBeGreaterThan(300_000);
+    expect(plannedSize(plan)).toBeLessThanOrEqual(room(plan));
+    expect(plan.leftOut).toBe(2);
+  });
+
+  it("doesn't shorten a later choice that doesn't fit, but goes on with smaller ones", () => {
+    const library = sources([recording(1, { chars: 500_000 }), recording(2), recording(3)]);
+    const plan = planChatContext(library, CHAT_BUDGET, [id(2), id(1), id(3)]);
+    expect(ids(plan)).toEqual([id(3), id(2)]);
+    expect(plan.leftOut).toBe(1);
+  });
+
+  it("weighs Japanese lectures by their language when they are filled", () => {
+    const library = sources([recording(1, { chars: 60_000, language: "ja" }), recording(2, { chars: 60_000 }), recording(3, { chars: 60_000 })]);
+    // The Japanese one weighs 240,000 and the English 60,000, which leaves no room for a third.
+    const plan = planChatContext(library, 320_000, [id(1), id(2), id(3)]);
+    expect(ids(plan)).toEqual([id(2), id(1)]);
+  });
+
+  it("ignores ids that aren't recordings and sends nothing for recordings without text", () => {
+    const library = sources([recording(1), recording(2, { chars: 0 })]);
+    const plan = planChatContext(library, CHAT_BUDGET, ["not-a-recording", id(2), id(1)]);
+    expect(ids(plan)).toEqual([id(1)]);
+  });
+});
+
 describe("assembleChatContext", () => {
   const plan = planChatContext(
     sources([recording(1, { path: ["Biology"] }), recording(2, { chars: 900_000 }), recording(3), recording(4)]),

@@ -51,7 +51,8 @@ export const chatSourcesSchema = z.object({
 });
 
 export type ChatSources = z.infer<typeof chatSourcesSchema>;
-type Recording = ChatSources["recordings"][number];
+export type ChatRecording = ChatSources["recordings"][number];
+type Recording = ChatRecording;
 
 /** What get_chat_texts() returns. */
 export const chatTextsSchema = z.array(z.object({ id: z.string(), head: z.string(), tail: z.string(), cut: z.boolean() }));
@@ -90,7 +91,7 @@ export function weightedLength(text: string): number {
 /** The weight of a transcript that hasn't been read yet, going by the language it was recorded in. */
 const languageWeight = (language: string) => (language === "ja" ? WIDE_WEIGHT : 1);
 
-const transcriptSize = (r: Recording) => r.chars * languageWeight(r.language);
+export const transcriptSize = (r: Recording) => r.chars * languageWeight(r.language);
 const summarySize = (r: Recording) => r.summary_chars * languageWeight(r.language);
 /** A summary stands in for a transcript only if there is one and it is the shorter of the two. */
 const hasUsefulSummary = (r: Recording) => r.summary_chars > 0 && r.summary_chars < r.chars;
@@ -173,14 +174,79 @@ function chooseRecordings(recordings: readonly Recording[], budget: number) {
   return { whole: withText.slice(0, count), summarized, dropped, summaryCost };
 }
 
+/**
+ * Chooses by a priority order: lectures go in whole while they fit, and the rest
+ * send a summary or nothing. A single lecture too long for the whole budget is
+ * still sent, shortened, if it is the first choice: it is what the question is
+ * about. Unlike chooseRecordings(), no lecture is shortened to make room for
+ * another, since a lecture cut in the middle may lose the very thing asked.
+ */
+function fillInOrder(recordings: readonly Recording[], budget: number) {
+  const withText = recordings.filter((r) => r.chars > 0);
+  if (withText.reduce((sum, r) => sum + transcriptSize(r), 0) <= budget) {
+    return { whole: withText, summarized: [], dropped: 0, summaryCost: 0 };
+  }
+
+  const summaries = withText.filter(hasUsefulSummary).reduce((sum, r) => sum + summarySize(r), 0);
+  let reserved = Math.min(Math.floor(budget * SUMMARY_FRACTION), summaries);
+
+  let room = budget - reserved;
+  const whole: Recording[] = [];
+  const rest: Recording[] = [];
+  for (const r of withText) {
+    const size = transcriptSize(r);
+    if (size <= room) {
+      room -= size;
+      whole.push(r);
+    } else if (whole.length === 0) {
+      // The first choice is what the question is about, so summaries give up room for it before it is cut.
+      whole.push(r);
+      reserved = Math.max(0, Math.min(reserved, budget - size));
+      room = Math.max(0, budget - size - reserved);
+    } else {
+      rest.push(r);
+    }
+  }
+
+  // What the whole lectures left over is free for summaries too.
+  let summaryRoom = reserved + room;
+  const summarized: Recording[] = [];
+  let summaryCost = 0;
+  let dropped = 0;
+  for (const r of rest) {
+    if (hasUsefulSummary(r) && summarySize(r) <= summaryRoom) {
+      summaryRoom -= summarySize(r);
+      summaryCost += summarySize(r);
+      summarized.push(r);
+    } else {
+      dropped++;
+    }
+  }
+  return { whole, summarized, dropped, summaryCost };
+}
+
+/** `recordings` in the order of `order`; those it doesn't name follow, in their own order. */
+function inPriorityOrder(recordings: readonly Recording[], order: readonly string[]): Recording[] {
+  const place = new Map(order.map((id, i) => [id, i]));
+  const last = order.length;
+  // Array.sort is stable, so recordings with no place keep their own order.
+  return [...recordings].sort((a, b) => (place.get(a.id) ?? last) - (place.get(b.id) ?? last));
+}
+
 /** Asks for a transcript's start and end, `chars` in all; one that short comes back whole. */
 const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2) });
 
-/** `total` is lowered only by the routing evaluation, so a small library can stand in for a large one. */
-export function planChatContext(sources: ChatSources, total = CHAT_BUDGET): ChatContextPlan {
+/**
+ * `total` is lowered only by the routing evaluation, so a small library can stand in for a large one.
+ * With `order`, the ids of the lectures a question is about, best first, those lectures are filled
+ * first and whole (fillInOrder); without it the newest come first, as chooseRecordings() does.
+ */
+export function planChatContext(sources: ChatSources, total = CHAT_BUDGET, order?: readonly string[]): ChatContextPlan {
   const catalog = buildCatalog(sources);
   const budget = total - CHAT_PLANNER_BUDGET - weightedLength(catalog);
-  const { whole, summarized, dropped, summaryCost } = chooseRecordings(sources.recordings, budget);
+  const { whole, summarized, dropped, summaryCost } = order
+    ? fillInOrder(inPriorityOrder(sources.recordings, order), budget)
+    : chooseRecordings(sources.recordings, budget);
   const shares = shareOut(whole, transcriptSize, budget - summaryCost);
 
   const requests = new Map<Recording, ChatTextRequest>();

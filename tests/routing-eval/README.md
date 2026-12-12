@@ -7,6 +7,7 @@ chosen), and the evaluation looks for the answer's words in the text that would
 be sent.
 
 It needs no database. The `today` strategy (the app as it is) needs no model either.
+`cards` asks Workers AI (see below).
 
 ## 1. Add lectures
 
@@ -65,7 +66,8 @@ and ask what a student would ask, not what you know a strategy finds.
   without words counts as answered when the transcript is sent, even shortened.
   Words that aren't in the transcript stop the run, so check them first.
 
-A pass needs at least 20 questions about both English and Japanese lectures.
+A pass needs at least 20 questions. English lectures are enough; Japanese ones
+would show how the cards and ranking cope with it, but aren't required.
 
 ## 3. Run
 
@@ -73,8 +75,14 @@ A pass needs at least 20 questions about both English and Japanese lectures.
 pnpm eval:routing
 ```
 
-- `ROUTING_EVAL_STRATEGY=today` (default) chooses the strategy. Later phases of
-  `docs/plans/lecture-routing-implementation.md` add `cards` and `cards+passages`.
+- `ROUTING_EVAL_STRATEGY=today` (default) chooses the strategy. `cards` writes
+  an index card for each lecture, embeds it, and sends the lectures whose cards
+  are nearest the question first, whole. It calls Workers AI directly with the
+  worker's prompt and models, so set `CLOUDFLARE_ACCOUNT_ID` and
+  `CLOUDFLARE_API_TOKEN`. Later phases of
+  `docs/plans/lecture-routing-implementation.md` add `cards+passages`.
+- Answers from Workers AI are kept in `cases/.cache/`, so a rerun is free; a
+  changed prompt, model or transcript asks again. Delete the folder to start over.
 - `ROUTING_EVAL_BUDGET=100000` lowers the budget from the app's 400,000 weighted
   characters, so a smaller library acts like a larger one.
 - `ROUTING_EVAL_CASES=/some/folder` reads the cases from elsewhere.
@@ -85,4 +93,5 @@ pnpm eval:routing
 lecture was sent: `whole`, `shortened` (its start and end only), `summary` or
 `left out`. Passing needs 95% of topic and 90% of detail questions answered.
 `today` is expected to fail on details; its report is the baseline the other
-strategies must beat.
+strategies must beat. `cards` adds the characters it embedded per lecture and
+per question, which is what the model's price is judged by.

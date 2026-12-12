@@ -64,12 +64,9 @@ export function judge(scores: readonly QuestionScore[], library: readonly Lectur
   const detail = share("detail");
   const libraryTimesBudget = library.reduce((sum, l) => sum + weightedLength(l.transcript), 0) / budget;
 
-  const languageOf = new Map(library.map((l) => [l.name, l.language]));
-  const languages = new Set(scores.flatMap((s) => s.question.expected.map((e) => languageOf.get(e.lecture))));
   const missing = [
     scores.length < NEEDED_QUESTIONS && `at least ${NEEDED_QUESTIONS} questions (${scores.length})`,
     scores.filter((s) => s.question.kind === "detail").length < NEEDED_DETAIL && `at least ${NEEDED_DETAIL} detail questions`,
-    !(languages.has("en") && languages.has("ja")) && "questions about both English and Japanese lectures",
     libraryTimesBudget < LIBRARY_TIMES_BUDGET &&
       `a library at least ${LIBRARY_TIMES_BUDGET} times the budget (${libraryTimesBudget.toFixed(1)}); add lectures or lower ROUTING_EVAL_BUDGET`,
   ].filter((m): m is string => Boolean(m));

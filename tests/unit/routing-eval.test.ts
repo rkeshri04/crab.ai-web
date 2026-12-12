@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { caseProblems, parseLecture, questionsSchema, type Lecture, type Question } from "../routing-eval/cases";
 import { buildReport } from "../routing-eval/report";
 import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";
-import { chatSources, chatTexts, today } from "../routing-eval/strategies";
+import { workersAiModel, type RoutingModel } from "../routing-eval/model";
+import { summaryLines } from "../routing-eval/report";
+import { cards, chatSources, chatTexts, today } from "../routing-eval/strategies";
 
 const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 
@@ -102,6 +107,120 @@ describe("today", () => {
   });
 });
 
+/** A model that reads two topics: a text is about "alpha", "beta" or neither. */
+function fakeModel() {
+  const model = {
+    card: vi.fn(async (text: string) => `Topic: ${text.slice(0, 20)}`),
+    embed: vi.fn(async (texts: readonly string[]) => texts.map((t) => [t.includes("alpha") ? 1 : 0, t.includes("beta") ? 1 : 0, 0.01])),
+  } satisfies RoutingModel;
+  return model;
+}
+
+describe("cards", () => {
+  const library = [
+    lecture("old", `alpha ${filler(14_000)} the exam is open book ${filler(15_000)}`),
+    ...[1, 2, 3].map((i) => lecture(`new-${i}`, `beta ${filler(30_000)}`, { date: day(i) })),
+  ];
+  const detail = question({ kind: "detail", question: "alpha exam format?", expected: [{ lecture: "old", match: ["open book"] }] });
+
+  it("sends the lecture whose card is nearest the question whole, where today shortens it", async () => {
+    expect(scoreQuestion(detail, await today(library).choose(detail, 60_000)).answered).toBe(false);
+
+    const sent = await cards(library, fakeModel()).choose(detail, 60_000);
+    expect(sent.find((s) => s.lecture === "old")?.how).toBe("whole");
+    expect(scoreQuestion(detail, sent).answered).toBe(true);
+  });
+
+  it("sends the same as today when the library fits the budget", async () => {
+    const strategy = cards(library, fakeModel());
+    const [chosen, newest] = [await strategy.choose(detail, 400_000), await today(library).choose(detail, 400_000)];
+    expect(chosen.map((s) => [s.lecture, s.how, s.text])).toEqual(newest.map((s) => [s.lecture, s.how, s.text]));
+  });
+
+  it("writes each card once, and only when a question is asked", async () => {
+    const model = fakeModel();
+    const strategy = cards(library, model);
+    expect(model.card).not.toHaveBeenCalled();
+
+    await strategy.choose(detail, 60_000);
+    await strategy.choose(detail, 60_000);
+    expect(model.card).toHaveBeenCalledTimes(library.length);
+    // The cards go in one call, and each question in its own.
+    expect(model.embed.mock.calls.map(([texts]) => texts.length)).toEqual([4, 1, 1]);
+  });
+
+  it("reports the characters it embedded", async () => {
+    const strategy = cards(library, fakeModel());
+    await strategy.choose(detail, 60_000);
+    expect(strategy.notes?.()).toEqual(["Characters embedded: 27 per lecture (its card), 18 per question"]);
+    expect(summaryLines("cards", 60_000, judge([], library, 60_000), [], strategy.notes?.())).toContain("Characters embedded");
+  });
+});
+
+describe("the model's answers", () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+  const cacheFolder = () => (dir = path.join(mkdtempSync(path.join(tmpdir(), "routing-eval-")), "cache"));
+
+  const vector = (n: number) => [n, 1, 0];
+  /** Answers like Workers AI: a card for the text model, one vector for each text for the embedding model. */
+  function workersAi(status = 200) {
+    return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const result = String(url).endsWith("bge-m3")
+        ? { shape: [body.text.length, 3], data: body.text.map((t: string) => vector(t.length)) }
+        : { choices: [{ message: { content: `<|channel>thought hmm<channel|>Topic: ${body.messages[1].content.length}` } }] };
+      return new Response(status === 200 ? JSON.stringify({ result }) : "no", { status });
+    });
+  }
+  const modelWith = (fetchImpl: ReturnType<typeof workersAi>, cache = cacheFolder()) =>
+    workersAiModel({ accountId: "acct", apiToken: "token", cache, fetchImpl: fetchImpl as unknown as typeof fetch });
+
+  it("asks once for a card and keeps it, until the prompt or the text changes", async () => {
+    const fetchImpl = workersAi();
+    const cache = cacheFolder();
+    const first = await modelWith(fetchImpl, cache).card("a lecture");
+    expect(first).toMatch(/^Topic: \d+$/);
+    expect(await modelWith(fetchImpl, cache).card("a lecture")).toBe(first);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    await modelWith(fetchImpl, cache).card("another lecture");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(String(url)).toContain("/accounts/acct/ai/run/@cf/google/gemma-4-26b-a4b-it");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer token");
+  });
+
+  it("embeds only the texts it hasn't kept, in batches of 100, and returns them in order", async () => {
+    const fetchImpl = workersAi();
+    const cache = cacheFolder();
+    const model = modelWith(fetchImpl, cache);
+    const texts = Array.from({ length: 150 }, (_, i) => "x".repeat(i + 1));
+
+    expect(await model.embed(texts.slice(0, 5))).toEqual(texts.slice(0, 5).map((t) => vector(t.length)));
+    const all = await model.embed([...texts, texts[0]]);
+    expect(all).toHaveLength(151);
+    expect(all.map((v) => v[0])).toEqual([...texts, texts[0]].map((t) => t.length));
+
+    const batches = fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text.length);
+    expect(batches).toEqual([5, 100, 45]);
+    expect(readdirSync(cache)).toHaveLength(150);
+  });
+
+  it("stops the run when Workers AI refuses or sends something unusable", async () => {
+    await expect(modelWith(workersAi(401)).card("text")).rejects.toThrow("401");
+    await expect(modelWith(workersAi(401)).embed(["text"])).rejects.toThrow("401");
+
+    const wrongCount = vi.fn(async () => new Response(JSON.stringify({ result: { data: [[1, 2]] } })));
+    await expect(modelWith(wrongCount as never).embed(["a", "b"])).rejects.toThrow("unexpected embeddings");
+    const noCard = vi.fn(async () => new Response(JSON.stringify({ result: { choices: [{ message: { content: null } }] } })));
+    await expect(modelWith(noCard as never).card("text")).rejects.toThrow("no card");
+  });
+});
+
 describe("scoring", () => {
   it("counts an answer found in a summary, but not a topic sent only as a summary", () => {
     const sent = [{ lecture: "a", how: "summary" as const, text: "The midterm is open book." }];
@@ -124,10 +243,10 @@ describe("scoring", () => {
   });
   const library = [lecture("en", filler(100_000)), lecture("ja", filler(100_000), { language: "ja" })];
 
-  it("passes only with enough questions, both languages and a library larger than the budget", () => {
+  it("passes only with enough questions and a library larger than the budget", () => {
     const enough = [
       ...Array.from({ length: 12 }, () => scored("topic", true)),
-      ...Array.from({ length: 8 }, () => scored("detail", true, "ja")),
+      ...Array.from({ length: 8 }, () => scored("detail", true)),
     ];
     expect(judge(enough, library, 100_000).verdict).toBe("pass");
     expect(judge(enough, library, 150_000)).toMatchObject({ verdict: "incomplete", missing: [expect.stringContaining("ROUTING_EVAL_BUDGET")] });
