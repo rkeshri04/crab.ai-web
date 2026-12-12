@@ -146,8 +146,8 @@ everything, or only the folders and recordings mentioned with `@`), adds the
 upcoming Planner items of the same scope and streams the answer. When the
 lectures don't all fit, the lectures a question is about are sent whole, found
 by comparing the question with a search index written when a recording is saved
-(a short description of each lecture and numeric embeddings of pieces of its
-transcript, kept in the database with pgvector); without an index, or when it
+(numeric embeddings of pieces of its transcript, kept in the database with
+pgvector); without an index, or when it
 can't be used, the newest lectures are sent. Mentions always mean exactly the
 lectures chosen. Answers
 are shown without images or raw HTML, and the app builds the links to the
@@ -187,7 +187,7 @@ and the app, not the model, works out the date.
 users ─┬─< folders ──────< recordings ─┬─< transcript chunks
        │   (nested)                    ├── AI conversation
        │                               ├── filtered transcript + summary
-       │                               └── search index (description, passage embeddings)
+       │                               └── search index (passage embeddings)
        ├─< chats ─< chat messages
        ├── subscription ─> plan
        ├─< daily usage counts

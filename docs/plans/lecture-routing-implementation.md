@@ -17,8 +17,10 @@ worker and the rollout are still to do. The cards test is done
 ([results](#cards-test-results)): **cards are dropped**, in Phases 7 to 9 below
 (the database, the code and the worker, then the text and the checks). Phase 7
 is implemented ([results](#phase-7-results)), and so is Phase 8 ([results](#phase-8-results)):
-the code, the worker and the evaluation no longer have cards. Until Phase 9 is
-done the privacy page, `docs/agents/` and the sections above still describe cards.
+the code, the worker and the evaluation no longer have cards. Phase 9's text is
+done ([results](#phase-9-results)): the privacy page and the documents no longer
+describe cards. Its checks 2 and 3 are not run, so the plan is not complete; the
+sections above Phase 7 still describe the design that had cards.
 Answer the [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -775,6 +777,34 @@ what they assert.
    database, which no run so far has done.
 
 **Done when** the checks pass and what was not run is said in the results.
+
+### Phase 9 results
+
+- **Privacy page:** the sentence about a short description of each lecture is
+  gone. It now says the transcript is cut into pieces turned into numbers, that
+  the numbers are kept (not copies of the pieces, never sent with a question) and
+  removed with the recording. The paragraph on the question's embedding is
+  unchanged.
+- **Documents:** `docs/agents/ai.md` (ranking by nearest passage, the index job,
+  the worker's one routing shape `embed`, the evaluation's `passages` strategy,
+  what leaves the app) and `docs/architecture.md` (the search-index paragraph and
+  the data model line) have no cards. `database.md` and `index.md` already
+  matched the code and needed no change.
+- **Check 1:** `pnpm typecheck`, `pnpm lint` and `pnpm test` (1055) pass. `pnpm e2e`:
+  219 passed, 2 skipped, 19 failed, all in `visual.spec.ts` (screens of
+  signed-in pages, none of them the privacy page). The same test fails the same
+  way (1,575 pixels) with this phase's changes stashed, so the baselines were
+  already out of date; they were not regenerated. The run also wrote two new
+  baselines (`modal-usage.png`), which were deleted. The chat and routing specs
+  pass.
+- **Check 2, not run to the end:** `ROUTING_EVAL_TARGET=worker
+  ROUTING_EVAL_STRATEGY=passages` on `questions-heldout.json` stopped at its first
+  embedding call: the deployed worker answered 502 ("AI service error"), twice, a
+  few seconds apart. The worker and the cause (the model, the worker's secret or
+  binding, an outage) were not looked into. Neither held-out set has been run
+  since cards were dropped.
+- **Check 3, not run:** it needs the Rollout's go-ahead. Note that the Phase 7
+  migration is already on the hosted project (the Phase 8 e2e tests needed it).
 
 ## Rollout
 
