@@ -15,9 +15,14 @@ export const FOLLOW_UP_FRACTION = 0.5;
 /**
  * How much more the passage ranking counts than the card ranking. A passage that
  * is nearest the question is the lecture's best evidence for a remark made in
- * passing, which a card can't hold, so one weak card vote must not outweigh it.
+ * passing, which a card can't hold. A card has nothing to say about such a
+ * question, so its ranking is noise (the right lecture's card ranked 8th to 13th
+ * in the evaluation) and must not outvote a passage that ranks it first. Ranks at
+ * constant 60 differ so little that this takes a large weight: 4 still lost two
+ * such questions, 16 didn't, and 64 or more changed nothing. At 16 the cards
+ * mostly break ties and rank the lectures a question doesn't touch.
  */
-export const PASSAGE_WEIGHT = 4;
+export const PASSAGE_WEIGHT = 16;
 /** How much the previous question counts beside the new one when the two are read together. */
 export const PREVIOUS_QUESTION_WEIGHT = 0.5;
 

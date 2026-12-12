@@ -31,3 +31,12 @@ export function buildReport(summary: string, scores: readonly QuestionScore[]): 
   const ordered = [...scores].sort((a, b) => Number(a.answered) - Number(b.answered));
   return `# Lecture routing evaluation\n\n${summary.replace(/\n/g, "  \n")}\n\n## Questions\n\n${ordered.map(questionLine).join("\n")}\n`;
 }
+
+/**
+ * Where a run's report goes. The default questions keep the plain name; another
+ * file adds its own, so a held-out run never overwrites a tuning run's report.
+ */
+export function reportFile(strategy: string, questionsFile: string): string {
+  const stem = questionsFile.replace(/\.json$/, "");
+  return stem === "questions" ? `report-${strategy}.md` : `report-${strategy}-${stem.replace(/^questions-?/, "") || stem}.md`;
+}

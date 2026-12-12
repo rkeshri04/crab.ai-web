@@ -6,9 +6,11 @@ library. [Phase 2](#phase-2-index-cards-and-ranking-offline) was a smoke test on
 two lectures ([results](#phase-2-results)). [Phase 3](#phase-3-passages-offline)
 ran on an eight-lecture library ([results](#phase-3-results)): it passes the
 bar, and passages beat cards alone on remarks a card can't hold, with passages
-of 1,000 weighted characters and a vote four times a card's. That setting was
-chosen on the questions it is judged on, so it should be checked on new ones
-before it is relied on. Phases 4–6 are open. Answer the
+of 1,000 weighted characters and a vote 16 times a card's. It passes the bar on
+a held-out set of 22 questions over a 20-lecture library at a budget of 120,000;
+at 60,000 it misses it narrowly ([results](#phase-3-results)). **Cards stay in
+the design for now** ([why](#keeping-cards-until-tested)); more tests decide
+whether they stay for good. Phases 4–6 are open. Answer the
 [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -29,7 +31,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | 1 | What the model reads | Whole transcripts of the chosen lectures. A single transcript too long for its share is still cut at its start and end, as today. A passage is **never** sent on its own. |
 | 2 | When choosing applies | Only for a question without mentions whose scope doesn't fit the budget. When everything fits, nothing changes. Mentions still mean exactly those lectures. |
 | 3 | How a lecture is found | Two ways, and either one brings it in: its **index card** (a short description written when it is saved) and its **passages** (pieces of its transcript). |
-| 4 | Combining the two | Weighted reciprocal rank fusion of the two rankings (passages count four times a card): it uses ranks only, so the two kinds of score never need to be compared. |
+| 4 | Combining the two | Weighted reciprocal rank fusion of the two rankings (passages count 16 times a card): it uses ranks only, so the two kinds of score never need to be compared. |
 | 5 | Filling the budget | Lectures in rank order, whole, while they fit. The rest give way to a summary or a catalog line, as today. The chosen ones are still sent oldest first. A lecture that doesn't fit is never shortened to make room, and smaller ones after it still go in. Only the first choice is shortened, and only when it alone is longer than the budget; it may use the room kept for summaries. |
 | 6 | Follow-ups | The ranking reads the question together with the previous question in the chat. The lectures the previous answer used come first, up to half the budget, so "what about the second one?" keeps its lectures and the cached prompt prefix. |
 | 7 | When ranking can't run | When the question's embedding fails or nothing is indexed yet, the chat falls back to today's newest-first choice. Ranking never makes a question fail. |
@@ -45,7 +47,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | --- | --- |
 | Does writing an index card count against a usage limit (as summaries do), or is it free because it happens once per saved recording? | Phase 5 |
 | Recordings saved before indexing: index a few after each chat question, or when the recording is next opened? | Phase 5 |
-| If cards alone reach the bar, skip passages (Phase 3) and their storage? | Before Phase 4. Cards alone do on questions that name their subject, but not on remarks a card can't hold: 88% of those against 100% with passages ([results](#phase-3-results)). Passages cost about 60 times a card to embed and store about 100 KB per lecture. Decide whether that is worth it after a rerun on questions written after the setting was chosen. |
+| Keep cards for good? | Before Phase 5 writes them in production. Until then they stay, as [decided below](#keeping-cards-until-tested). |
 
 ## Where we start
 
@@ -226,7 +228,7 @@ The `cards+passages` strategy (`tests/routing-eval/strategies.ts`): the cards of
 Phase 2 plus every lecture's passages, embedded once and cached, with each
 lecture's nearest passage as its passage distance. The evaluation chose the
 settings, which are `PASSAGE_SIZE` (1,000), `PASSAGE_OVERLAP` (200) and
-`PASSAGE_WEIGHT` (4) in `src/lib/chat-routing.ts`. `ROUTING_EVAL_PASSAGE_SIZE`,
+`PASSAGE_WEIGHT` (16) in `src/lib/chat-routing.ts`. `ROUTING_EVAL_PASSAGE_SIZE`,
 `_PASSAGE_OVERLAP`, `_PASSAGE_WEIGHT` and `_RANK_CONSTANT` try others. The report
 adds the characters embedded per lecture for the passages.
 
@@ -242,7 +244,7 @@ lecture.
 points on detail questions as the budget shrinks, because a remark made in
 passing is in a passage but not in a card. The setting that did best is 1,000
 weighted characters per passage, 200 repeated, and a passage ranking that counts
-four times a card ranking. It costs about 42,000 weighted characters embedded per
+16 times a card ranking (4 until round 3). It costs about 42,000 weighted characters embedded per
 lecture, against 726 for a card.
 
 **Library.** The two APUSH lectures and six MIT 7.012 lectures (genetics 1 and 2,
@@ -266,7 +268,7 @@ A card ranks the right lecture first when the question names its topic, so
 `today` loses details by shortening lectures. (One question, about Mendel, was
 reworded after this round; see round 2.)
 
-**Round 2: all 37 questions.** Passages are 1,000 with weight 4.
+**Round 2: all 37 questions.** Passages are 1,000 with weight 4 (the setting then).
 
 | Budget | Strategy | Topic | Detail |
 | --- | --- | --- | --- |
@@ -317,15 +319,138 @@ Settings tried at 60,000, with the Mendel question as it was first worded:
   at 100,000 characters. The worker's own cap (200,000) is probably too high,
   above all for Japanese, and is to be revisited in Phase 5.
 
+**Round 3: a larger library and a held-out set.** Twelve
+more MIT lectures were added: algorithms (heaps, search trees, AVL trees,
+Dijkstra, Bellman-Ford), linear algebra (elimination, LU, the four subspaces) and
+microeconomics (competition, monopoly, oligopoly, health care), several on
+near-identical neighbouring topics. The library is 20 lectures, 690,000
+characters, 5.8 times a budget of 120,000. The questions are split in two files
+so the settings are not judged on the questions they were tuned on:
+`questions.json` (51 questions) is for trying settings, and
+`questions-heldout.json` (22 questions, 14 detail) is run only to judge a setting
+already chosen. The held-out set was written before any strategy was run on the
+new lectures. Settings were chosen on `questions.json` alone, and each strategy
+was run on the held-out set once, with the settings already fixed.
+
+**Round 3 results (tuning set, 51 questions, 20 lectures).** Run before the
+held-out set, and not on it.
+
+| Budget | Strategy | Topic | Detail |
+| --- | --- | --- | --- |
+| 120,000 (5.8×) | `cards` | 100% | 86% |
+| 120,000 | passages 2000, weight 1 / 4 | 100% | 86% / 94% |
+| 120,000 | passages 1000, weight 1 / 4 | 100% | 94% / 97% |
+| 120,000 | passages 1000, weight 8 / 16 / 64 / 1000 | 100% | 100% |
+| 60,000 (11.6×) | `cards` | 87% | 72% |
+| 60,000 | passages 2000, weight 1 / 4 | 93% | 86% / 83% |
+| 60,000 | passages 1000, weight 1 / 4 | 93% | 83% / 92% |
+| 60,000 | passages 1000, weight 8 / 16 | 93% | 94% / 97% |
+| 60,000 | passages 1000, weight 64 / 1000 | 93% | 97% |
+| 45,000 (8.8×) | passages 1000, weight 4 / 16 | 87% | 86% / 89% |
+
+- **The setting chosen in round 2 (1,000, weight 4) was still the best of the
+  four tried**, on a library more than twice as large and 14 questions it hadn't
+  seen. Passages beat `cards` by 11 points of detail at 120,000 and 20 at 60,000.
+- **A heavier weight fixes more, up to 16.** Weights 16, 64 and 1000 gave the same
+  answers. For two misses at weight 4 ("2.96 to one", a joke about Gauss) the
+  passages ranked the right lecture first, but the right lecture's card ranked
+  9th and 13th, and another lecture's card ranked first. A card says nothing about
+  a remark with no topical hint, so its ranking is noise there. 16 is now the
+  default.
+- **Cards added nothing measurable here.** At weight 1000 the cards only break
+  ties, which is passages alone, and topic questions did as well (100% at
+  120,000, 93% at 60,000) as with any weight. If the held-out set agrees, cards
+  could be dropped (decision 3): no card model call per recording, no usage-limit
+  question, no card text to store.
+- **What is left at 60,000 is two questions.** Mendel's ratios against gene
+  mapping (two lectures that exceed the budget, decision 1), and "what did the
+  professor throw to a student", where a neighbouring lecture's passage ranks
+  first: three lectures on trees and heaps share the same classroom talk.
+
+**Held-out results (22 questions, 14 detail, 20 lectures).** One run per
+strategy, with the default settings (passages of 1,000, weight 16). Nothing was
+changed after seeing them.
+
+| Budget | Strategy | Topic | Detail | Verdict |
+| --- | --- | --- | --- | --- |
+| 120,000 (5.8×) | `cards` | 100% | 86% | fail |
+| 120,000 | `cards+passages` | 100% | **93%** | **pass** |
+| 60,000 (11.6×) | `cards` | 63% | 50% | fail |
+| 60,000 | `cards+passages` | 88% | 86% | fail |
+
+- **Passages generalise.** On questions nobody tuned against they beat `cards`
+  by 7 points of detail at 120,000 and 36 at 60,000, and by 25 points of topic
+  at 60,000. They pass the bar at 120,000.
+- **The tuning set was optimistic by 7 to 11 points of detail** (100% against
+  93% at 120,000, 97% against 86% at 60,000). Quote the held-out figures.
+- **At 120,000 one detail question is missed**, and at 60,000 three questions:
+  - "What does the next lecture finish, and what does it start?" and "What did
+    the professor tell the class after correcting the pivot?" both belong to the
+    two elimination lectures (`la-02`, `la-04`), which are near-identical, and
+    neither question names a topic. The passages ranked a neighbour first.
+    These are the weakest-worded questions of the set; a student would not ask
+    them without naming the subject.
+  - "Compare Dijkstra's algorithm with Bellman-Ford" needs two lectures that fit
+    at 120,000 but not at 60,000 (decision 1 again).
+- **Cards fail on topic questions at 60,000** (63%): "How does a firm in a
+  competitive market decide how much to produce?" and "How do firms behave in an
+  oligopoly?" were missed. With passages ranking first they are answered. So
+  cards did not just add nothing: in a larger library they cost topic answers
+  when they outvote the passages at a small weight. Whether they add anything at
+  weight 16 beyond tie-breaks is not yet measured separately.
+- **Phase 3's bar is met** at 120,000 on the held-out set (100% topic, 93%
+  detail). At 60,000 it is not (88% topic, 86% detail), and the three misses are
+  the ones above.
+
 **Limits of this evidence**
 
-- 37 questions on one library. The settings were chosen on the same questions
-  they are judged on, so the numbers favour them. Check on questions written
-  after the choice.
+- One library of 20 lectures from one university and four subjects, and 73
+  questions in all. The held-out set has 22; one question is 4.5 points.
+- The held-out set has now been used once. Another round of tuning needs a new
+  one.
 - English only. Japanese passages weigh four times as much, so a 1,000 cut holds
   a quarter of the characters, and the model hasn't been tried on them.
-- The library is eight lectures. Exact ranking over a thousand lectures per user
-  is untested (see "To verify").
+- Exact ranking over a thousand lectures per user is untested (see "To verify").
+
+### Keeping cards until tested
+
+**Decision:** the build goes ahead with both ways in (decision 3): cards and
+passages. Cards are not removed, and not yet proved necessary.
+
+- **For removing them:** at passage weight 16 the cards mostly break ties, and no
+  question so far needed one. Passages beat cards alone on the held-out set, and
+  cards lost two topic questions at 60,000 when they outvoted passages at a small
+  weight. Without cards there is one fewer model call per saved recording, no
+  usage-limit question, no column for the card, and no model-written text in the
+  system.
+- **For keeping them:** a card describes a whole lecture in one vector, which is
+  what wide questions need ("which lecture covered pricing?", "what did we cover
+  on graphs?", "compare the two lectures on trees"). Those don't match one
+  passage. The questions so far name a thing a passage mentions, so they can't
+  show whether cards help here. Cards also rank a lecture whose passages are not
+  indexed yet.
+- **So the test comes first, and nothing is lost by waiting:** Phase 4's schema
+  keeps `index_card` and `index_card_embedding` as designed. If the tests say
+  drop them, a later migration removes two columns, and Phase 5 doesn't write
+  them.
+
+**Tests before deciding** (all on the evaluation's tools; none needs the app):
+
+1. A new questions file of about 15 questions that the current settings have not
+   seen, half of them wide (which lecture, what was covered, compare topics) and
+   half remarks. It is a new held-out set, since the old one has been used once.
+2. A `passages only` strategy, so the comparison doesn't depend on a weight of
+   1,000 standing in for it.
+3. Run `cards+passages` and `passages only` on the new file once each, at 120,000
+   and 60,000, with the settings already fixed.
+4. More lectures if they are easy to find, above all from other subjects and with
+   some pairs on near-identical topics, to see that the 7–11 point gap between
+   tuning and held-out doesn't grow. A Japanese lecture is left out for now.
+
+**Rule:** drop the cards if `passages only` matches `cards+passages` on the new
+set, wide questions included (within one question). Keep them if it loses on the
+wide ones. Record the numbers here either way, and update decisions 3 and 11
+and the open questions to match.
 
 ## Phase 4: database
 

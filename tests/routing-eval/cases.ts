@@ -75,12 +75,21 @@ export function caseProblems(library: readonly Lecture[], questions: readonly Qu
   return problems;
 }
 
-/** Reads `library/` and `questions.json` from `dir`, and refuses cases with mistakes. */
-export function readCases(dir: string): { library: Lecture[]; questions: Question[] } {
+/** The questions of a run: `questions.json`, or another file of the cases' folder, such as the held-out set. */
+export const DEFAULT_QUESTIONS = "questions.json";
+
+/** Rejects a path, so a file name can't reach outside the cases' folder. */
+function questionsFileName(file: string): string {
+  if (!/^[\w.-]+\.json$/.test(file) || file.startsWith(".")) throw new Error(`A questions file is a name like questions-heldout.json, not "${file}".`);
+  return file;
+}
+
+/** Reads `library/` and a questions file (`questions.json` unless one is given) from `dir`, and refuses cases with mistakes. */
+export function readCases(dir: string, file = DEFAULT_QUESTIONS): { library: Lecture[]; questions: Question[] } {
   const libraryDir = path.join(dir, "library");
-  const questionsFile = path.join(dir, "questions.json");
+  const questionsFile = path.join(dir, questionsFileName(file));
   if (!existsSync(libraryDir) || !existsSync(questionsFile)) {
-    throw new Error(`No library/ or questions.json in ${dir}. See tests/routing-eval/README.md.`);
+    throw new Error(`No library/ or ${file} in ${dir}. See tests/routing-eval/README.md.`);
   }
 
   const files = readdirSync(libraryDir);
@@ -97,7 +106,7 @@ export function readCases(dir: string): { library: Lecture[]; questions: Questio
   if (library.length === 0) throw new Error(`No transcripts in ${libraryDir}.`);
 
   const parsed = questionsSchema.safeParse(JSON.parse(readFileSync(questionsFile, "utf8")));
-  if (!parsed.success) throw new Error(`questions.json: ${parsed.error.message}`);
+  if (!parsed.success) throw new Error(`${file}: ${parsed.error.message}`);
 
   const problems = caseProblems(library, parsed.data);
   if (problems.length > 0) throw new Error(problems.join("\n"));

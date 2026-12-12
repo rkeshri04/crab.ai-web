@@ -60,7 +60,7 @@ describe("rankSources", () => {
       { id: "passage-only", card: null, passage: 0.1 },
       { id: "far", card: 0.9, passage: 0.9 },
     ]);
-    // Passages count 4 times: both 5/62, far 5/63, passage-only 4/61, card-only 1/61.
+    // Passages count 16 times: both 17/62, far 17/63, passage-only 16/61, card-only 1/61.
     expect(ranked).toEqual(["both", "far", "passage-only", "card-only"]);
   });
 

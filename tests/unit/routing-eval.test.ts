@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cutPassages } from "@/lib/chat-routing";
-import { caseProblems, parseLecture, questionsSchema, type Lecture, type Question } from "../routing-eval/cases";
-import { buildReport } from "../routing-eval/report";
+import { DEFAULT_QUESTIONS, caseProblems, parseLecture, questionsSchema, readCases, type Lecture, type Question } from "../routing-eval/cases";
+import { buildReport, reportFile } from "../routing-eval/report";
 import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";
 import { workersAiModel, type RoutingModel } from "../routing-eval/model";
 import { summaryLines } from "../routing-eval/report";
@@ -48,6 +48,48 @@ describe("cases", () => {
     expect(problems).toHaveLength(2);
     expect(problems[0]).toContain('no lecture named "chem"');
     expect(problems[1]).toContain("closed book");
+  });
+});
+
+describe("reading cases", () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+
+  function casesFolder() {
+    const dir = mkdtempSync(path.join(tmpdir(), "routing-cases-"));
+    folders.push(dir);
+    mkdirSync(path.join(dir, "library"));
+    writeFileSync(path.join(dir, "library", "a.txt"), "the exam is open book");
+    writeFileSync(path.join(dir, "library", "a.json"), JSON.stringify({ title: "A", date: "2026-01-01", language: "en" }));
+    const asks = (question: string) => JSON.stringify([{ question, kind: "topic", expected: [{ lecture: "a" }] }]);
+    writeFileSync(path.join(dir, "questions.json"), asks("tuning?"));
+    writeFileSync(path.join(dir, "questions-heldout.json"), asks("held out?"));
+    return dir;
+  }
+
+  it("reads the tuning questions, or the file it is asked for from the same library", () => {
+    const dir = casesFolder();
+    expect(readCases(dir).questions[0].question).toBe("tuning?");
+    expect(readCases(dir, DEFAULT_QUESTIONS).questions[0].question).toBe("tuning?");
+    const heldOut = readCases(dir, "questions-heldout.json");
+    expect(heldOut.questions[0].question).toBe("held out?");
+    expect(heldOut.library.map((l) => l.name)).toEqual(["a"]);
+  });
+
+  it("refuses a questions file that is missing, or a path that leaves the folder", () => {
+    const dir = casesFolder();
+    expect(() => readCases(dir, "questions-other.json")).toThrow("questions-other.json");
+    for (const file of ["../questions.json", "/etc/passwd", ".hidden.json", "questions.txt", "a/b.json"]) {
+      expect(() => readCases(dir, file)).toThrow("A questions file is a name");
+    }
+  });
+
+  it("names a report after its questions, so a held-out run keeps the tuning report", () => {
+    expect(reportFile("cards", "questions.json")).toBe("report-cards.md");
+    expect(reportFile("cards+passages", "questions-heldout.json")).toBe("report-cards+passages-heldout.md");
+    expect(reportFile("cards", "final.json")).toBe("report-cards-final.md");
   });
 });
 
@@ -212,7 +254,7 @@ describe("cards and passages", () => {
     expect(small.notes?.()).toEqual([
       expect.stringMatching(/^Characters embedded: \d+ per lecture \(its card\) and \d+ \(its \d+ passages\), 17 per question$/),
       "Passages: up to 500 weighted characters, 50 repeated",
-      "Fusion: passages count 4 times, rank constant 60",
+      "Fusion: passages count 16 times, rank constant 60",
     ]);
     expect(usual.notes?.()[1]).toBe("Passages: up to 1000 weighted characters, 200 repeated");
     const count = (notes?: string[]) => Number(notes?.[0].match(/its (\d+) passages/)?.[1]);

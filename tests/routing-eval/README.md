@@ -66,6 +66,22 @@ and ask what a student would ask, not what you know a strategy finds.
   without words counts as answered when the transcript is sent, even shortened.
   Words that aren't in the transcript stop the run, so check them first.
 
+### A held-out set
+
+Settings (passage size, weights, budgets) are tuned on `questions.json`. Judge
+the final choice on `questions-heldout.json`, which has the same format and
+library but questions nobody tuned against: write it first, then run it **once
+per candidate you mean to keep**, never to try settings. If you look at its
+misses and change something because of them, move those questions into
+`questions.json` and write new held-out ones.
+
+```bash
+ROUTING_EVAL_QUESTIONS=questions-heldout.json ROUTING_EVAL_STRATEGY=cards+passages pnpm eval:routing
+```
+
+Its report is `cases/report-<strategy>-heldout.md`, so it never overwrites a
+tuning report.
+
 A pass needs at least 20 questions. English lectures are enough; Japanese ones
 would show how the cards and ranking cope with it, but aren't required.
 
@@ -85,7 +101,7 @@ pnpm eval:routing
   the passage ranking then fuse by rank. It sends the lecture whole.
 - `ROUTING_EVAL_PASSAGE_SIZE` (weighted characters, 1000) and
   `ROUTING_EVAL_PASSAGE_OVERLAP` (200) try other cuts of `cards+passages`;
-  `ROUTING_EVAL_PASSAGE_WEIGHT` (4) and `ROUTING_EVAL_RANK_CONSTANT` (60) try
+  `ROUTING_EVAL_PASSAGE_WEIGHT` (16) and `ROUTING_EVAL_RANK_CONSTANT` (60) try
   other fusions of the card ranking and the passage ranking. These are all
   read at run time, so a rerun that only changes them needs no new embeddings
   when the cut is the same. Compare
@@ -98,6 +114,8 @@ pnpm eval:routing
   changed prompt, model or transcript asks again. Delete the folder to start over.
 - `ROUTING_EVAL_BUDGET=100000` lowers the budget from the app's 400,000 weighted
   characters, so a smaller library acts like a larger one.
+- `ROUTING_EVAL_QUESTIONS=questions-heldout.json` reads another questions file
+  of the cases' folder (a plain file name).
 - `ROUTING_EVAL_CASES=/some/folder` reads the cases from elsewhere.
 
 ## 4. Read the result
