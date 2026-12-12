@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { chatHistory, CHAT_HISTORY_MESSAGES } from "@/lib/chat-context";
 import { chatStreamHeaderLine } from "@/lib/chat-stream";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,7 @@ import { askChatWorker } from "@/server/ai";
 import { errorReply, readAiRequest, STREAM_HEADERS } from "@/server/ai-request";
 import { buildChatContext } from "@/server/chat-context";
 import { chatFailed, logChatError } from "@/server/chat-errors";
+import { indexMissingRecordings } from "@/server/recording-index";
 
 // Answers stream, so a long one can take minutes; the limit is for the whole response.
 export const maxDuration = 300;
@@ -74,6 +76,9 @@ export async function POST(request: Request) {
       await result.stream.cancel();
       return await giveUp(FAILED, 500);
     }
+
+    // Once the answer is sent, so indexing never competes with it for the worker.
+    after(() => indexMissingRecordings(supabase, user.id));
 
     const header = chatStreamHeaderLine({ token, context: context.context });
     return new Response(

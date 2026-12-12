@@ -11,7 +11,8 @@ a held-out set of 22 questions over a 20-lecture library at a budget of 120,000;
 at 60,000 it misses it narrowly ([results](#phase-3-results)). **Cards stay in
 the design for now** ([why](#keeping-cards-until-tested)); more tests decide
 whether they stay for good. Phase 4 (the database) is implemented and
-its database tests pass ([results](#phase-4-results)). Phases 5–6 are open. Answer the
+its database tests pass ([results](#phase-4-results)). Phase 5 (indexing) is
+implemented ([results](#phase-5-results)). Phase 6 is open. Answer the
 [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -46,8 +47,8 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 
 | Question | Needed before |
 | --- | --- |
-| Does writing an index card count against a usage limit (as summaries do), or is it free because it happens once per saved recording? | Phase 5 |
-| Recordings saved before indexing: index a few after each chat question, or when the recording is next opened? | Phase 5 |
+| ~~Does writing an index card count against a usage limit?~~ Decided in Phase 5: no ([why](#phase-5-results)). | Phase 5 |
+| ~~Recordings saved before indexing: when?~~ Decided in Phase 5: a few after each chat question ([why](#phase-5-results)). | Phase 5 |
 | Keep cards for good? | Before Phase 5 writes them in production. Until then they stay, as [decided below](#keeping-cards-until-tested). |
 
 ## Where we start
@@ -493,6 +494,30 @@ decides; the usage limit as decided.
 never fails the save); e2e with the AI stub taught `card` and `embed`.
 
 **Done when** those and the full verification pass.
+
+### Phase 5 results
+
+`src/lib/recording-index.ts` (passages, embed batches, vectors for the database),
+`src/server/recording-index.ts` (the job), `askCardWorker()` and
+`askEmbedWorker()` in `src/server/ai.ts`. `finalizeRecording` runs the job in its
+own `after()`; `/api/chat` runs the backfill. The AI stub of the e2e runs answers
+`card` and `embed` on a log of its own (`/__stub/index/requests`).
+
+- **Decided: no usage limit.** The index is written once per saved recording, so
+  the number of recordings bounds it, and a new metric would need a migration and
+  a plan setting. Revisit if the worker's cost shows otherwise.
+- **Decided: earlier recordings are indexed after chat questions**, up to 3 per
+  question, newest first, after the answer is sent. Chat is where an index pays
+  off, so the library fills in as it is used, and no request has to index it all.
+  Opening a recording doesn't index it.
+- All or nothing, as planned: any failure stores nothing, and the lecture ranks
+  last until a later try (decision 8). A recording that keeps failing costs one
+  of the 3 tries per question and no more.
+- Verified by unit tests only (the job's failure paths, batching, the stub's
+  shapes by hand). Not run: the e2e, and the job against the deployed worker and
+  database (both are deployed, but nothing has been indexed through them yet).
+- **The privacy page isn't changed yet** (Phase 6), but saving now sends passages
+  to be embedded. The worker and migration are already deployed; the app shouldn't be deployed without Phase 6's privacy text.
 
 ## Phase 6: the chat uses it
 

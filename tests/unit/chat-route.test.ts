@@ -14,6 +14,10 @@ const query = (table: string) => {
 };
 
 vi.mock("server-only", () => ({}));
+const after = vi.fn();
+vi.mock("next/server", async (original) => ({ ...(await original()), after }));
+const indexMissingRecordings = vi.fn();
+vi.mock("@/server/recording-index", () => ({ indexMissingRecordings }));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -237,6 +241,20 @@ describe("POST /api/chat", () => {
     expect((await ask()).status).toBe(500);
     expect(model).not.toHaveBeenCalled();
     expect(finished()).toEqual(released);
+  });
+
+  it("indexes earlier recordings only after an answer has started, so it never competes with the answer", async () => {
+    expect((await ask()).status).toBe(200);
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(indexMissingRecordings).not.toHaveBeenCalled();
+    await after.mock.calls[0][0]();
+    expect(indexMissingRecordings).toHaveBeenCalledWith(expect.anything(), USER);
+  });
+
+  it("indexes nothing when no answer starts", async () => {
+    model.mockResolvedValue(new Response("{}", { status: 429 }));
+    await ask();
+    expect(after).not.toHaveBeenCalled();
   });
 
   it("releases the claim when the worker fails", async () => {

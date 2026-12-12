@@ -173,9 +173,9 @@ describe("finalizeRecording and the scan", () => {
   const save = (timeZone?: string) => finalizeRecording({ recordingId: RECORDING, seconds: 60, chunks: [], timeZone });
   const runBackground = () => Promise.all(after.mock.calls.map(([job]) => job()));
 
-  it("scans after saving, apart from the summary", async () => {
+  it("scans after saving, apart from the summary and the index", async () => {
     expect(await save("Asia/Tokyo")).toEqual({ data: null });
-    expect(after).toHaveBeenCalledTimes(2);
+    expect(after).toHaveBeenCalledTimes(3);
     expect(rpc).not.toHaveBeenCalledWith("claim_planner_scan", expect.anything());
     await runBackground();
     expect(rpc).toHaveBeenCalledWith("claim_planner_scan", { p_recording_id: RECORDING });
@@ -193,6 +193,6 @@ describe("finalizeRecording and the scan", () => {
 
   it("leaves a recording unchecked rather than guess the time zone", async () => {
     expect(await save()).toEqual({ data: null });
-    expect(after).toHaveBeenCalledTimes(1);
+    expect(after).toHaveBeenCalledTimes(2);
   });
 });

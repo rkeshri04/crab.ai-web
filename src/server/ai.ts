@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { ChatSource } from "@/lib/chat-context";
+import { EMBED_DIMENSIONS } from "@/lib/recording-index";
 import type { ChatMessage } from "@/lib/validation";
 import type { UpcomingItem } from "../../workers/ai/scan-prompt.js";
 
@@ -126,6 +127,52 @@ export async function askScanWorker({
   const body = await new Response(result.stream).json().catch(() => null);
   const parsed = z.object({ response: z.string() }).safeParse(body);
   return parsed.success ? { answer: parsed.data.response } : { error: "The AI service sent no answer.", status: 502 };
+}
+
+/** The index card of a transcript (workers/ai/card-prompt.js), which the app only embeds. */
+export async function askCardWorker({
+  userId,
+  recordingId,
+  text,
+  fetchImpl,
+}: {
+  userId: string;
+  recordingId: string;
+  text: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ card: string } | { error: string; status: number }> {
+  const result = await callWorker(
+    userId,
+    { card: { text: text.slice(0, WORKER_TRANSCRIPT_CHARS) }, sessionId: recordingId },
+    { fetchImpl, stream: false },
+  );
+  if ("error" in result) return result;
+
+  const body = await new Response(result.stream).json().catch(() => null);
+  const parsed = z.object({ response: z.string().trim().min(1) }).safeParse(body);
+  return parsed.success ? { card: parsed.data.response } : { error: "The AI service sent no card.", status: 502 };
+}
+
+/**
+ * One vector for each text, in order. The caller keeps within the worker's
+ * limits (lib/recording-index `embedBatches`). A wrong count or size is an error:
+ * a vector against the wrong text would rank the wrong lecture.
+ */
+export async function askEmbedWorker({
+  userId,
+  texts,
+  fetchImpl,
+}: {
+  userId: string;
+  texts: string[];
+  fetchImpl?: typeof fetch;
+}): Promise<{ vectors: number[][] } | { error: string; status: number }> {
+  const result = await callWorker(userId, { embed: { texts } }, { fetchImpl, stream: false });
+  if ("error" in result) return result;
+
+  const body = await new Response(result.stream).json().catch(() => null);
+  const parsed = z.object({ vectors: z.array(z.array(z.number()).length(EMBED_DIMENSIONS)).length(texts.length) }).safeParse(body);
+  return parsed.success ? parsed.data : { error: "The AI service sent unusable vectors.", status: 502 };
 }
 
 /** `signal` and the timeout only cover the wait for the answer to start (all of it, when it doesn't stream). */

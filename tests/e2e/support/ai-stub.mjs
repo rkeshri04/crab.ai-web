@@ -12,6 +12,9 @@
 // log under /__stub/scan/ too. Until configured they find nothing, and each
 // configuration adds to what they find: specs run side by side, and the app drops
 // whatever the scanned lecture didn't say.
+// Indexing (bodies with `card` or `embed`) runs after every save and after chat
+// questions, so it has its own log, GET /__stub/index/requests, and always works:
+// a card is a fixed line and a vector is as long as the database stores.
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
 
@@ -23,6 +26,9 @@ const channel = () => ({ config: { status: 200, reply: "Stub reply" }, requests:
 const recording = channel();
 const chat = channel();
 const scan = channel();
+const index = channel();
+/** The size of a stored vector (src/lib/recording-index EMBED_DIMENSIONS). */
+const VECTOR_SIZE = 1024;
 scan.config.reply = JSON.stringify({ items: [], hints: [] });
 /** Ends the answers being held back. */
 let held = [];
@@ -54,9 +60,9 @@ function send(res, status, body) {
 createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/__stub/health") return send(res, 200, { ok: true });
-    const control = /^\/__stub\/(chat\/|scan\/)?(config|requests|release)$/.exec(req.url ?? "");
+    const control = /^\/__stub\/(chat\/|scan\/|index\/)?(config|requests|release)$/.exec(req.url ?? "");
     if (control) {
-      const target = control[1] === "chat/" ? chat : control[1] === "scan/" ? scan : recording;
+      const target = { "chat/": chat, "scan/": scan, "index/": index }[control[1]] ?? recording;
       if (req.method === "GET" && control[2] === "requests") return send(res, 200, target.requests);
       if (req.method === "POST" && control[2] === "release") {
         release();
@@ -83,6 +89,13 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== `Bearer ${secret}`) return send(res, 401, { error: "Unauthorized" });
 
     const body = await readJson(req);
+    if (body?.card || body?.embed) {
+      index.requests.push({ userId: req.headers["x-crab-user-id"], ...body });
+      if (body.card) return send(res, 200, { response: "Topic: stubbed lecture" });
+      // Different texts get different vectors, as a real model's would.
+      const vectors = body.embed.texts.map((text) => Array.from({ length: VECTOR_SIZE }, (_, i) => Math.sin(i + text.length) / 10));
+      return send(res, 200, { vectors });
+    }
     const { config, requests } = Array.isArray(body?.sources) ? chat : body?.scan ? scan : recording;
     requests.push({ userId: req.headers["x-crab-user-id"], ...body });
     if (config.status !== 200) return send(res, config.status, { error: "stubbed failure" });
