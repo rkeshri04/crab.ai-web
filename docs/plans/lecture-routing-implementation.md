@@ -1,11 +1,15 @@
 # Plan: Choosing the lectures a chat question sends
 
-Status: **in progress**. [Phase 1](#phase-1-evaluation-and-baseline) is
-implemented; its baseline hasn't been run on a real library yet.
-[Phase 2](#phase-2-index-cards-and-ranking-offline) is implemented and was run
-once on a two-lecture library ([results](#phase-2-results)), which is a smoke
-test and not a verdict on the bar. Phases 3–6 are open. Answer the [open questions](#open-questions) before the phase each one
-names.
+Status: **in progress**. Phases 1–3 (the offline work) are implemented.
+[Phase 1](#phase-1-evaluation-and-baseline)'s baseline has run on a real
+library. [Phase 2](#phase-2-index-cards-and-ranking-offline) was a smoke test on
+two lectures ([results](#phase-2-results)). [Phase 3](#phase-3-passages-offline)
+ran on an eight-lecture library ([results](#phase-3-results)): it passes the
+bar, and passages beat cards alone on remarks a card can't hold, with passages
+of 1,000 weighted characters and a vote four times a card's. That setting was
+chosen on the questions it is judged on, so it should be checked on new ones
+before it is relied on. Phases 4–6 are open. Answer the
+[open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
 recordings sends the lectures the question is about, **whole**, instead of the
@@ -25,7 +29,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | 1 | What the model reads | Whole transcripts of the chosen lectures. A single transcript too long for its share is still cut at its start and end, as today. A passage is **never** sent on its own. |
 | 2 | When choosing applies | Only for a question without mentions whose scope doesn't fit the budget. When everything fits, nothing changes. Mentions still mean exactly those lectures. |
 | 3 | How a lecture is found | Two ways, and either one brings it in: its **index card** (a short description written when it is saved) and its **passages** (pieces of its transcript). |
-| 4 | Combining the two | Reciprocal rank fusion of the two rankings: it uses ranks only, so the two kinds of score never need to be compared. |
+| 4 | Combining the two | Weighted reciprocal rank fusion of the two rankings (passages count four times a card): it uses ranks only, so the two kinds of score never need to be compared. |
 | 5 | Filling the budget | Lectures in rank order, whole, while they fit. The rest give way to a summary or a catalog line, as today. The chosen ones are still sent oldest first. A lecture that doesn't fit is never shortened to make room, and smaller ones after it still go in. Only the first choice is shortened, and only when it alone is longer than the budget; it may use the room kept for summaries. |
 | 6 | Follow-ups | The ranking reads the question together with the previous question in the chat. The lectures the previous answer used come first, up to half the budget, so "what about the second one?" keeps its lectures and the cached prompt prefix. |
 | 7 | When ranking can't run | When the question's embedding fails or nothing is indexed yet, the chat falls back to today's newest-first choice. Ranking never makes a question fail. |
@@ -41,7 +45,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | --- | --- |
 | Does writing an index card count against a usage limit (as summaries do), or is it free because it happens once per saved recording? | Phase 5 |
 | Recordings saved before indexing: index a few after each chat question, or when the recording is next opened? | Phase 5 |
-| If cards alone reach the bar in Phase 2, skip passages (Phase 3) and their storage? | After Phase 2's numbers. The smoke test says no: cards missed details a card can't hold ([results](#phase-2-results)). A larger library should confirm it. |
+| If cards alone reach the bar, skip passages (Phase 3) and their storage? | Before Phase 4. Cards alone do on questions that name their subject, but not on remarks a card can't hold: 88% of those against 100% with passages ([results](#phase-3-results)). Passages cost about 60 times a card to embed and store about 100 KB per lecture. Decide whether that is worth it after a rerun on questions written after the setting was chosen. |
 
 ## Where we start
 
@@ -66,12 +70,12 @@ Also said: lab report due Friday; the midterm moves to October 19; open-book exa
 ```
 
 A card has to stay short, so some side remarks won't make it in. Passages cover
-those: the transcript is cut into overlapping pieces of about 2,000 weighted
+those: the transcript is cut into overlapping pieces of about 1,000 weighted
 characters, each piece is embedded, and a piece that matches the question votes
 for its lecture. The vote brings in the **whole** lecture.
 
 A question is ranked against both lists. Each lecture's best card rank and best
-passage rank are fused (`1 / (60 + rank)`, summed), which is a pure helper
+passage rank are fused (`weight / (60 + rank)`, summed, passages weighing 4), which is a pure helper
 (`src/lib/chat-routing.ts`).
 
 ### A question
@@ -97,8 +101,8 @@ passage rank are fused (`1 / (60 + rank)`, summed), which is a pure helper
 
 - Saving a recording again clears its index, as it clears the summary. Deleting
   it removes the index.
-- `halfvec` keeps a vector at 2 KB. An English hour is about 25 passages, so
-  about 50 KB per lecture and 50 MB per thousand lectures.
+- `halfvec` keeps a vector at 2 KB. An English hour is about 50 passages, so
+  about 100 KB per lecture and 100 MB per thousand lectures.
 - At first, no approximate index: an exact search over one user's rows is
   accurate and should be fast enough. Measure it before adding HNSW.
 - A user can store invented vectors for their own recordings. That only changes
@@ -218,13 +222,110 @@ and embeddings are kept in `cases/.cache/`, so Phase 3 reuses them.
 
 ## Phase 3: passages, offline
 
-The `cards+passages` strategy; passage size and overlap chosen by the
-evaluation.
+The `cards+passages` strategy (`tests/routing-eval/strategies.ts`): the cards of
+Phase 2 plus every lecture's passages, embedded once and cached, with each
+lecture's nearest passage as its passage distance. The evaluation chose the
+settings, which are `PASSAGE_SIZE` (1,000), `PASSAGE_OVERLAP` (200) and
+`PASSAGE_WEIGHT` (4) in `src/lib/chat-routing.ts`. `ROUTING_EVAL_PASSAGE_SIZE`,
+`_PASSAGE_OVERLAP`, `_PASSAGE_WEIGHT` and `_RANK_CONSTANT` try others. The report
+adds the characters embedded per lecture for the passages.
 
 **Tests:** passage cutting for English and Japanese, a vote bringing in a whole
 lecture.
 
 **Done when** `report-cards+passages.md` passes the bar.
+
+### Phase 3 results
+
+**Summary.** `cards+passages` passes the bar at a budget of 120,000. Against
+`cards` alone it answers more questions at every budget tried, by up to 15
+points on detail questions as the budget shrinks, because a remark made in
+passing is in a passage but not in a card. The setting that did best is 1,000
+weighted characters per passage, 200 repeated, and a passage ranking that counts
+four times a card ranking. It costs about 42,000 weighted characters embedded per
+lecture, against 726 for a card.
+
+**Library.** The two APUSH lectures and six MIT 7.012 lectures (genetics 1 and 2,
+gene regulation, cancer, immunology 1, nervous system 1): 270,000 characters, all
+English. Questions came in two rounds, each written before its runs: 29 (18
+detail) that name their subject, then 8 more detail questions about remarks with
+no hint in the lecture's topic, 37 in all. Only one lecture has a stored summary,
+so `today`'s numbers are lower than the app's would be.
+
+**Round 1: questions that name their subject.**
+
+| Budget | Strategy | Topic | Detail |
+| --- | --- | --- | --- |
+| 120,000 (2.2×) | `today` | 91% | 44% |
+| 120,000 | `cards` | 100% | 100% |
+| 120,000 | `cards+passages`, 1000 / 2000 / 3000 | 100% | 100% |
+| 60,000 (4.5×) | `cards` and `cards+passages` | 82% | 100% |
+
+A card ranks the right lecture first when the question names its topic, so
+`cards` and `cards+passages` send the same lectures and passages add nothing.
+`today` loses details by shortening lectures. (One question, about Mendel, was
+reworded after this round; see round 2.)
+
+**Round 2: all 37 questions.** Passages are 1,000 with weight 4.
+
+| Budget | Strategy | Topic | Detail |
+| --- | --- | --- | --- |
+| 60,000 | `today` | 82% | 15% |
+| 120,000 (2.2×) | `cards` | 100% | 92% |
+| 120,000 | `cards+passages` | 100% | 100% |
+| 60,000 (4.5×) | `cards` | 82% | 88% |
+| 60,000 | `cards+passages` | 91% | 100% |
+| 45,000 (6×) | `cards` | 73% | 77% |
+| 45,000 | `cards+passages` | 82% | 92% |
+
+Settings tried at 60,000, with the Mendel question as it was first worded:
+
+| Strategy | Detail | Missed |
+| --- | --- | --- |
+| `cards` | 88% | dogs at a veterinary hospital, a grandfather's cold, "2.96 to one" |
+| `cards+passages`, 2000, equal weights | 92% | dogs, "2.96 to one" |
+| `cards+passages`, 2000, weight 4 | 96% | dogs |
+| `cards+passages`, **1000, weight 4** | **100%** | none |
+
+**Findings**
+
+- **Passages help as soon as the remark isn't in the card.** The grandfather
+  question is answered only with passages. Passage size and weight made no
+  difference to round 1, where cards were enough.
+- **Equal rank weights threw away a right answer.** For "2.96 to one" the
+  passages ranked the right lecture first, but the cards ranked a near-identical
+  lecture first, and two middling votes beat one nearest vote. Ranks at constant
+  60 differ by almost nothing, so only a weight of 4 or more lets a first place
+  win. The rank constant (60 or 10) made no difference.
+- **Passages of 1,000 beat 2,000.** A sentence about dogs inside a long passage
+  about smoking was diluted at 2,000. 1,000 costs about 12% more to embed
+  (41,800 against 37,200 weighted characters per lecture, the card's 726 on top).
+- **1,000 with weight 4 was never worse** in nine runs: at budgets of 120,000,
+  60,000 and 45,000 it answered 100%, 100% and 92% of detail questions, against
+  96%, 92% and 88% for 2,000 with equal weights.
+- **One Mendel question was ambiguous.** "Why did Mendel's pea experiments give
+  clean ratios?" fits two lectures that both cover Mendel. It was reworded to
+  need genetics 1 only ("How did Mendel set up his pea crosses?"); passages then
+  answer it and cards don't.
+- **What is still missed is the budget, not the ranking.** At 60,000 it is one
+  question: Mendel's ratios against gene mapping, which needs two lectures that
+  exceed the budget together (decision 1). At 45,000 passages also miss the
+  Columbian exchange (two lectures) and two remarks in lectures that were
+  `shortened` because the lecture alone fills the budget (decision 5).
+- **An embedding call is capped by tokens.** 100 passages of 3,000 characters in
+  one call exceeded the model's 60,000-token limit. The evaluation now caps a call
+  at 100,000 characters. The worker's own cap (200,000) is probably too high,
+  above all for Japanese, and is to be revisited in Phase 5.
+
+**Limits of this evidence**
+
+- 37 questions on one library. The settings were chosen on the same questions
+  they are judged on, so the numbers favour them. Check on questions written
+  after the choice.
+- English only. Japanese passages weigh four times as much, so a 1,000 cut holds
+  a quarter of the characters, and the model hasn't been tried on them.
+- The library is eight lectures. Exact ranking over a thousand lectures per user
+  is untested (see "To verify").
 
 ## Phase 4: database
 

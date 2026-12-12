@@ -2,12 +2,13 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cutPassages } from "@/lib/chat-routing";
 import { caseProblems, parseLecture, questionsSchema, type Lecture, type Question } from "../routing-eval/cases";
 import { buildReport } from "../routing-eval/report";
 import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";
 import { workersAiModel, type RoutingModel } from "../routing-eval/model";
 import { summaryLines } from "../routing-eval/report";
-import { cards, chatSources, chatTexts, today } from "../routing-eval/strategies";
+import { STRATEGIES, cards, cardsAndPassages, chatSources, chatTexts, today } from "../routing-eval/strategies";
 
 const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 
@@ -157,6 +158,90 @@ describe("cards", () => {
   });
 });
 
+/** Like fakeModel, with a third topic that only a passage can hold: a card is read from a transcript's first 20 characters. */
+function passageModel() {
+  return {
+    card: vi.fn(async (text: string) => `Topic: ${text.slice(0, 20)}`),
+    embed: vi.fn(async (texts: readonly string[]) =>
+      texts.map((t) => [t.includes("alpha") ? 1 : 0, t.includes("beta") ? 1 : 0, t.includes("gamma") ? 1 : 0, 0.01]),
+    ),
+  } satisfies RoutingModel;
+}
+
+describe("cards and passages", () => {
+  // The card of every lecture is equally far from the question; only one passage of "old" is near it.
+  const library = [
+    lecture("old", `alpha ${filler(14_000)} the gamma remark ${filler(14_000)}`),
+    ...[1, 2].map((i) => lecture(`new-${i}`, `beta ${filler(30_000)}`, { date: day(i) })),
+  ];
+  const aside = question({ kind: "detail", question: "the gamma remark?", expected: [{ lecture: "old", match: ["gamma remark"] }] });
+
+  it("lets a passage bring in a whole lecture its card ranks last", async () => {
+    const byCard = await cards(library, passageModel()).choose(aside, 80_000);
+    expect(byCard.map((s) => s.lecture)).not.toContain("old");
+    expect(scoreQuestion(aside, byCard).answered).toBe(false);
+
+    const sent = await cardsAndPassages(library, passageModel()).choose(aside, 80_000);
+    expect(sent.find((s) => s.lecture === "old")?.how).toBe("whole");
+    expect(scoreQuestion(aside, sent).answered).toBe(true);
+  });
+
+  it("embeds the cards and passages once, in one call, and each question alone", async () => {
+    const model = passageModel();
+    const strategy = cardsAndPassages(library, model);
+    expect(model.embed).not.toHaveBeenCalled();
+
+    await strategy.choose(aside, 80_000);
+    await strategy.choose(aside, 80_000);
+    expect(model.card).toHaveBeenCalledTimes(library.length);
+    const passages = library.reduce((sum, l) => sum + cutPassages(l.transcript).length, 0);
+    expect(model.embed.mock.calls.map(([texts]) => texts.length)).toEqual([library.length + passages, 1, 1]);
+  });
+
+  it("sends the same as today when the library fits the budget", async () => {
+    const [chosen, newest] = [await cardsAndPassages(library, passageModel()).choose(aside, 400_000), await today(library).choose(aside, 400_000)];
+    expect(chosen.map((s) => [s.lecture, s.how, s.text])).toEqual(newest.map((s) => [s.lecture, s.how, s.text]));
+  });
+
+  it("takes the size and overlap of passages it is given, and reports what it embedded", async () => {
+    const small = cardsAndPassages(library, passageModel(), { size: 500, overlap: 50 });
+    const usual = cardsAndPassages(library, passageModel());
+    await small.choose(aside, 80_000);
+    await usual.choose(aside, 80_000);
+
+    expect(small.notes?.()).toEqual([
+      expect.stringMatching(/^Characters embedded: \d+ per lecture \(its card\) and \d+ \(its \d+ passages\), 17 per question$/),
+      "Passages: up to 500 weighted characters, 50 repeated",
+      "Fusion: passages count 4 times, rank constant 60",
+    ]);
+    expect(usual.notes?.()[1]).toBe("Passages: up to 1000 weighted characters, 200 repeated");
+    const count = (notes?: string[]) => Number(notes?.[0].match(/its (\d+) passages/)?.[1]);
+    expect(count(small.notes?.())).toBeGreaterThan(count(usual.notes?.()));
+  });
+
+  const folders: string[] = [];
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("is run by name, with passages cut as the environment says", () => {
+    const casesDir = mkdtempSync(path.join(tmpdir(), "routing-strategy-"));
+    folders.push(casesDir);
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "account");
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "token");
+
+    expect(STRATEGIES["cards+passages"](library, { casesDir }).name).toBe("cards+passages");
+    vi.stubEnv("ROUTING_EVAL_PASSAGE_SIZE", "many");
+    expect(() => STRATEGIES["cards+passages"](library, { casesDir })).toThrow("ROUTING_EVAL_PASSAGE_SIZE");
+    vi.stubEnv("ROUTING_EVAL_PASSAGE_SIZE", "");
+    vi.stubEnv("ROUTING_EVAL_PASSAGE_WEIGHT", "heavy");
+    expect(() => STRATEGIES["cards+passages"](library, { casesDir })).toThrow("ROUTING_EVAL_PASSAGE_WEIGHT");
+    vi.unstubAllEnvs();
+    expect(() => STRATEGIES["cards+passages"](library, { casesDir })).toThrow("CLOUDFLARE_ACCOUNT_ID");
+  });
+});
+
 describe("the model's answers", () => {
   let dir: string | undefined;
   afterEach(() => {
@@ -208,6 +293,15 @@ describe("the model's answers", () => {
     const batches = fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text.length);
     expect(batches).toEqual([5, 100, 45]);
     expect(readdirSync(cache)).toHaveLength(150);
+  });
+
+  it("keeps a call under 100,000 characters, as the model's token limit needs", async () => {
+    const fetchImpl = workersAi();
+    const texts = Array.from({ length: 60 }, (_, i) => `${i}`.padEnd(3_000, "x"));
+    expect(await modelWith(fetchImpl).embed(texts)).toHaveLength(60);
+
+    const batches = fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text.length);
+    expect(batches).toEqual([33, 27]);
   });
 
   it("stops the run when Workers AI refuses or sends something unusable", async () => {

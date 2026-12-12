@@ -12,6 +12,12 @@ import type { ChatAnswerContext } from "@/lib/validation";
 export const RANK_CONSTANT = 60;
 /** The part of the budget the previous answer's lectures may keep, so a follow-up keeps its cached prompt prefix. */
 export const FOLLOW_UP_FRACTION = 0.5;
+/**
+ * How much more the passage ranking counts than the card ranking. A passage that
+ * is nearest the question is the lecture's best evidence for a remark made in
+ * passing, which a card can't hold, so one weak card vote must not outweigh it.
+ */
+export const PASSAGE_WEIGHT = 4;
 /** How much the previous question counts beside the new one when the two are read together. */
 export const PREVIOUS_QUESTION_WEIGHT = 0.5;
 
@@ -35,22 +41,31 @@ function nearestFirst(distances: readonly SourceDistance[], pick: (d: SourceDist
   return [...best].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([id]) => id);
 }
 
+/** How the rankings are merged. */
+export interface FusionOptions {
+  /** How much each ranking counts, in the order given; 1 for one that isn't listed. */
+  weights?: readonly number[];
+  /** Added to a rank before it is inverted: the larger it is, the less a first place beats a second. */
+  constant?: number;
+}
+
 /**
- * Merges rankings, each best first, into one. A lecture scores `1 / (60 + rank)`
+ * Merges rankings, each best first, into one. A lecture scores `weight / (60 + rank)`
  * in every list it is in, and the scores add up. Only ranks count, so the
  * lists' own scores (here, two kinds of distance) are never compared.
  */
-export function fuseRankings(rankings: readonly (readonly string[])[]): string[] {
+export function fuseRankings(rankings: readonly (readonly string[])[], { weights = [], constant = RANK_CONSTANT }: FusionOptions = {}): string[] {
   const scores = new Map<string, number>();
-  for (const ranking of rankings) {
-    ranking.forEach((id, i) => scores.set(id, (scores.get(id) ?? 0) + 1 / (RANK_CONSTANT + i + 1)));
-  }
+  rankings.forEach((ranking, list) => {
+    const weight = weights[list] ?? 1;
+    ranking.forEach((id, i) => scores.set(id, (scores.get(id) ?? 0) + weight / (constant + i + 1)));
+  });
   return [...scores].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id);
 }
 
-/** Recordings with a card or passages, most likely to hold the answer first. */
-export function rankSources(distances: readonly SourceDistance[]): string[] {
-  return fuseRankings([nearestFirst(distances, (d) => d.card), nearestFirst(distances, (d) => d.passage)]);
+/** Recordings with a card or passages, most likely to hold the answer first. Passages count `PASSAGE_WEIGHT` times as much as cards. */
+export function rankSources(distances: readonly SourceDistance[], { weights = [1, PASSAGE_WEIGHT], constant }: FusionOptions = {}): string[] {
+  return fuseRankings([nearestFirst(distances, (d) => d.card), nearestFirst(distances, (d) => d.passage)], { weights, constant });
 }
 
 /** The recordings the previous answer used, in the order it numbered them. */
@@ -143,8 +158,13 @@ export interface Passage {
   text: string;
 }
 
-/** About 2,000 weighted characters is some 500 tokens: enough for one thing said at length, small enough to stay specific. */
-export const PASSAGE_SIZE = 2_000;
+/**
+ * About 1,000 weighted characters is some 250 tokens: one remark among a few
+ * sentences. Longer passages dilute a remark made in passing into the topic
+ * around it (2,000 missed a sentence about dogs in a lecture on smoking, 1,000
+ * didn't), and 1,000 costs about 12% more to embed.
+ */
+export const PASSAGE_SIZE = 1_000;
 /** What one passage repeats of the one before, so a remark cut in two is whole in one of them. */
 export const PASSAGE_OVERLAP = 200;
 /** A break is looked for in the last fifth of a passage. */

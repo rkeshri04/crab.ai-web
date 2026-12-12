@@ -15,6 +15,11 @@ export const CARD_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const EMBED_MODEL = "@cf/baai/bge-m3";
 /** The worker's limit on texts in one call. */
 const EMBED_BATCH = 100;
+/**
+ * Characters in one call. The model takes 60,000 tokens in a call and refuses more (a call of 100 passages
+ * of 3,000 characters did), so a call stays at about half what the worker's own limit would let through.
+ */
+const EMBED_BATCH_CHARS = 100_000;
 
 export interface RoutingModel {
   /** The index card of a transcript. */
@@ -27,6 +32,21 @@ export interface RoutingModel {
 export const cacheDir = (casesDir: string) => path.join(casesDir, ".cache");
 
 const keyOf = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** Splits texts into calls of at most EMBED_BATCH texts and EMBED_BATCH_CHARS characters, keeping their order. */
+function embedBatches(asked: readonly (readonly [string, string])[]): (readonly [string, string])[][] {
+  const batches: (readonly [string, string])[][] = [];
+  let chars = 0;
+  for (const entry of asked) {
+    const last = batches.at(-1);
+    if (!last || last.length >= EMBED_BATCH || chars + entry[1].length > EMBED_BATCH_CHARS) {
+      batches.push([entry]);
+      chars = 0;
+    } else last.push(entry);
+    chars += entry[1].length;
+  }
+  return batches;
+}
 
 const isVector = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.every(Number.isFinite);
 
@@ -86,9 +106,7 @@ export function workersAiModel({
         else missing.set(key, texts[i]);
       });
 
-      const asked = [...missing];
-      for (let i = 0; i < asked.length; i += EMBED_BATCH) {
-        const batch = asked.slice(i, i + EMBED_BATCH);
+      for (const batch of embedBatches([...missing])) {
         const result = (await run(EMBED_MODEL, { text: batch.map(([, text]) => text) })) as { data?: unknown };
         const data = result?.data;
         if (!Array.isArray(data) || data.length !== batch.length || !data.every(isVector)) {

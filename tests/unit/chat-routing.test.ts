@@ -33,6 +33,18 @@ describe("fuseRankings", () => {
     expect(fuseRankings([["a", "b"], ["x", "b"]])).toEqual(["b", "a", "x"]);
   });
 
+  it("counts a list as many times as its weight says", () => {
+    // Opposite lists tie, and ties go by id.
+    expect(fuseRankings([["b", "a"], ["a", "b"]])).toEqual(["a", "b"]);
+    expect(fuseRankings([["b", "a"], ["a", "b"]], { weights: [3, 1] })).toEqual(["b", "a"]);
+    expect(fuseRankings([["a", "b"], ["b", "a"]], { weights: [1, 3] })).toEqual(["b", "a"]);
+  });
+
+  it("reads the constant it is given: with none, a second place in two lists only ties a first in one", () => {
+    expect(fuseRankings([["a", "b"], ["x", "b"]])).toEqual(["b", "a", "x"]);
+    expect(fuseRankings([["a", "b"], ["x", "b"]], { constant: 0 })).toEqual(["a", "b", "x"]);
+  });
+
   it("keeps a lecture only one list knows, and breaks ties by id", () => {
     expect(fuseRankings([["b"], ["a"]])).toEqual(["a", "b"]);
     expect(fuseRankings([["a"], []])).toEqual(["a"]);
@@ -48,8 +60,19 @@ describe("rankSources", () => {
       { id: "passage-only", card: null, passage: 0.1 },
       { id: "far", card: 0.9, passage: 0.9 },
     ]);
-    // both: 1/62 + 1/62; card-only and passage-only: 1/61 each; far: 1/63 + 1/63.
-    expect(ranked).toEqual(["both", "far", "card-only", "passage-only"]);
+    // Passages count 4 times: both 5/62, far 5/63, passage-only 4/61, card-only 1/61.
+    expect(ranked).toEqual(["both", "far", "passage-only", "card-only"]);
+  });
+
+  it("lets the nearest passage outvote a card that ranks another lecture first", () => {
+    // The remark sits in "later", whose card is five places down; "earlier" is first on cards and second on passages.
+    const distances = [
+      { id: "earlier", card: 0.1, passage: 0.4 },
+      { id: "later", card: 0.5, passage: 0.1 },
+      ...["c", "d", "e"].map((id, i) => ({ id, card: 0.2 + i * 0.1, passage: 0.9 })),
+    ];
+    expect(rankSources(distances, { weights: [1, 1] })[0]).toBe("earlier");
+    expect(rankSources(distances)[0]).toBe("later");
   });
 
   it("leaves out recordings with no index, and ignores distances that aren't numbers", () => {
@@ -163,7 +186,7 @@ describe("cutPassages", () => {
     const text = "これは講義の一部です。".repeat(400);
     const passages = cutPassages(text);
     for (const p of passages) expect(weightedLength(p.text)).toBeLessThanOrEqual(PASSAGE_SIZE);
-    for (const p of passages.slice(0, -1)) expect(Array.from(p.text).length).toBeGreaterThan(400);
+    for (const p of passages.slice(0, -1)) expect(Array.from(p.text).length).toBeGreaterThan(PASSAGE_SIZE / 4 - 50);
     // With no spaces, a passage is cut where its size ends, and still covers everything.
     expect(passages.at(-1)!.start + Array.from(passages.at(-1)!.text).length).toBe(Array.from(text).length);
     expect(passages.map((p) => p.start)).toEqual([...passages.map((p) => p.start)].sort((a, b) => a - b));
