@@ -10,5 +10,5 @@ export function RecordingBreadcrumbs({ recordingId }: { recordingId: string }) {
   const { recordings, folderTree } = useUserData();
   const folderId = folderOfRecording(folderTree, recordings, recordingId);
 
-  return <FolderBreadcrumbs key={folderId ?? "home"} path={pathTo(folderTree, folderId)} linkLast className="mb-4" />;
+  return <FolderBreadcrumbs key={folderId ?? "home"} path={pathTo(folderTree, folderId)} recordingId={recordingId} className="mb-4" />;
 }

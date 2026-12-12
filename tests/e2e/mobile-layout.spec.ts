@@ -59,12 +59,19 @@ test("a deeply nested folder fits the screen, and the menu leads to it", async (
   await page.goto(`/f/${ids.dana.chain[9]}`);
   const main = page.getByRole("main");
   const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: deepFolderName(9) })).toBeVisible();
+  await expect(crumbs.getByRole("button", { name: deepFolderName(9) })).toBeVisible();
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBe(390);
   await crumbs.getByRole("button", { name: "Show the full path" }).click();
-  await expect(crumbs.getByRole("link", { name: deepFolderName(2) })).toBeVisible();
+  await expect(crumbs.getByRole("button", { name: deepFolderName(2) })).toBeVisible();
   expect(await width()).toBe(390);
+
+  // A folder in a crumb's menu opens in place.
+  await crumbs.getByRole("button", { name: deepFolderName(2) }).click();
+  await page.getByRole("menuitem", { name: deepFolderName(3) }).click();
+  await expect(page.getByRole("menuitem", { name: `Open ${deepFolderName(3)}` })).toBeVisible();
+  expect(await width()).toBe(390);
+  await page.keyboard.press("Escape");
 
   // The folders leading to the open one are expanded.
   await page.getByRole("button", { name: "Open menu" }).click();

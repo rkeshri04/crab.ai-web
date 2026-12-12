@@ -10,6 +10,16 @@ const folderCard = (page: Page, name: string) => main(page).getByRole("list", { 
 const breadcrumbs = (page: Page) => main(page).getByRole("navigation", { name: "Breadcrumb" });
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
+/** Goes to a crumb's folder through its menu. */
+async function openCrumb(page: Page, name: string) {
+  // The loading page gives way to the real one, which closes a menu opened on it.
+  await expect(main(page).getByText("Loading transcript...")).toHaveCount(0);
+  const newFolder = main(page).getByRole("button", { name: "New Folder" });
+  if (await newFolder.count()) await expect(newFolder).toBeEnabled();
+  await breadcrumbs(page).getByRole("button", { name, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Open ${name}`, exact: true }).click();
+}
+
 /** Creates a folder inside the one being shown. */
 async function createFolder(page: Page, name: string) {
   await main(page).getByRole("button", { name: "New Folder" }).click();
@@ -77,10 +87,10 @@ test("subfolders can be created and moved around in; the URL keeps the place", a
   await expect(page).toHaveURL(subUrl);
   await expect(heading(page, "sub-a")).toBeVisible();
 
-  await breadcrumbs(page).getByRole("link", { name: top }).click();
+  await openCrumb(page, top);
   await expect(page).toHaveURL(topUrl);
   await expect(folderCard(page, "sub-a")).toContainText("1 folder");
-  await breadcrumbs(page).getByRole("link", { name: "Home" }).click();
+  await openCrumb(page, "Home");
   await expect(page).toHaveURL("/");
   await expect(folderCard(page, top)).toContainText("2 folders");
   await expect(folderCard(page, "sub-a")).toHaveCount(0);
@@ -142,7 +152,7 @@ test("a recording in no folder is listed at the top level and below the sidebar 
   await expect(main(page).locator(".cursor-pointer", { hasText: "Unfiled Note" })).toContainText("Home");
   await sidebarOf(page).getByRole("button", { name: "Unfiled Note", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Unfiled Note" })).toBeVisible();
-  await expect(breadcrumbs(page).getByRole("link")).toHaveText(["Home"]);
+  await expect(breadcrumbs(page).getByRole("button")).toHaveText(["Home"]);
 });
 
 test("recording card shows preview, date, duration and status", async ({ page }) => {
@@ -164,9 +174,19 @@ test("a recording has breadcrumbs to its folder", async ({ page }) => {
   await login(page, "alice");
   await main(page).getByText("Lab Safety").click();
   await expect(page.getByRole("heading", { name: "Lab Safety" })).toBeVisible();
-  // Unlike on a folder page, the last crumb is a link too: the page is inside that folder.
-  await expect(breadcrumbs(page).getByRole("link")).toHaveText(["Home", "Lectures", "Week 1", "Day 1"]);
-  await breadcrumbs(page).getByRole("link", { name: "Day 1" }).click();
+  // Unlike on a folder page, the last crumb is a menu too: the page is inside that folder.
+  await expect(breadcrumbs(page).getByRole("button")).toHaveText(["Home", "Lectures", "Week 1", "Day 1"]);
+  await breadcrumbs(page).getByRole("button", { name: "Day 1" }).click();
+  await expect(page.getByRole("menuitem", { name: "Lab Safety" })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+
+  // Subfolders open to the side, from the keyboard too.
+  await breadcrumbs(page).getByRole("button", { name: "Lectures" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Week 1" }).press("ArrowRight");
+  await expect(page.getByRole("menuitem", { name: "Open Week 1" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await openCrumb(page, "Day 1");
   await expect(page).toHaveURL(`/f/${ids.alice.day1}`);
 });
 

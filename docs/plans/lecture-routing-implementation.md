@@ -753,8 +753,9 @@ what they assert.
   are turned into numbers (embeddings) to find the lectures a question is about;
   the numbers are kept, not copies of the pieces, and go with the recording; a
   question without mentions that covers more lectures than fit is embedded too.
-- **`docs/agents/`:** `ai.md` (the index, choosing by the question, the worker's
-  shapes, the evaluation), `database.md` (the lecture index and the functions),
+- **`docs/agents/`:** `ai.md` (the worker's shapes), `chat.md` and
+  `lecture-routing.md` (the index, choosing by the question, the evaluation; split
+  from `ai.md`), `database.md` (the lecture index and the functions),
   `index.md` (source map). Rewritten in place, in the present tense, with no
   history. **`docs/architecture.md`:** the paragraph on the search index and the
   data model line lose the description of the lecture.
@@ -785,11 +786,15 @@ what they assert.
   the numbers are kept (not copies of the pieces, never sent with a question) and
   removed with the recording. The paragraph on the question's embedding is
   unchanged.
-- **Documents:** `docs/agents/ai.md` (ranking by nearest passage, the index job,
-  the worker's one routing shape `embed`, the evaluation's `passages` strategy,
-  what leaves the app) and `docs/architecture.md` (the search-index paragraph and
-  the data model line) have no cards. `database.md` and `index.md` already
-  matched the code and needed no change.
+- **Documents:** `docs/agents/ai.md` was split in three, with no cards in any of
+  them: `ai.md` (the worker and its one routing shape `embed`, the chat inside a
+  recording, summaries, what leaves the app), `chat.md` (the chat across
+  recordings) and `lecture-routing.md` (ranking by nearest passage, the index
+  job, the evaluation's `passages` strategy). `index.md` lists all three and the
+  links into `ai.md` from other files were pointed at their new places.
+  `docs/architecture.md` (the search-index paragraph and the data model line) has
+  no cards either. `database.md` already matched the code. Every path, function
+  name and link in the three files was checked against the code.
 - **Check 1:** `pnpm typecheck`, `pnpm lint` and `pnpm test` (1055) pass. `pnpm e2e`:
   219 passed, 2 skipped, 19 failed, all in `visual.spec.ts` (screens of
   signed-in pages, none of them the privacy page). The same test fails the same

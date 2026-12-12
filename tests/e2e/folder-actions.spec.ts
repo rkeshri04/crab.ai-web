@@ -304,7 +304,7 @@ test("deleting the folder of the open recording leaves for the folder above", as
   await login(page, "fern");
   await page.goto(`/r/${id}`);
   const crumbs = main(page).getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link")).toHaveText(["Home", parent, folder]);
+  await expect(crumbs.getByRole("button")).toHaveText(["Home", parent, folder]);
 
   await choose(sidebarOf(page), folder, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();

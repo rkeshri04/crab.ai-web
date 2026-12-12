@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import { CrumbMenu } from "@/components/folder/CrumbMenu";
 import type { Folder } from "@/lib/dashboard";
-import { folderHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 /** Longer paths show only the parent and the current folder after Home, until expanded. */
@@ -25,27 +24,27 @@ function Crumb({ children, first, className }: { children: ReactNode; first?: bo
 interface FolderBreadcrumbsProps {
   /** From the top level down to a folder (see pathTo). */
   path: readonly Folder[];
-  /** Set when the page is something inside the last folder, not the folder itself: its crumb is then a link too. */
-  linkLast?: boolean;
+  /** Set when the page is a recording inside the last folder, not the folder itself: its crumb is then a menu too. */
+  recordingId?: string;
   className?: string;
 }
 
 /**
- * "Home / … / parent / current". Give it a `key` per folder, so an expanded path
+ * "Home / … / parent / current", where each crumb but the open folder's opens a
+ * menu of what that folder holds. Give it a `key` per folder, so an expanded path
  * closes again on the next one.
  */
-export function FolderBreadcrumbs({ path, linkLast, className }: FolderBreadcrumbsProps) {
+export function FolderBreadcrumbs({ path, recordingId, className }: FolderBreadcrumbsProps) {
   const [expanded, setExpanded] = useState(false);
   const collapsed = !expanded && path.length > MAX_SHOWN;
   const shown = collapsed ? path.slice(-2) : path;
+  const here = { folderIds: new Set(path.map((folder) => folder.id)), recordingId };
 
   return (
     <nav aria-label="Breadcrumb" className={className}>
       <ol className={cn("flex items-center text-sm text-muted-foreground", expanded && "flex-wrap gap-y-1")}>
         <Crumb first className="shrink-0">
-          <Link href="/" className={linkClass}>
-            Home
-          </Link>
+          <CrumbMenu folder={null} here={here} className={linkClass} />
         </Crumb>
         {collapsed && (
           <Crumb className="shrink-0">
@@ -57,14 +56,12 @@ export function FolderBreadcrumbs({ path, linkLast, className }: FolderBreadcrum
         {shown.map((folder, index) => (
           // min-w-0 lets long names truncate instead of widening the page.
           <Crumb key={folder.id} className="min-w-0">
-            {index === shown.length - 1 && !linkLast ? (
+            {index === shown.length - 1 && recordingId === undefined ? (
               <span aria-current="page" title={folder.name} className="max-w-48 truncate font-medium text-foreground">
                 {folder.name}
               </span>
             ) : (
-              <Link href={folderHref(folder.id)} title={folder.name} className={cn(linkClass, "max-w-48 truncate")}>
-                {folder.name}
-              </Link>
+              <CrumbMenu folder={folder} here={here} className={linkClass} />
             )}
           </Crumb>
         ))}

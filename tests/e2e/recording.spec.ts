@@ -91,8 +91,10 @@ test("a recording made from the top level goes into the folder chosen for it", a
   await card.click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: "Recordings" })).toBeVisible();
-  await crumbs.getByRole("link", { name: "Physics" }).click();
+  await expect(crumbs.getByRole("button", { name: "Recordings" })).toBeVisible();
+  await expect(main.getByText("Loading transcript...")).toHaveCount(0); // a menu opened before this would close
+  await crumbs.getByRole("button", { name: "Physics" }).click();
+  await page.getByRole("menuitem", { name: "Open Physics" }).click();
   await expect(page).toHaveURL(`/f/${ids.riley.physics}`);
 });
 

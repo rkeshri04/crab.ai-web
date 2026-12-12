@@ -34,7 +34,8 @@ export function AccountMenu({ name, initials, avatar, settingsActive, onSettings
           )}
         >
           <Avatar className="h-10 w-10">
-            <AvatarImage src={avatar} />
+            {/* No referrer: Google's picture host sometimes refuses images requested from other sites, which leaves the initials until a reload. */}
+            <AvatarImage src={avatar} referrerPolicy="no-referrer" />
             <AvatarFallback>{initials}</AvatarFallback>
           </Avatar>
           <span className="flex-1 min-w-0 truncate text-sm font-medium text-foreground">{name}</span>
