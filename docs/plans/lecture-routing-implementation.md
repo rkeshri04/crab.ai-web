@@ -15,8 +15,10 @@ implemented ([results](#phase-5-results)). Phase 6 (the chat uses it) is
 implemented ([results](#phase-6-results)); its evaluation against the deployed
 worker and the rollout are still to do. The cards test is done
 ([results](#cards-test-results)): **cards are dropped**, in Phases 7 to 9 below
-(the database, the code and the worker, then the text and the checks). Until they
-are done the code, the database and the sections above still describe cards.
+(the database, the code and the worker, then the text and the checks). Phase 7
+is implemented ([results](#phase-7-results)). Until Phases 8 and 9 are done the
+code and the sections above still describe cards, and the app code doesn't
+compile against the new database types.
 Answer the [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -642,6 +644,31 @@ schema plus the new migration gives the same schema as the new `schema.sql`.
 
 **Done when** `pnpm test:db` (or the throwaway Postgres with pgvector and pgTAP,
 as in Phase 4, and say so) passes, plus `pnpm typecheck` and `pnpm test`.
+
+### Phase 7 results
+
+Migration `20261216000000_drop_index_cards.sql`, with `schema.sql`,
+`database.types.ts` and `rls_isolation.test.sql` (`plan(447)`: the card checks
+went, and tests were added for `indexed_at`, a recording with nothing to find,
+the repeated ids of a ranking and the removed signature and column).
+
+- The migration marks every recording that has passages as indexed (`indexed_at =
+  now()`), then drops the card columns and constraints. A recording that had only
+  a card is indexed again.
+- `rank_chat_sources` groups the passages by recording instead of running a
+  subquery per recording, so a recording is returned once however often its id is
+  named.
+- Verified without Docker on a throwaway Postgres 15 with pgvector and pgTAP, as
+  in Phase 4 (`pg_cron` and `cron.job` stubbed): the old `schema.sql` plus the
+  migration gives the same schema as the new `schema.sql` (compared with
+  `pg_dump`, ignoring keyword case), the backfill marks a recording with passages
+  and not one with only a card, and `rls_isolation.test.sql` passes 447 of 447 on
+  both. `pnpm test:db` itself was not run.
+- `pnpm test` passes (1080). **`pnpm typecheck` fails by design**, in the three files
+  that Phase 8 rewrites: `src/server/chat-context.ts` (a row without
+  `card`), `src/server/recording-index.ts` (reads `index_card`) and
+  `tests/e2e/chat.spec.ts` (writes a card). The e2e tests were not run. Until
+  Phase 8, the app against this database can't save an index or rank.
 
 The app code of Phase 5 and 6 calls the functions with their old arguments, so
 the two phases are committed one after the other and nothing is pushed to the

@@ -399,24 +399,21 @@ export type Database = {
       recording_ai: {
         Row: {
           clean_transcript: string | null
-          index_card: string | null
-          index_card_embedding: string | null
+          indexed_at: string | null
           recording_id: string
           summary: string | null
           summary_updated_at: string | null
         }
         Insert: {
           clean_transcript?: string | null
-          index_card?: string | null
-          index_card_embedding?: string | null
+          indexed_at?: string | null
           recording_id: string
           summary?: string | null
           summary_updated_at?: string | null
         }
         Update: {
           clean_transcript?: string | null
-          index_card?: string | null
-          index_card_embedding?: string | null
+          indexed_at?: string | null
           recording_id?: string
           summary?: string | null
           summary_updated_at?: string | null
@@ -606,9 +603,8 @@ export type Database = {
       rank_chat_sources: {
         Args: { p_query: string; p_recording_ids: string[] }
         Returns: {
-          card: number | null
           id: string
-          passage: number | null
+          passage: number
         }[]
       }
       resolve_planner_proposal: {
@@ -618,8 +614,6 @@ export type Database = {
       restore_from_trash: { Args: { p_id: string }; Returns: Json }
       save_recording_index: {
         Args: {
-          p_card: string
-          p_card_embedding: string
           p_passages: Json
           p_recording_id: string
         }

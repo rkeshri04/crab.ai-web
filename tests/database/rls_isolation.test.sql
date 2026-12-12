@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(446);
+select plan(447);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -1352,7 +1352,7 @@ select ok(not has_function_privilege('authenticated', 'public.handle_new_user_pr
           'the sign-up function still cannot be called');
 
 -- ---------------------------------------------------------------------------
--- lecture routing: the index (cards and passages) and the ranking
+-- lecture routing: the index (passages) and the ranking
 -- ---------------------------------------------------------------------------
 reset role;
 select set_config('request.jwt.claims', '', true);
@@ -1369,21 +1369,24 @@ create function pg_temp.passage(p_seq int, a float8, b float8 default 0) returns
   select jsonb_build_object('seq', p_seq, 'start', p_seq * 800, 'embedding', pg_temp.emb(a, b))
 $$;
 
--- A's lectures: genetics and economics (indexed by the tests below), one that
--- is in Trash, one without a filtered transcript; B's has an index already.
+-- A's lectures: genetics, economics and a short one (indexed by the tests below),
+-- one that is in Trash, one without a filtered transcript; B's has an index
+-- already.
 insert into public.recordings (id, user_id, title, status) values
   ('76000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Genetics', 'ready'),
   ('76000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'Binned', 'ready'),
   ('76000000-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000001', 'No transcript', 'ready'),
   ('76000000-0000-0000-0000-000000000004', 'bbbbbbbb-0000-0000-0000-000000000002', 'B economics', 'ready'),
-  ('76000000-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'Economics', 'ready');
+  ('76000000-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'Economics', 'ready'),
+  ('76000000-0000-0000-0000-000000000006', 'aaaaaaaa-0000-0000-0000-000000000001', 'Short', 'ready');
 insert into public.recording_ai (recording_id, clean_transcript) values
   ('76000000-0000-0000-0000-000000000001', 'genes'),
   ('76000000-0000-0000-0000-000000000002', 'binned'),
   ('76000000-0000-0000-0000-000000000003', null),
   ('76000000-0000-0000-0000-000000000004', 'b prices'),
-  ('76000000-0000-0000-0000-000000000005', 'prices');
-update public.recording_ai set index_card = 'binned card', index_card_embedding = pg_temp.vec(1)
+  ('76000000-0000-0000-0000-000000000005', 'prices'),
+  ('76000000-0000-0000-0000-000000000006', 'hi');
+update public.recording_ai set indexed_at = now()
 where recording_id in ('76000000-0000-0000-0000-000000000002', '76000000-0000-0000-0000-000000000004');
 insert into public.recording_passages (recording_id, user_id, seq, start, embedding) values
   ('76000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 0, 0, pg_temp.vec(1)),
@@ -1393,14 +1396,14 @@ update public.recordings set deleted_at = now(), deleted_with = id where id = '7
 select ok((select relrowsecurity from pg_class where oid = 'public.recording_passages'::regclass),
           'recording_passages has row level security');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
-           where oid = 'public.save_recording_index(uuid, text, extensions.halfvec, jsonb)'::regprocedure),
+           where oid = 'public.save_recording_index(uuid, jsonb)'::regprocedure),
           'save_recording_index is SECURITY DEFINER with an empty search_path');
 select ok((select not prosecdef and proconfig @> array['search_path=""'] from pg_proc
            where oid = 'public.rank_chat_sources(extensions.halfvec, uuid[])'::regprocedure),
           'rank_chat_sources is SECURITY INVOKER with an empty search_path');
 
 set local role anon;
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null, '[]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', '[]') $$,
                  '42501', null, 'anon cannot save an index');
 select throws_ok($$ select * from public.rank_chat_sources(pg_temp.vec(1), '{}') $$,
                  '42501', null, 'anon cannot rank');
@@ -1409,105 +1412,101 @@ reset role;
 -- A saves, replaces and clears an index.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
-select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', 'Topic: genetics',
-                   pg_temp.vec(1), jsonb_build_array(pg_temp.passage(0, 1), pg_temp.passage(1, 0.6, 0.8))) $$,
+select is((select indexed_at from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000001'),
+          null, 'a recording is not indexed before it is saved');
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   jsonb_build_array(pg_temp.passage(0, 1), pg_temp.passage(1, 0.6, 0.8))) $$,
                 'the owner saves an index');
-select is((select index_card from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000001'),
-          'Topic: genetics', 'the card is stored');
+select ok((select indexed_at is not null from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000001'),
+          'which marks the recording indexed');
 select is((select count(*)::int from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001'),
-          2, 'and its passages');
+          2, 'and stores its passages');
 select is((select user_id from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001' and seq = 1),
           'aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'a passage belongs to the recording''s owner');
 select is((select start from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001' and seq = 1),
-          800, 'with its position');
-
-select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', 'Topic: Mendel',
-                   pg_temp.vec(1), jsonb_build_array(pg_temp.passage(0, 1))) $$,
+          800, 'and keeps where it begins');
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   jsonb_build_array(pg_temp.passage(0, 1))) $$,
                 'saving again replaces the index');
 select is((select count(*)::int from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001'),
           1, 'the old passages are gone');
-select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null, '[]') $$,
-                'an index can have no card and no passages');
-select ok((select index_card is null and index_card_embedding is null from public.recording_ai
-           where recording_id = '76000000-0000-0000-0000-000000000001')
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000006', '[]') $$,
+                'a recording with nothing to find can be indexed');
+select ok((select indexed_at is not null from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000006')
+          and not exists (select 1 from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000006'),
+          'it is marked indexed and has no passages');
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', '[]') $$,
+                'saving no passages replaces the old ones');
+select ok((select indexed_at is not null from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000001')
           and not exists (select 1 from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001'),
-          'which clears what was there');
-
--- Malformed input is refused, and what was stored stays.
-select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', 'Topic: genetics',
-                   pg_temp.vec(1), jsonb_build_array(pg_temp.passage(0, 1), pg_temp.passage(1, 0.6, 0.8))) $$,
+          'the recording stays indexed and its passages are gone');
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   jsonb_build_array(pg_temp.passage(0, 1), pg_temp.passage(1, 0.6, 0.8))) $$,
                 'the index is saved again for the next tests');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', 'card', null, '[]') $$,
-                 '22023', null, 'a card without a vector is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, pg_temp.vec(1), '[]') $$,
-                 '22023', null, 'a vector without a card is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', '  ', pg_temp.vec(1), '[]') $$,
-                 '22023', null, 'a blank card is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', 'card', '[1,2]'::extensions.halfvec, '[]') $$,
-                 '22023', null, 'a card vector of the wrong size is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', repeat('x', 801), pg_temp.vec(1), '[]') $$,
-                 '23514', null, 'a card over 800 characters is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null, '{}') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', '{}') $$,
                  '22023', null, 'passages that are not an array are refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null, null) $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null) $$,
                  '22023', null, 'null passages are refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null,
-                   (select jsonb_agg('{}'::jsonb) from generate_series(1, 3001))) $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   (select jsonb_agg(pg_temp.passage(g, 1)) from generate_series(0, 3000) g)) $$,
                  '22023', null, 'more than 3000 passages are refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null,
-                   '[{"seq":0,"start":0}]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   jsonb_build_array(jsonb_build_object('seq', 0, 'start', 0))) $$,
                  '22023', null, 'a passage without a vector is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null,
-                   '[{"seq":0,"start":0,"embedding":[1,2]}]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
+                   jsonb_build_array(jsonb_build_object('seq', 0, 'start', 0, 'embedding', jsonb_build_array(1, 0)))) $$,
                  '22023', null, 'a passage vector of the wrong size is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
                    jsonb_build_array(jsonb_set(pg_temp.passage(0, 1), '{seq}', '-1'))) $$,
                  '22023', null, 'a negative position is refused');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001',
                    jsonb_build_array(pg_temp.passage(0, 1), pg_temp.passage(0, 0, 1))) $$,
                  '23505', null, 'two passages with the same seq are refused');
 select is((select count(*)::int from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001'),
           2, 'a refused save leaves the stored index as it was');
-
--- Whose recordings it takes.
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000002', null, null, '[]') $$,
+select ok((select indexed_at is not null from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000001'),
+          'and the recording marked indexed');
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000002', '[]') $$,
                  'P0002', null, 'a recording in Trash can''t be indexed');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000003', null, null, '[]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000003', '[]') $$,
                  'P0002', null, 'nor one without a filtered transcript');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000004', null, null, '[]') $$,
-                 'P0002', null, 'nor another user''s');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-0000000000ff', null, null, '[]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000004', '[]') $$,
+                 'P0002', null, 'nor another user''s recording');
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-00000000000f', '[]') $$,
                  'P0002', null, 'nor one that doesn''t exist');
+select is(to_regprocedure('public.save_recording_index(uuid, text, extensions.halfvec, jsonb)'), null,
+          'the save function that took a card is gone');
+select is(pg_get_function_result('public.rank_chat_sources(extensions.halfvec, uuid[])'::regprocedure),
+          'TABLE(id uuid, passage double precision)', 'and the ranking no longer returns a card distance');
 select throws_ok($$ insert into public.recording_passages (recording_id, user_id, seq, start, embedding)
-                    values ('76000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 9, 0, pg_temp.vec(1)) $$,
+                   values ('76000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 9, 0, pg_temp.vec(1)) $$,
                  '42501', null, 'users cannot write passages directly');
 select throws_ok($$ delete from public.recording_passages $$,
                  '42501', null, 'nor delete them');
-select throws_ok($$ update public.recording_ai set index_card = 'mine' $$,
-                 '42501', null, 'nor write a card');
+select throws_ok($$ update public.recording_ai set indexed_at = null $$,
+                 '42501', null, 'nor change when a recording was indexed');
 
--- Ranking. Genetics: card (1,0), passages (1,0) and (0.6,0.8). Economics: no
--- card, one passage (0,1). Both are A's; the Trash one and B's must not appear.
-select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000005', null, null,
+-- Ranking. Genetics: passages (1,0) and (0.6,0.8). Economics: one passage (0,1).
+-- Short: indexed, no passages. Genetics, economics and short are A's; the Trash
+-- one and B's must not appear.
+select lives_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000005',
                    jsonb_build_array(pg_temp.passage(0, 0, 1))) $$,
-                'a lecture can be indexed by its passages alone');
+                'a second lecture is indexed');
 create temporary table ranked on commit drop as
   select * from public.rank_chat_sources(pg_temp.vec(0.6, 0.8), array[
     '76000000-0000-0000-0000-000000000001', '76000000-0000-0000-0000-000000000002', '76000000-0000-0000-0000-000000000003',
-    '76000000-0000-0000-0000-000000000004', '76000000-0000-0000-0000-000000000005']::uuid[]);
+    '76000000-0000-0000-0000-000000000004', '76000000-0000-0000-0000-000000000005', '76000000-0000-0000-0000-000000000006']::uuid[]);
 select set_eq($$ select id from ranked $$,
               $$ values ('76000000-0000-0000-0000-000000000001'::uuid), ('76000000-0000-0000-0000-000000000005'::uuid) $$,
-              'ranking returns the caller''s indexed recordings, not those in Trash, another user''s or without an index');
-select is((select round(card::numeric, 2) from ranked where id = '76000000-0000-0000-0000-000000000001'),
-          0.40, 'a card''s distance is the cosine distance');
+              'ranking returns the caller''s recordings with passages, not those in Trash, another user''s, without passages or without an index');
 select is((select round(passage::numeric, 2) from ranked where id = '76000000-0000-0000-0000-000000000001'),
-          0.00, 'a recording''s passage distance is that of its nearest passage');
-select is((select card from ranked where id = '76000000-0000-0000-0000-000000000005'),
-          null, 'a recording without a card has no card distance');
+          0.00, 'a recording''s distance is that of its nearest passage');
 select is((select round(passage::numeric, 2) from ranked where id = '76000000-0000-0000-0000-000000000005'),
-          0.20, 'and a passage distance of its own');
+          0.20, 'and each has its own');
 select is((select count(*)::int from public.rank_chat_sources(pg_temp.vec(1), array['76000000-0000-0000-0000-000000000001']::uuid[])),
           1, 'ranking only the ids given');
+select is((select count(*)::int from public.rank_chat_sources(pg_temp.vec(1), array['76000000-0000-0000-0000-000000000001', '76000000-0000-0000-0000-000000000001']::uuid[])),
+          1, 'a recording is returned once, however often it is named');
 select is_empty($$ select * from public.rank_chat_sources(pg_temp.vec(1), '{}') $$,
                 'ranking no ids returns nothing');
 select throws_ok($$ select * from public.rank_chat_sources('[1,2]'::extensions.halfvec, '{}') $$,
@@ -1525,7 +1524,7 @@ select is_empty($$ select 1 from public.recording_passages where user_id = 'aaaa
                 'B cannot read A''s passages');
 select is_empty($$ select * from public.rank_chat_sources(pg_temp.vec(1), array['76000000-0000-0000-0000-000000000001']::uuid[]) $$,
                 'B cannot rank A''s recordings');
-select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', null, null, '[]') $$,
+select throws_ok($$ select public.save_recording_index('76000000-0000-0000-0000-000000000001', '[]') $$,
                  'P0002', null, 'B cannot replace A''s index');
 select is((select count(*)::int from public.recording_passages), 1, 'B reads only their own passages');
 
@@ -1534,12 +1533,14 @@ select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-0000000
 select lives_ok($$ select public.finalize_recording('76000000-0000-0000-0000-000000000001', 5,
                    '[{"chunk_index":0,"transcript":"new words","start_time":0,"end_time":5}]') $$,
                 'the owner saves the recording again');
-select ok((select index_card is null and index_card_embedding is null from public.recording_ai
+select ok((select indexed_at is null from public.recording_ai
            where recording_id = '76000000-0000-0000-0000-000000000001')
           and not exists (select 1 from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000001'),
           'which clears its index');
 select is((select count(*)::int from public.recording_passages where recording_id = '76000000-0000-0000-0000-000000000005'),
           1, 'and no other recording''s');
+select ok((select indexed_at is not null from public.recording_ai where recording_id = '76000000-0000-0000-0000-000000000005'),
+          'nor when it was indexed');
 
 -- Deleting the recording removes the index.
 reset role;

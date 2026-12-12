@@ -1057,13 +1057,11 @@ CREATE TABLE public.recording_ai (
   clean_transcript text,
   summary text,
   summary_updated_at timestamptz,
-  -- What the lecture is about, and its vector: how a chat question finds it.
-  -- Written only by save_recording_index(); both set or both null.
-  index_card text,
-  index_card_embedding extensions.halfvec(1024),
-  CONSTRAINT recording_ai_summary_length CHECK (summary IS NULL OR char_length(summary) <= 100000),
-  CONSTRAINT recording_ai_index_card_length CHECK (index_card IS NULL OR char_length(index_card) <= 800),
-  CONSTRAINT recording_ai_index_card_pair CHECK ((index_card IS NULL) = (index_card_embedding IS NULL))
+  -- When the passages of recording_passages were saved. Set by
+  -- save_recording_index(), cleared when the recording is saved again. A
+  -- lecture may have no passages, so only this says it was indexed.
+  indexed_at timestamptz,
+  CONSTRAINT recording_ai_summary_length CHECK (summary IS NULL OR char_length(summary) <= 100000)
 );
 
 ALTER TABLE public.recording_ai ENABLE ROW LEVEL SECURITY;
@@ -1113,8 +1111,7 @@ BEGIN
     SET clean_transcript = EXCLUDED.clean_transcript,
         summary = NULL,
         summary_updated_at = NULL,
-        index_card = NULL,
-        index_card_embedding = NULL;
+        indexed_at = NULL;
 
   DELETE FROM public.recording_passages WHERE recording_id = p_recording_id;
 END;
@@ -1656,15 +1653,14 @@ using (user_id = (select auth.uid()));
 -- ---------------------------------------------------------------------------
 -- Replaces a recording's index. SECURITY DEFINER because users can't write the
 -- index tables; it checks ownership itself.
---   p_card, p_card_embedding  both null for no card
 --   p_passages  at most 3000 of { "seq": n, "start": n, "embedding": [1024 numbers] }
+--               An empty array is valid: the recording is indexed and has nothing
+--               to find (a transcript too short to cut), so it isn't tried again.
 -- Raises P0002 for a recording that isn't the caller's, is in Trash, or has no
 -- filtered transcript to have been indexed from.
 -- ---------------------------------------------------------------------------
-create or replace function public.save_recording_index(
+create function public.save_recording_index(
   p_recording_id uuid,
-  p_card text,
-  p_card_embedding extensions.halfvec,
   p_passages jsonb
 )
 returns void
@@ -1679,12 +1675,6 @@ declare
 begin
   if v_uid is null then
     raise exception 'not authenticated' using errcode = '42501';
-  end if;
-
-  if (p_card is null) <> (p_card_embedding is null)
-     or (p_card is not null and btrim(p_card) = '')
-     or (p_card_embedding is not null and extensions.vector_dims(p_card_embedding) <> c_dimensions) then
-    raise exception 'a card needs text and a vector of % numbers, or neither', c_dimensions using errcode = '22023';
   end if;
 
   if p_passages is null or jsonb_typeof(p_passages) <> 'array'
@@ -1717,19 +1707,17 @@ begin
     raise exception 'recording not found' using errcode = 'P0002';
   end if;
 
-  update public.recording_ai
-  set index_card = p_card, index_card_embedding = p_card_embedding
-  where recording_id = p_recording_id;
-
   delete from public.recording_passages where recording_id = p_recording_id;
   insert into public.recording_passages (recording_id, user_id, seq, start, embedding)
   select p_recording_id, v_uid, (p.e ->> 'seq')::int, (p.e ->> 'start')::int,
          (p.e -> 'embedding')::text::extensions.halfvec(1024)
   from jsonb_array_elements(p_passages) as p(e);
+
+  update public.recording_ai set indexed_at = now() where recording_id = p_recording_id;
 end;
 $$;
-revoke execute on function public.save_recording_index(uuid, text, extensions.halfvec, jsonb) from public, anon;
-grant  execute on function public.save_recording_index(uuid, text, extensions.halfvec, jsonb) to authenticated;
+revoke execute on function public.save_recording_index(uuid, jsonb) from public, anon;
+grant  execute on function public.save_recording_index(uuid, jsonb) to authenticated;
 
 
 -- ---------------------------------------------------------------------------
@@ -1737,16 +1725,16 @@ grant  execute on function public.save_recording_index(uuid, text, extensions.ha
 --   p_query          the question's vector (1024 numbers)
 --   p_recording_ids  the recordings to rank, at most 5000; others, foreign
 --                    ones and those in Trash are left out
--- Returns one row per recording that has a card or passages: the cosine distance
--- of its card and of its nearest passage (0 the same, 2 opposite; null where it
--- has none). Recordings without an index are not returned. Exact search, no
--- approximate index: it only ever scans one user's rows.
+-- Returns one row per recording that has passages: the cosine distance of its
+-- nearest passage (0 the same, 2 opposite). Recordings without passages are not
+-- returned. Exact search, no approximate index: it only ever scans one user's
+-- rows.
 -- ---------------------------------------------------------------------------
-create or replace function public.rank_chat_sources(
+create function public.rank_chat_sources(
   p_query extensions.halfvec,
   p_recording_ids uuid[]
 )
-returns table (id uuid, card double precision, passage double precision)
+returns table (id uuid, passage double precision)
 language plpgsql
 stable
 security invoker
@@ -1767,19 +1755,16 @@ begin
     raise exception 'recording_ids must be an array of at most %', c_max_ids using errcode = '22023';
   end if;
 
+  -- Every column is qualified: id and passage are also the result's variables.
   return query
   select r.id,
-         (a.index_card_embedding operator(extensions.<=>) p_query)::double precision,
-         (select min(p.embedding operator(extensions.<=>) p_query)::double precision
-          from public.recording_passages p
-          where p.recording_id = r.id)
+         min(p.embedding operator(extensions.<=>) p_query)::double precision
   from public.recordings r
-  left join public.recording_ai a on a.recording_id = r.id
+  join public.recording_passages p on p.recording_id = r.id
   where r.id = any (p_recording_ids)
     and r.user_id = v_uid
     and r.deleted_at is null
-    and (a.index_card_embedding is not null
-         or exists (select 1 from public.recording_passages p where p.recording_id = r.id));
+  group by r.id;
 end;
 $$;
 revoke execute on function public.rank_chat_sources(extensions.halfvec, uuid[]) from public, anon;
