@@ -1,0 +1,88 @@
+# Lecture routing evaluation
+
+Checks whether what a chat question across recordings sends to the model holds
+the answer. A library of real lectures goes in, with questions whose answers you
+located beforehand. Each question is run through a strategy (how lectures are
+chosen), and the evaluation looks for the answer's words in the text that would
+be sent.
+
+It needs no database. The `today` strategy (the app as it is) needs no model either.
+
+## 1. Add lectures
+
+Put them in `tests/routing-eval/cases/library/` (the whole `cases/` folder is
+ignored by git). Each lecture is two or three files with the same name:
+
+- `bio-07.txt`: the transcript, as plain text. Copy it from the recording page.
+- `bio-07.json`: what the app knows about it.
+- `bio-07.summary.md` (optional): its stored summary, from Summarize. Without
+  one, `today` can't fall back to a summary for that lecture, as the app
+  can't either.
+
+```json
+{ "title": "Cellular respiration", "folder": ["Biology"], "date": "2026-10-05", "language": "en", "minutes": 75 }
+```
+
+- `folder`: folder names from the top; leave it out for Home.
+- `date`: the day it was recorded. `today` sends the newest lectures first.
+- `language`: `en` or `ja`.
+- `minutes`: its length; 60 when left out.
+
+The library must be at least twice the budget, or every strategy sends nearly
+everything. With fewer lectures, lower the budget (see below).
+
+## 2. Write questions
+
+`tests/routing-eval/cases/questions.json`. Write them **before** the first run,
+and ask what a student would ask, not what you know a strategy finds.
+
+```json
+[
+  {
+    "question": "Is the biology exam open-book?",
+    "kind": "detail",
+    "expected": [{ "lecture": "bio-07", "match": ["open book", "open-book"] }]
+  },
+  {
+    "question": "How does glycolysis produce ATP?",
+    "kind": "topic",
+    "expected": [{ "lecture": "bio-03", "match": "glycolysis" }]
+  },
+  {
+    "question": "Compare the two lectures on supply shocks",
+    "kind": "topic",
+    "expected": [{ "lecture": "econ-04" }, { "lecture": "econ-09" }]
+  }
+]
+```
+
+- `kind`: `topic` asks what a lecture is about; `detail` asks about something
+  said in passing (an exam format, a changed deadline, a remark), which a
+  description of the lecture would leave out. Include at least 8 detail questions.
+- `expected`: every lecture the answer needs.
+- `match`: words from that lecture's transcript, as written there, that hold the
+  answer. Any one is enough. Required for detail questions. A topic question
+  without words counts as answered when the transcript is sent, even shortened.
+  Words that aren't in the transcript stop the run, so check them first.
+
+A pass needs at least 20 questions about both English and Japanese lectures.
+
+## 3. Run
+
+```bash
+pnpm eval:routing
+```
+
+- `ROUTING_EVAL_STRATEGY=today` (default) chooses the strategy. Later phases of
+  `docs/plans/lecture-routing-implementation.md` add `cards` and `cards+passages`.
+- `ROUTING_EVAL_BUDGET=100000` lowers the budget from the app's 400,000 weighted
+  characters, so a smaller library acts like a larger one.
+- `ROUTING_EVAL_CASES=/some/folder` reads the cases from elsewhere.
+
+## 4. Read the result
+
+`cases/report-<strategy>.md` lists missed questions first, with how each needed
+lecture was sent: `whole`, `shortened` (its start and end only), `summary` or
+`left out`. Passing needs 95% of topic and 90% of detail questions answered.
+`today` is expected to fail on details; its report is the baseline the other
+strategies must beat.

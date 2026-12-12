@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { caseProblems, parseLecture, questionsSchema, type Lecture, type Question } from "../routing-eval/cases";
+import { buildReport } from "../routing-eval/report";
+import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";
+import { chatSources, chatTexts, today } from "../routing-eval/strategies";
+
+const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+
+function lecture(name: string, transcript: string, extra: Partial<Lecture> = {}): Lecture {
+  return { name, title: name, folder: [], date: day(0), language: "en", minutes: 60, transcript, summary: null, ...extra };
+}
+
+const question = (q: Partial<Question> & Pick<Question, "expected">): Question => ({ question: "?", kind: "topic", ...q });
+
+/** Filler that holds none of the words the tests look for. */
+const filler = (chars: number) => "lorem ipsum dolor sit amet ".repeat(Math.ceil(chars / 27)).slice(0, chars);
+
+describe("cases", () => {
+  it("needs match words for a detail question and turns one word into a list", () => {
+    expect(questionsSchema.safeParse([{ question: "When?", kind: "detail", expected: [{ lecture: "a" }] }]).success).toBe(false);
+    const [parsed] = questionsSchema.parse([{ question: "When?", kind: "detail", expected: [{ lecture: "a", match: "exam" }] }]);
+    expect(parsed.expected[0].match).toEqual(["exam"]);
+  });
+
+  it("reads a lecture's details with defaults, and names the file when they are wrong", () => {
+    expect(parseLecture("bio", { title: "Bio", date: "2026-10-05", language: "en" }, "text", "  ")).toMatchObject({
+      folder: [],
+      minutes: 60,
+      summary: null,
+    });
+    expect(() => parseLecture("bio", { title: "Bio", date: "5 Oct", language: "en" }, "text", null)).toThrow("library/bio.json");
+    expect(() => parseLecture("bio", { title: "Bio", date: "2026-10-05", language: "en" }, " \n", null)).toThrow("empty");
+  });
+
+  it("finds unknown lectures and words the transcript doesn't hold, ignoring case and punctuation", () => {
+    const library = [lecture("bio", "The exam is Open-Book, by the way.")];
+    const problems = caseProblems(library, [
+      question({ expected: [{ lecture: "bio", match: ["open book"] }] }),
+      question({ expected: [{ lecture: "chem" }] }),
+      question({ expected: [{ lecture: "bio", match: ["closed book"] }] }),
+    ]);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain('no lecture named "chem"');
+    expect(problems[1]).toContain("closed book");
+  });
+});
+
+describe("the database's rules, copied", () => {
+  it("lists the newest first, ties by name, counting characters as Postgres does", () => {
+    const sources = chatSources([lecture("b", "𠀋𠀋", { date: day(1) }), lecture("a", "x", { date: day(1) }), lecture("c", "x", { date: day(2) })]);
+    expect(sources.recordings.map((r) => r.id)).toEqual(["c", "a", "b"]);
+    expect(sources.recordings[2].chars).toBe(2);
+  });
+
+  it("sends a short transcript whole, cuts a long one at both ends, and skips a missing summary", () => {
+    const library = [lecture("short", "abc"), lecture("long", "0123456789")];
+    expect(
+      chatTexts(library, [
+        { id: "short", head: 2, tail: 1 },
+        { id: "long", head: 3, tail: 0 },
+        { id: "long", summary: true },
+        { id: "gone", head: 1, tail: 1 },
+      ]),
+    ).toEqual([
+      { id: "short", head: "abc", tail: "", cut: false },
+      { id: "long", head: "012", tail: "", cut: true },
+    ]);
+  });
+});
+
+describe("today", () => {
+  it("sends everything whole when it fits", async () => {
+    const library = [lecture("a", "the midterm is open book"), lecture("b", filler(1_000), { date: day(1) })];
+    const sent = await today(library).choose(question({ expected: [{ lecture: "a" }] }), 400_000);
+    expect(sent.map((s) => [s.lecture, s.how])).toEqual([
+      ["a", "whole"],
+      ["b", "whole"],
+    ]);
+  });
+
+  it("loses a detail in the middle of a shortened lecture, though its topic counts as sent", async () => {
+    const library = [
+      lecture("old", `${filler(15_000)} the exam is open book ${filler(15_000)}`),
+      ...[1, 2, 3].map((i) => lecture(`new-${i}`, filler(30_000), { date: day(i) })),
+    ];
+    const strategy = today(library);
+    const detail = question({ kind: "detail", expected: [{ lecture: "old", match: ["open book"] }] });
+    const score = scoreQuestion(detail, await strategy.choose(detail, 60_000));
+    expect(score.lectures).toEqual([{ lecture: "old", how: "shortened", found: false }]);
+
+    const topic = question({ expected: [{ lecture: "old" }] });
+    expect(scoreQuestion(topic, await strategy.choose(topic, 60_000)).answered).toBe(true);
+  });
+
+  it("gives the oldest lectures' place to their summary, or leaves them out", async () => {
+    const library = Array.from({ length: 40 }, (_, i) =>
+      lecture(`l${String(i).padStart(2, "0")}`, filler(5_000), { date: day(i), summary: i % 2 ? filler(500) : null }),
+    );
+    const sent = await today(library).choose(question({ expected: [{ lecture: "l00" }] }), 60_000);
+    const how = (name: string) => sent.find((s) => s.lecture === name)?.how ?? "left out";
+    expect([how("l00"), how("l01"), how("l39")]).toEqual(["left out", "summary", "shortened"]);
+  });
+});
+
+describe("scoring", () => {
+  it("counts an answer found in a summary, but not a topic sent only as a summary", () => {
+    const sent = [{ lecture: "a", how: "summary" as const, text: "The midterm is open book." }];
+    expect(scoreQuestion(question({ expected: [{ lecture: "a", match: ["open book"] }] }), sent).answered).toBe(true);
+    expect(scoreQuestion(question({ expected: [{ lecture: "a" }] }), sent).answered).toBe(false);
+  });
+
+  it("needs every lecture a question names", () => {
+    const sent = [{ lecture: "a", how: "whole" as const, text: "x" }];
+    const score = scoreQuestion(question({ expected: [{ lecture: "a" }, { lecture: "b" }] }), sent);
+    expect(score.answered).toBe(false);
+    expect(score.lectures[1]).toEqual({ lecture: "b", how: "left out", found: false });
+  });
+
+  const scored = (kind: Question["kind"], answered: boolean, lectureName = "en"): QuestionScore => ({
+    question: question({ kind, expected: [{ lecture: lectureName, match: ["x"] }] }),
+    answered,
+    lectures: [],
+    sentSize: 0,
+  });
+  const library = [lecture("en", filler(100_000)), lecture("ja", filler(100_000), { language: "ja" })];
+
+  it("passes only with enough questions, both languages and a library larger than the budget", () => {
+    const enough = [
+      ...Array.from({ length: 12 }, () => scored("topic", true)),
+      ...Array.from({ length: 8 }, () => scored("detail", true, "ja")),
+    ];
+    expect(judge(enough, library, 100_000).verdict).toBe("pass");
+    expect(judge(enough, library, 150_000)).toMatchObject({ verdict: "incomplete", missing: [expect.stringContaining("ROUTING_EVAL_BUDGET")] });
+    expect(judge(enough.slice(0, 12), library, 100_000).verdict).toBe("incomplete");
+  });
+
+  it("fails below the bar whatever the cases", () => {
+    const scores = [...Array.from({ length: 9 }, () => scored("detail", true)), scored("detail", false), scored("topic", false)];
+    expect(judge(scores, library, 100_000)).toMatchObject({ verdict: "fail", detail: 0.9, topic: 0 });
+  });
+
+  it("reads the budget from the environment within limits", () => {
+    expect(evalBudget(undefined, 400_000)).toBe(400_000);
+    expect(evalBudget("100000", 400_000)).toBe(100_000);
+    expect(() => evalBudget("10000", 400_000)).toThrow();
+    expect(() => evalBudget("lots", 400_000)).toThrow();
+  });
+
+  it("lists missed questions first in the report", () => {
+    const report = buildReport("Verdict: FAIL", [scored("topic", true), scored("detail", false)]);
+    expect(report.indexOf("**Missed**")).toBeLessThan(report.indexOf("**Answered**"));
+  });
+});

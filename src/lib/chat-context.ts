@@ -176,9 +176,10 @@ function chooseRecordings(recordings: readonly Recording[], budget: number) {
 /** Asks for a transcript's start and end, `chars` in all; one that short comes back whole. */
 const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2) });
 
-export function planChatContext(sources: ChatSources): ChatContextPlan {
+/** `total` is lowered only by the routing evaluation, so a small library can stand in for a large one. */
+export function planChatContext(sources: ChatSources, total = CHAT_BUDGET): ChatContextPlan {
   const catalog = buildCatalog(sources);
-  const budget = CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(catalog);
+  const budget = total - CHAT_PLANNER_BUDGET - weightedLength(catalog);
   const { whole, summarized, dropped, summaryCost } = chooseRecordings(sources.recordings, budget);
   const shares = shareOut(whole, transcriptSize, budget - summaryCost);
 

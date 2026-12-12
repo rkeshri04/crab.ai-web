@@ -33,6 +33,9 @@ node_modules
 # Real lecture transcripts for the Planner scan evaluation, and its report
 /tests/planner-eval/cases/
 
+# Real lectures and questions for the lecture routing evaluation, and its reports
+/tests/routing-eval/cases/
+
 # Next.js
 /.next/
 /.next-e2e/
