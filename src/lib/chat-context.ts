@@ -237,6 +237,17 @@ function inPriorityOrder(recordings: readonly Recording[], order: readonly strin
 const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2) });
 
 /**
+ * Whether every covered lecture can be sent whole within `total`. Only then does
+ * today's choice leave nothing out, so a question that fits needs no ranking.
+ * Lectures the list doesn't show (past its cap) never fit.
+ */
+export function fitsWhole(sources: ChatSources, total = CHAT_BUDGET): boolean {
+  if (sources.total > sources.recordings.length) return false;
+  const budget = total - CHAT_PLANNER_BUDGET - weightedLength(buildCatalog(sources));
+  return sources.recordings.reduce((sum, r) => sum + (r.chars > 0 ? transcriptSize(r) : 0), 0) <= budget;
+}
+
+/**
  * `total` is lowered only by the routing evaluation, so a small library can stand in for a large one.
  * With `order`, the ids of the lectures a question is about, best first, those lectures are filled
  * first and whole (fillInOrder); without it the newest come first, as chooseRecordings() does.

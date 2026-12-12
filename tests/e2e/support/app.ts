@@ -260,6 +260,27 @@ export async function stubChatAi({ reply = "", status = 200, hold = false }) {
   };
 }
 
+/** What the AI stub's embeddings of a text of this length are: the same for every text of one length, and far apart for lengths a few characters apart. */
+export const stubVector = (length: number) => `[${Array.from({ length: 1_024 }, (_, i) => Math.sin(i + length) / 10).join(",")}]`;
+
+export interface IndexAiRequest {
+  userId: string;
+  embed?: { texts: string[] };
+  card?: { text: string };
+}
+
+/** Makes the stub's embeddings fail with `status` until called again with 200. Indexing and ranking both share it. */
+export async function stubIndexAi(status: number) {
+  const res = await fetch(`${AI_STUB}/__stub/index/config`, { method: "POST", body: JSON.stringify({ status }) });
+  if (!res.ok) throw new Error(`AI stub index config failed: ${res.status}`);
+}
+
+/** Embedding and card requests one user's questions and saves have sent so far. */
+export async function indexRequests(userId: string) {
+  const all = (await (await fetch(`${AI_STUB}/__stub/index/requests`)).json()) as IndexAiRequest[];
+  return all.filter((r) => r.userId === userId);
+}
+
 /** The user's name at the foot of the sidebar. */
 export const accountButton = (page: Page) => page.getByRole("button", { name: /^Account:/ });
 

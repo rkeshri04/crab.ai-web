@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, stubChatAi } from "./support/app";
+import { indexRequests, login, stubChatAi, stubIndexAi, stubVector } from "./support/app";
 import { arrange, choose, heading, main, sidebarOf } from "./support/arrange";
 import { ids, transcripts } from "./support/data";
 import { adminClient } from "./support/recording";
@@ -503,4 +503,129 @@ test("logged-out visitors are sent to the landing page", async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveURL("/");
   }
+});
+
+test.describe("when the lectures don't fit one question", () => {
+  /**
+   * Three lectures of 2,000 characters, of which one fits the test server's budget
+   * (playwright.config.ts). Their index is written here, since the stub's vectors
+   * depend only on the length of a text: the oldest lecture is the one nearest a
+   * question of `length` characters, and the others are far from it.
+   */
+  async function library(length: number) {
+    const data = await arrange(ids.rory.anchor);
+    const admin = adminClient();
+    const owner = (await admin.from("folders").select("user_id").eq("id", ids.rory.anchor).single().throwOnError()).data!.user_id;
+    const created: string[] = [];
+    const lecture = async (name: string, topic: string, nearest: boolean) => {
+      const title = data.named(name);
+      const id = await data.recording(title, null);
+      created.push(id);
+      await data.transcript(id, `${topic}. `.repeat(200).slice(0, 2_000));
+      const vector = stubVector(nearest ? length : length + 2);
+      await admin.from("recording_ai").upsert({ recording_id: id, index_card: "A stubbed card.", index_card_embedding: vector }).throwOnError();
+      await admin.from("recording_passages").insert({ recording_id: id, user_id: owner, seq: 0, start: 0, embedding: vector }).throwOnError();
+      return { id, title };
+    };
+    // Created oldest first, so the newest is the one chosen without a ranking.
+    const old = await lecture("Enzymes lecture", "Enzymes speed up reactions", true);
+    const middle = await lecture("Osmosis lecture", "Osmosis moves water across membranes", false);
+    const newest = await lecture("Trade lecture", "Medieval trade routes crossed deserts", false);
+    return {
+      data,
+      owner,
+      old,
+      middle,
+      newest,
+      // The next test starts from the lectures it makes.
+      cleanup: () => admin.from("recordings").delete().in("id", created).throwOnError(),
+    };
+  }
+
+  const QUESTION = "What did the lecture on enzymes say?";
+  const titlesSent = async (ai: Awaited<ReturnType<typeof stubChatAi>>) => (await ai.requests()).at(-1)!.sources.map((s) => s.title);
+
+  test("a question sends the lecture it is about, whole, however old it is", async ({ page }) => {
+    const lectures = await library(QUESTION.length);
+    const ai = await stubChatAi({ reply: "Enzymes speed up reactions [1]." });
+    try {
+      await login(page, "rory");
+      await page.goto("/chat");
+      await ask(page, QUESTION);
+
+      await expect(conversation(page).getByText("Enzymes speed up reactions", { exact: false }).first()).toBeVisible();
+      expect(await titlesSent(ai)).toEqual([lectures.old.title]);
+      expect((await ai.requests()).at(-1)!.sources[0].text).toContain("Enzymes speed up reactions");
+      await expect(conversation(page).getByText("Used 1 recording · chosen for your question · 2 left out")).toBeVisible();
+      await expect(conversation(page).getByText("Type @ to choose fewer")).toBeVisible();
+    } finally {
+      await lectures.cleanup();
+    }
+  });
+
+  test("a follow-up keeps the lectures of the answer before it", async ({ page }) => {
+    const lectures = await library(QUESTION.length);
+    const ai = await stubChatAi({ reply: "Enzymes speed up reactions [1]." });
+    try {
+      await login(page, "rory");
+      await page.goto("/chat");
+      await ask(page, QUESTION);
+      await expect(conversation(page).getByText("Used 1 recording", { exact: false })).toHaveCount(1);
+
+      // On its own this question is nearest the other two lectures.
+      const before = (await indexRequests(lectures.owner)).length;
+      await ask(page, `${QUESTION}??`);
+      await expect(conversation(page).getByText("Used 1 recording", { exact: false })).toHaveCount(2);
+      expect(await titlesSent(ai)).toEqual([lectures.old.title]);
+
+      // It was read together with the question before it.
+      const embeds = (await indexRequests(lectures.owner)).slice(before).filter((r) => r.embed?.texts.includes(`${QUESTION}??`));
+      expect(embeds[0].embed!.texts).toEqual([`${QUESTION}??`, QUESTION]);
+    } finally {
+      await lectures.cleanup();
+    }
+  });
+
+  test("a question whose embedding fails still gets an answer, from the newest lecture", async ({ page }) => {
+    const lectures = await library(QUESTION.length);
+    const ai = await stubChatAi({ reply: "Trade [1]." });
+    await stubIndexAi(500);
+    try {
+      await login(page, "rory");
+      await page.goto("/chat");
+      await ask(page, QUESTION);
+
+      await expect(conversation(page).getByText("Trade [1].", { exact: false }).first()).toBeVisible();
+      expect(await titlesSent(ai)).toEqual([lectures.newest.title]);
+      await expect(conversation(page).getByText("Used 1 recording · 2 left out")).toBeVisible();
+      await expect(conversation(page).getByText("chosen for your question")).toHaveCount(0);
+    } finally {
+      await stubIndexAi(200);
+      await lectures.cleanup();
+    }
+  });
+
+  test("what a question mentions is exactly what it sends, with nothing ranked", async ({ page }) => {
+    const lectures = await library(QUESTION.length);
+    const ai = await stubChatAi({ reply: "Osmosis [1]." });
+    try {
+      await login(page, "rory");
+      await page.goto("/chat");
+      const before = (await indexRequests(lectures.owner)).length;
+
+      await composer(page).fill("About ");
+      await atButton(page).click();
+      await composer(page).pressSequentially(lectures.middle.title);
+      await option(page, lectures.middle.title).click();
+      await composer(page).pressSequentially(QUESTION);
+      await composer(page).press("Enter");
+
+      await expect(conversation(page).getByText("Osmosis [1].", { exact: false }).first()).toBeVisible();
+      expect(await titlesSent(ai)).toEqual([lectures.middle.title]);
+      await expect(conversation(page).getByText("chosen for your question")).toHaveCount(0);
+      expect((await indexRequests(lectures.owner)).slice(before).filter((r) => r.embed)).toEqual([]);
+    } finally {
+      await lectures.cleanup();
+    }
+  });
 });

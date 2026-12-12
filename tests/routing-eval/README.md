@@ -112,6 +112,20 @@ pnpm eval:routing
   characters.
 - Answers from Workers AI are kept in `cases/.cache/`, so a rerun is free; a
   changed prompt, model or transcript asks again. Delete the folder to start over.
+- `ROUTING_EVAL_TARGET=worker` asks the deployed worker the app is set to, instead
+  of Workers AI directly: its card prompt and model, its embedding model and the
+  batches the app sends. It reads `CRAB_AI_WORKER_URL` and `CRAB_AI_WORKER_SECRET`
+  from `.env`, as the app does, and needs no Cloudflare token. Nothing is kept
+  in `cases/.cache/`, so every run asks again (a card for each lecture and its
+  passages' embeddings) and waits when the worker's limit of 20 requests a minute
+  is reached, which takes a few minutes for a library of twenty lectures. A failure
+  other than that stops the run. The report is `report-<strategy>-worker.md`.
+  `today` needs no model, so it ignores the target.
+
+  ```bash
+  ROUTING_EVAL_TARGET=worker ROUTING_EVAL_STRATEGY=cards+passages \
+    ROUTING_EVAL_QUESTIONS=questions-heldout.json pnpm eval:routing
+  ```
 - `ROUTING_EVAL_BUDGET=100000` lowers the budget from the app's 400,000 weighted
   characters, so a smaller library acts like a larger one.
 - `ROUTING_EVAL_QUESTIONS=questions-heldout.json` reads another questions file

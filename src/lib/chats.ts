@@ -35,8 +35,9 @@ export interface ChatDetail {
  * The line under an answer saying what it was built from, and, when something
  * didn't fit, what the user can do about it.
  */
-export function describeAnswerContext({ used, shortened, leftOut }: ChatAnswerContext) {
+export function describeAnswerContext({ used, shortened, leftOut, routed }: ChatAnswerContext) {
   const parts = [used === 0 ? "Used no recordings" : `Used ${used} ${used === 1 ? "recording" : "recordings"}`];
+  if (routed && used > 0) parts.push("chosen for your question");
   if (shortened > 0) parts.push(`${shortened} shortened`);
   if (leftOut > 0) parts.push(`${leftOut} left out`);
   return {

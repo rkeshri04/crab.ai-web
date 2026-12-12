@@ -55,7 +55,9 @@ const SECTIONS: LegalSection[] = [
         "A question in Chat covers all your recordings that are not in Trash, or only the folders and recordings you mention with \"@\", so one question can send text from many recordings. Long transcripts may be sent only in part or as a summary.",
         "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
         "A Chat question also sends today's date on your device and the Planner items it covers: their types, titles, course folder names, dates, times and whether they are done or still suggested. Your notes on them are not sent.",
+        "When a Chat question without mentions covers more lectures than fit in one question, the question and the one before it are also sent to be turned into numbers (an embedding). They are compared with the search index of your recordings, so the lectures the question is most about are sent first.",
         "A summary of a recording may be generated from its transcript after you save it.",
+        "After you save a recording, or when you ask a question in Chat that covers older ones, its transcript is cut into pieces that are turned into numbers (embeddings), and a short description of the lecture is written from it, so that Chat can find the lectures a question is about. This sends the transcript's text. We keep the numbers and the description, which is only used to search and is never sent with a question, not copies of the pieces. They are removed with the recording.",
         "After you save a recording, or when you ask for older ones to be checked, its transcript may be checked for exams and deadlines. This sends the transcript, the date of the lecture, and the types, titles, course folder names and dates of items already in your Planner, including ones you dismissed.",
       ],
       "Your questions and the answers are saved to your account. Deleting a chat removes it permanently. Deleting a recording does not change answers already saved in a chat, which may still quote or describe it. AI answers can be wrong, so check anything important against your transcript.",
@@ -76,7 +78,7 @@ const SECTIONS: LegalSection[] = [
       "Deleting a Planner item you added removes it. One found in a lecture is kept as dismissed instead, hidden from your Planner, so that it is not suggested again.",
       "Deleting a recording removes the exam hints and unconfirmed Planner items found in it. Items you confirmed or dismissed stay, without the quote from the lecture but with the words the lecturer used for the date, such as \"after the break\".",
       "Usage counts stay when you delete a recording or a chat, and are removed with your account.",
-      "Deleting your account in settings removes it from our database right away, with your recordings (also those in Trash), transcripts, summaries, folders, chats and Planner items. It cannot be undone. Transcript text that another device has not uploaded yet stays in that browser until you clear the site's data.",
+      "Deleting your account in settings removes it from our database right away, with your recordings (also those in Trash), transcripts, summaries, search indexes, folders, chats and Planner items. It cannot be undone. Transcript text that another device has not uploaded yet stays in that browser until you clear the site's data.",
     ],
   },
   {

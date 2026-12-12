@@ -8,12 +8,16 @@ ran on an eight-lecture library ([results](#phase-3-results)): it passes the
 bar, and passages beat cards alone on remarks a card can't hold, with passages
 of 1,000 weighted characters and a vote 16 times a card's. It passes the bar on
 a held-out set of 22 questions over a 20-lecture library at a budget of 120,000;
-at 60,000 it misses it narrowly ([results](#phase-3-results)). **Cards stay in
-the design for now** ([why](#keeping-cards-until-tested)); more tests decide
-whether they stay for good. Phase 4 (the database) is implemented and
+at 60,000 it misses it narrowly ([results](#phase-3-results)). Cards stayed in
+the design until tested ([why](#keeping-cards-until-tested)). Phase 4 (the database) is implemented and
 its database tests pass ([results](#phase-4-results)). Phase 5 (indexing) is
-implemented ([results](#phase-5-results)). Phase 6 is open. Answer the
-[open questions](#open-questions) before the phase each one names.
+implemented ([results](#phase-5-results)). Phase 6 (the chat uses it) is
+implemented ([results](#phase-6-results)); its evaluation against the deployed
+worker and the rollout are still to do. The cards test is done
+([results](#cards-test-results)): **cards are dropped**, in Phases 7 to 9 below
+(the database, the code and the worker, then the text and the checks). Until they
+are done the code, the database and the sections above still describe cards.
+Answer the [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
 recordings sends the lectures the question is about, **whole**, instead of the
@@ -32,16 +36,19 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | --- | --- | --- |
 | 1 | What the model reads | Whole transcripts of the chosen lectures. A single transcript too long for its share is still cut at its start and end, as today. A passage is **never** sent on its own. |
 | 2 | When choosing applies | Only for a question without mentions whose scope doesn't fit the budget. When everything fits, nothing changes. Mentions still mean exactly those lectures. |
-| 3 | How a lecture is found | Two ways, and either one brings it in: its **index card** (a short description written when it is saved) and its **passages** (pieces of its transcript). |
-| 4 | Combining the two | Weighted reciprocal rank fusion of the two rankings (passages count 16 times a card): it uses ranks only, so the two kinds of score never need to be compared. |
+| 3 | How a lecture is found | ~~Two ways: its index card and its passages.~~ **Superseded by decision 13**: only its **passages** (pieces of its transcript). |
+| 4 | Combining the two | ~~Weighted reciprocal rank fusion of the card and passage rankings.~~ **Superseded by decision 13**: one ranking, by each lecture's nearest passage. |
 | 5 | Filling the budget | Lectures in rank order, whole, while they fit. The rest give way to a summary or a catalog line, as today. The chosen ones are still sent oldest first. A lecture that doesn't fit is never shortened to make room, and smaller ones after it still go in. Only the first choice is shortened, and only when it alone is longer than the budget; it may use the room kept for summaries. |
 | 6 | Follow-ups | The ranking reads the question together with the previous question in the chat. The lectures the previous answer used come first, up to half the budget, so "what about the second one?" keeps its lectures and the cached prompt prefix. |
 | 7 | When ranking can't run | When the question's embedding fails or nothing is indexed yet, the chat falls back to today's newest-first choice. Ranking never makes a question fail. |
 | 8 | A lecture without an index | Ranked after the indexed ones, newest first. |
 | 9 | Ranking method | Embeddings: a multilingual Workers AI embedding model (bge-m3, to confirm in Phase 2) and pgvector in Supabase, searched exactly within the user's own rows. No new npm dependency. |
 | 10 | What is stored for a passage | Its vector and position, not its text: the transcript is already stored once. |
-| 11 | Index card text | At most 800 characters, in the lecture's language, written from the filtered transcript. It is never sent to the answering model, only embedded. |
+| 11 | Index card text | ~~At most 800 characters, written from the filtered transcript.~~ **Superseded by decision 13**: there is no card. |
 | 12 | The bar | The evaluation [passes](#evaluation). Phases 2–3 must reach it before anything is stored. |
+| 13 | Cards | **Dropped.** On two held-out sets, `passages-only` sent the same lectures as `cards+passages` for every question at every budget, wide questions included ([results](#cards-test-results)). Dropping them removes a model call per saved recording, two columns, and model-written text from the system, and keeps the privacy text shorter. |
+| 14 | Knowing a lecture is indexed | A timestamp, `recording_ai.indexed_at`, set when the index is saved and cleared when the recording is saved again. The card's embedding used to say it; passages can't, since a lecture may have none. A transcript too short to cut is saved as indexed with no passages, so it isn't tried again on every question. |
+| 15 | Ranking without cards | A lecture's distance is its nearest passage; lectures are ordered by it, nearest first, ties by id. The rank constant and the passage weight go away with the card ranking they balanced. Follow-ups (decision 6) and the order of filling the budget (decision 5) are unchanged. |
 
 ## Open questions
 
@@ -49,7 +56,7 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | --- | --- |
 | ~~Does writing an index card count against a usage limit?~~ Decided in Phase 5: no ([why](#phase-5-results)). | Phase 5 |
 | ~~Recordings saved before indexing: when?~~ Decided in Phase 5: a few after each chat question ([why](#phase-5-results)). | Phase 5 |
-| Keep cards for good? | Before Phase 5 writes them in production. Until then they stay, as [decided below](#keeping-cards-until-tested). |
+| ~~Keep cards for good?~~ Decided after Phase 6: no ([results](#cards-test-results), decision 13). | Phase 7 |
 
 ## Where we start
 
@@ -61,6 +68,10 @@ this builds on, and [architecture.md](../architecture.md) for the app.
 | Precedent | `myrag` (a local CLI tool): one-sentence file summaries route a question to files, then chunks of those files answer it. Here the first step is kept and the answering step reads whole lectures. |
 
 ## Design
+
+> Phases 7 to 9 drop the index card. Wherever this section and the phases up to 6
+> speak of a card, a card ranking or fusion, they describe what was built; the
+> design after Phase 9 is passages only (decisions 13 to 15).
 
 ### The two ways in
 
@@ -416,6 +427,8 @@ changed after seeing them.
 
 ### Keeping cards until tested
 
+> Decided after Phase 6: the cards are dropped ([results](#cards-test-results), decision 13). This section is the reasoning that held them until the test.
+
 **Decision:** the build goes ahead with both ways in (decision 3): cards and
 passages. Cards are not removed, and not yet proved necessary.
 
@@ -533,13 +546,196 @@ under an answer changes.
 **Done when** those and the full verification pass, and the evaluation run
 against the deployed worker (as `PLANNER_EVAL_TARGET=worker` does) still passes.
 
+### Cards test results
+
+Run through the deployed worker (`ROUTING_EVAL_TARGET=worker`) on a new held-out
+set, `questions-heldout-b.json` (21 questions: 10 topic, of which 5 name two
+lectures, and 11 detail), written before any run. The library grew from 20 to 35
+lectures (about 1.3 million characters, 3.2 times the real budget) with 15 Open
+Yale lectures: the American Revolution (4), the Civil War (3), introductory
+psychology (3) and philosophy of death (5), several on neighbouring topics.
+
+| Budget | Strategy | Topic | Detail |
+| --- | --- | --- | --- |
+| 400,000 | `today` | 100% | 9% |
+| 400,000 | `passages-only` | 100% | 82% |
+| 400,000 | `cards+passages` | 100% | 82% |
+| 120,000 | `passages-only` and `cards+passages` | 90% | 73% |
+| 60,000 | `passages-only` and `cards+passages` | 50% | 73% |
+
+- **`passages-only` and `cards+passages` sent the same lectures for every
+  question at every budget**, wide questions included. By the rule above, the
+  cards can be dropped. Not applied yet: decisions 3 and 11 and the Phase 4
+  and 5 code still have them.
+- **Neither passes the bar** on this set (detail under 90%, even at the real
+  budget). The misses are questions that name nothing of the lecture's topic:
+  the book the professor published, what students asked about after class, and
+  a gift from his wife. At 60,000 only one lecture fits (these run 35,000 to
+  48,000 characters), so every question that names two lectures fails; that is
+  the budget, not the ranking.
+- The set has now been used once, like the first. Settings were not changed
+  after seeing it.
+
+### Phase 6 results
+
+`buildChatContext()` ranks as decisions 2 and 7 allow (`fitsWhole()` in
+`src/lib/chat-context.ts`; the choice in `src/server/chat-context.ts`), and
+`/api/chat` hands it the question, the one before it and the previous answer's
+stored report. The line under an answer says "chosen for your question" when
+`context.routed` is set (an optional field, so older answers are unchanged). The
+privacy page names the question embedding and the card and passage embeddings.
+
+- **Cards were kept**, as the plan says until tested. The open question stays
+  open; a `passages-only` strategy was added to the evaluation to decide it, and
+  on the existing held-out set it scored the same as `cards+passages`. That set
+  has been used once, so the deciding run still needs new questions.
+- **`CRAB_CHAT_BUDGET`** is read by the server only to lower the budget in the
+  end-to-end tests, which write a few lectures' index directly and use the stub's
+  vectors (they depend on a text's length alone).
+- Tests: unit tests of the route (a ranked choice, a follow-up, a report that
+  doesn't parse, mentions, a library that fits, each way ranking can fail, and
+  what is logged), `fitsWhole()`, the line under an answer and the report's
+  schema; four e2e tests in `chat.spec.ts`.
+- **The evaluation can run against the deployed worker**:
+  `ROUTING_EVAL_TARGET=worker` (see its README), as `PLANNER_EVAL_TARGET=worker`
+  does for the Planner. It has not been run yet.
+- **Not done:** that run, and the rollout below. The visual baselines are
+  unchanged by this phase.
+
+## Phase 7: the database without cards
+
+One new migration, `20261216000000_drop_index_cards.sql`. The one that made the
+index (`20261215000000`) may have been pushed, so it is not edited. Plus
+`supabase/schema.sql`, `src/lib/supabase/database.types.ts` and
+`tests/database/rls_isolation.test.sql` (set `plan()` to the new count).
+
+- `recording_ai`: add `indexed_at timestamptz`. Fill it for recordings that
+  already have passages, so the ones indexed so far aren't indexed again. Drop the
+  two constraints on the card (`recording_ai_index_card_length` and
+  `recording_ai_index_card_pair`), then `index_card` and `index_card_embedding`.
+  The table's `SELECT` grant is table-wide, so the new column needs no grant of
+  its own (it isn't a column of `folders` or `recordings`).
+- `private.refresh_recording_ai()`, which clears the index when a recording is
+  saved again: clear `indexed_at` instead of nulling the card columns. It
+  already deletes the passages.
+- `save_recording_index(p_recording_id, p_passages)`: drop the old function (its
+  argument list changes, so `create or replace` can't) and create the new one. It
+  is still `SECURITY DEFINER`, resolves the user with `auth.uid()`, has an empty
+  `search_path`, and has `EXECUTE` revoked from `public` and `anon`. It replaces
+  the recording's passages and sets `indexed_at`. An empty list already passes the
+  checks and now means "indexed, nothing to find" (decision 14). Same checks as before: the recording is the caller's, not in
+  Trash, has a filtered transcript; at most 3000 passages; vectors of 1024
+  numbers. Same error codes (`P0002`, `22023`).
+- `rank_chat_sources(query, ids)`: drop and create again with
+  `returns table (id uuid, passage double precision)`. Only recordings with
+  passages come back, the caller's own and not in Trash.
+- Existing passage rows stay. Cards and their vectors are deleted with the
+  columns; nothing else read them.
+
+**Tests (pgTAP):** the card checks go; added or kept: another user can't save,
+read or rank an index; Trash is left out of ranking; saving again replaces the
+passages; saving the recording again clears `indexed_at` and the passages;
+an empty list marks the recording indexed with no passages and it is not ranked;
+the vector size and the 3000 limit are enforced; deleting a user removes
+everything; the old `save_recording_index` signature no longer exists. The old
+schema plus the new migration gives the same schema as the new `schema.sql`.
+
+**Done when** `pnpm test:db` (or the throwaway Postgres with pgvector and pgTAP,
+as in Phase 4, and say so) passes, plus `pnpm typecheck` and `pnpm test`.
+
+The app code of Phase 5 and 6 calls the functions with their old arguments, so
+the two phases are committed one after the other and nothing is pushed to the
+hosted project between them (see [Rollout](#rollout)).
+
+## Phase 8: no cards in the app, the worker or the evaluation
+
+- **Worker** (`workers/ai/`): remove the `card` shape (`parseCard`, `runCard`,
+  `MAX_CARD_TEXT_CHARS`), `card-prompt.js` and `card-prompt.d.ts`, and the card
+  lines of the header comment. `embed` is unchanged. The worker stays
+  compatible with the app deployed before routing, which never sent `card`.
+- **`src/server/ai.ts`:** remove `askCardWorker()`.
+- **`src/server/recording-index.ts`:** no card step. `indexRecording()` reads the
+  filtered transcript and `indexed_at`, skips a recording in Trash, without a
+  transcript, or already indexed, cuts the passages, embeds them in batches, and
+  calls `save_recording_index(id, passages)`. A transcript with no passages is
+  saved with an empty list (decision 14). All or nothing, never throws, logs only
+  ids and codes, as before. `indexMissingRecordings()` finds recordings with
+  `indexed_at` null instead of a null card embedding.
+- **`src/lib/chat-routing.ts`:** `SourceDistance` is `{ id, passage }`.
+  `rankSources()` orders by nearest passage (decision 15); `fuseRankings()`,
+  `RANK_CONSTANT` and `PASSAGE_WEIGHT` go, with their long comments.
+  `blendQueries()`, `routingOrder()`, `usedRecordings()`, `cutPassages()` and the
+  passage size and overlap stay.
+- **`src/server/chat-context.ts`:** reads `{ id, passage }` rows and ranks them.
+  Everything about when ranking applies and what it falls back to is unchanged.
+- **Evaluation** (`tests/routing-eval/`): the strategies are `today` and
+  `passages` (the old `passages-only`). `cards` and `cards+passages`, `model.card()`
+  and the card prompt import go; so do `ROUTING_EVAL_PASSAGE_WEIGHT` and
+  `ROUTING_EVAL_RANK_CONSTANT`. `ROUTING_EVAL_TARGET=worker` stays. The README
+  and the unit tests follow. Old reports in `cases/` are left as they are.
+- **E2E:** the AI stub stops answering `card`; `chat.spec.ts` writes passages and
+  `indexed_at` instead of a card and its vector.
+
+**Tests:** unit tests for the index job without a card (a failure stores nothing;
+a short transcript is saved empty; an indexed recording is skipped; the backfill
+reads `indexed_at`), for `rankSources()` by nearest passage (ties, a recording
+without passages, ids that repeat), for the route as before, for the worker
+(`card` is now refused as an unknown shape, `embed` unchanged) and for the
+evaluation's strategies. The four routing e2e tests of Phase 6 pass unchanged in
+what they assert.
+
+**Done when** those and `pnpm typecheck && pnpm lint && pnpm test` pass, and
+`pnpm e2e tests/e2e/chat.spec.ts` passes.
+
+## Phase 9: text, documents and the last checks
+
+- **Privacy page** (`src/app/privacy`): the passage that says a short description
+  of each lecture is written and kept is removed. What stays: after saving, or
+  when a question covers older recordings, the transcript is cut into pieces that
+  are turned into numbers (embeddings) to find the lectures a question is about;
+  the numbers are kept, not copies of the pieces, and go with the recording; a
+  question without mentions that covers more lectures than fit is embedded too.
+- **`docs/agents/`:** `ai.md` (the index, choosing by the question, the worker's
+  shapes, the evaluation), `database.md` (the lecture index and the functions),
+  `index.md` (source map). Rewritten in place, in the present tense, with no
+  history. **`docs/architecture.md`:** the paragraph on the search index and the
+  data model line lose the description of the lecture.
+- **This plan:** each of Phase 7 to 9 gets a results section; the
+  [cards test results](#cards-test-results) stay as the record of the decision;
+  the status line says the plan is complete once Phase 9 is.
+
+**Checks, each run and its result written here:**
+
+1. `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm e2e`. Visual baselines
+   only if something visible changed (the line under an answer doesn't).
+2. The evaluation on `questions-heldout.json` and `questions-heldout-b.json`
+   with `ROUTING_EVAL_TARGET=worker` and `ROUTING_EVAL_STRATEGY=passages`. It
+   should match what `passages-only` scored, as the ranking is the same: 100% topic
+   and 93% detail on the first set at 120,000, and 100% and 82% on the second at
+   400,000. A difference is looked into before anything is pushed.
+3. After the migration is pushed (Rollout): one recording saved or backfilled
+   through the app on localhost against the hosted project, then a question that
+   ranks. This is also the first real test of saving an index against the hosted
+   database, which no run so far has done.
+
+**Done when** the checks pass and what was not run is said in the results.
+
 ## Rollout
 
-Each step needs a go-ahead.
+Each step needs a go-ahead. Where things stand: the worker and the migration of
+Phase 4 are on the hosted project, and the app with routing is not deployed. The
+deployed app (before routing) never calls the index, so the changes below don't
+reach it. Localhost uses the hosted project, so once the migration is pushed it
+needs the code of Phase 7 to 9.
 
-1. Deploy the worker. It still serves the current app.
-2. Back up the data, then push the migration.
-3. Deploy the app. Existing recordings are indexed as decided.
+1. Back up the data.
+2. Push the new migration (Phase 7). From here the Phase 5 and 6 code can't save
+   an index; the code of Phase 8 can.
+3. Deploy the worker without `card` (Phase 8). The deployed app and the new one
+   never ask for it.
+4. Deploy the app (Phase 8 and 9, with the privacy text). Recordings indexed so
+   far keep their passages and are marked indexed by the migration; the others
+   are indexed as decided in Phase 5.
 
 ## To verify
 

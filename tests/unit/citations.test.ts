@@ -72,6 +72,15 @@ describe("describeAnswerContext", () => {
     expect(describeAnswerContext({ ...context, used: 0 }).summary).toBe("Used no recordings");
   });
 
+  it("says when the lectures were chosen for the question", () => {
+    expect(describeAnswerContext({ ...context, routed: true }).summary).toBe("Used 2 recordings · chosen for your question");
+    const { summary, hint } = describeAnswerContext({ ...context, used: 3, leftOut: 9, routed: true });
+    expect(summary).toBe("Used 3 recordings · chosen for your question · 9 left out");
+    expect(hint).toContain("@");
+    expect(describeAnswerContext({ ...context, used: 0, routed: true }).summary).toBe("Used no recordings");
+    expect(describeAnswerContext({ ...context, routed: false }).summary).toBe("Used 2 recordings");
+  });
+
   it("says what didn't fit, and suggests @", () => {
     const { summary, hint } = describeAnswerContext({ ...context, used: 12, shortened: 2, leftOut: 3 });
     expect(summary).toBe("Used 12 recordings · 2 shortened · 3 left out");

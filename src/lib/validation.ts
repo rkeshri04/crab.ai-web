@@ -276,6 +276,8 @@ export const chatAnswerContextSchema = z.object({
   shortened: z.number().int().min(0),
   /** Recordings covered by the question whose text didn't fit. */
   leftOut: z.number().int().min(0),
+  /** True when the lectures were chosen by how close they are to the question; absent on answers from before, and when everything fit. */
+  routed: z.boolean().optional(),
   sources: z
     .record(z.string().regex(/^[1-9]\d{0,2}$/), idSchema)
     .refine((sources) => Object.keys(sources).length <= MAX_CHAT_SOURCES, "Too many sources."),

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { embedBatches as workerBatches } from "@/lib/recording-index";
+import { askCardWorker, askEmbedWorker } from "@/server/ai";
 import { CARD_MODEL_OPTIONS, cardMessages, cleanCard } from "../../workers/ai/card-prompt.js";
 
 /**
@@ -118,6 +120,48 @@ export function workersAiModel({
         });
       }
       return keys.map((key) => vectors.get(key)!);
+    },
+  };
+}
+
+/** Made up, so the evaluation has a rate limit of its own at the worker. */
+const EVAL_ID = "e0000000-0000-4000-8000-000000000001";
+const RATE_LIMIT_WAIT_MS = 61_000;
+
+/**
+ * The deployed worker, asked as the app asks it: its card prompt and model, its
+ * embedding model, and the batches the app sends. Nothing is kept, so a rerun
+ * tests the worker again; it reads CRAB_AI_WORKER_URL and CRAB_AI_WORKER_SECRET
+ * as the app does. The worker allows 20 requests a minute, so the run waits when
+ * it is told to slow down. Any other failure stops it, since a lecture without
+ * a card or vectors would only look like a ranking miss.
+ */
+export function deployedWorkerModel({
+  wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)),
+  fetchImpl = fetch,
+}: { wait?: (ms: number) => Promise<void>; fetchImpl?: typeof fetch } = {}): RoutingModel {
+  async function answered<T extends object>(ask: () => Promise<T | { error: string; status: number }>): Promise<T> {
+    for (;;) {
+      const reply = await ask();
+      if (!("error" in reply)) return reply;
+      if (reply.status === 429) {
+        await wait(RATE_LIMIT_WAIT_MS);
+        continue;
+      }
+      throw new Error(`The worker answered ${reply.status}: ${reply.error}`);
+    }
+  }
+
+  return {
+    async card(text) {
+      return (await answered(() => askCardWorker({ userId: EVAL_ID, recordingId: EVAL_ID, text, fetchImpl }))).card;
+    },
+    async embed(texts) {
+      const vectors: number[][] = [];
+      for (const batch of workerBatches(texts)) {
+        vectors.push(...(await answered(() => askEmbedWorker({ userId: EVAL_ID, texts: batch, fetchImpl }))).vectors);
+      }
+      return vectors;
     },
   };
 }

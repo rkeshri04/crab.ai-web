@@ -205,6 +205,127 @@ describe("POST /api/chat", () => {
     expect(finished()).toEqual(released);
   });
 
+  describe("choosing lectures by the question", () => {
+    const NEW = "11111111-1111-4111-8111-111111111111";
+    const MIDDLE = "22222222-2222-4222-8222-222222222222";
+    const OLD = "33333333-3333-4333-8333-333333333333";
+    const lectureOf = (id: string, title: string, created_at: string) => ({ id, title, path: [], created_at, duration: 60, language: "en", chars: 3_000, summary_chars: 0 });
+    const vector = (at: number) => Array.from({ length: 1_024 }, (_, i) => (i === at ? 1 : 0));
+
+    /** The ids whose text was read, in the order asked for. */
+    const read = () => (rpc.mock.calls.find(([name]) => name === "get_chat_texts")?.[1].p_requests ?? []).map((r: { id: string }) => r.id);
+    const embeds = () => model.mock.calls.map(([, init]) => JSON.parse(init?.body as string)).filter((body) => body.embed);
+    const sentTitles = () => (JSON.parse(model.mock.calls.at(-1)![1]?.body as string).sources as { title: string }[]).map((s) => s.title);
+
+    beforeEach(() => {
+      // Three lectures that don't fit together, but any one does.
+      vi.stubEnv("CRAB_CHAT_BUDGET", "16000");
+      database.get_chat_sources = {
+        data: { total: 3, recordings: [lectureOf(NEW, "New", "2026-10-03T10:00:00Z"), lectureOf(MIDDLE, "Middle", "2026-10-02T10:00:00Z"), lectureOf(OLD, "Old", "2026-10-01T10:00:00Z")] },
+        error: null,
+      };
+      // The old lecture is the one nearest the question.
+      database.rank_chat_sources = {
+        data: [
+          { id: NEW, card: 0.9, passage: 0.8 },
+          { id: MIDDLE, card: 0.8, passage: 0.7 },
+          { id: OLD, card: 0.2, passage: 0.1 },
+        ],
+        error: null,
+      };
+      rpc.mockImplementation(async (name: string, args: { p_requests?: { id: string }[] }) =>
+        name === "get_chat_texts"
+          ? { data: args.p_requests!.map((r) => ({ id: r.id, head: `text of ${r.id}`, tail: "", cut: false })), error: null }
+          : database[name],
+      );
+      model.mockImplementation(async (_url, init) =>
+        JSON.parse(init?.body as string).embed
+          ? Response.json({ vectors: JSON.parse(init?.body as string).embed.texts.map((_: string, i: number) => vector(i)) })
+          : new Response(textStream("ok [1].")),
+      );
+    });
+
+    const finishedContext = () => finished()[0]?.p_context;
+
+    it("sends the lecture nearest the question whole, instead of the newest", async () => {
+      await (await ask()).text();
+      expect(read()).toEqual([OLD]);
+      expect(sentTitles()).toEqual(["Old"]);
+      expect(finishedContext()).toEqual({ used: 1, shortened: 0, leftOut: 2, routed: true, sources: { 1: OLD } });
+      expect(embeds()).toHaveLength(1);
+      expect(rpc).toHaveBeenCalledWith("rank_chat_sources", { p_query: expect.stringMatching(/^\[[-\d.e,]+\]$/), p_recording_ids: [NEW, MIDDLE, OLD] });
+    });
+
+    it("reads the question together with the one before it", async () => {
+      await (await ask()).text();
+      expect(embeds()[0].embed.texts).toEqual(["And ATP?", "What is a cell?"]);
+    });
+
+    it("keeps the lectures the previous answer used, so a follow-up has them", async () => {
+      messages.mockResolvedValue({
+        data: [
+          { role: "user", content: "And ATP?", mentions: [], context: null },
+          { role: "assistant", content: "A cell is small.", mentions: [], context: { used: 1, shortened: 0, leftOut: 2, sources: { 1: NEW } } },
+          { role: "user", content: "What is a cell?", mentions: [] },
+        ],
+        error: null,
+      });
+      await (await ask()).text();
+      // The previous lecture comes first, and the nearest no longer fits beside it.
+      expect(read()).toEqual([NEW]);
+    });
+
+    it("ignores a stored report that doesn't parse", async () => {
+      messages.mockResolvedValue({
+        data: [
+          { role: "user", content: "And ATP?", mentions: [] },
+          { role: "assistant", content: "A cell is small.", mentions: [], context: { sources: "nonsense" } },
+          { role: "user", content: "What is a cell?", mentions: [] },
+        ],
+        error: null,
+      });
+      expect((await ask()).status).toBe(200);
+      expect(read()).toEqual([OLD]);
+    });
+
+    it("never ranks a question that mentions something", async () => {
+      messages.mockResolvedValue({ data: [{ role: "user", content: "Q", mentions: [{ type: "recording", id: MIDDLE, name: "Middle" }] }], error: null });
+      await (await ask()).text();
+      expect(embeds()).toEqual([]);
+      expect(rpc).not.toHaveBeenCalledWith("rank_chat_sources", expect.anything());
+    });
+
+    it("doesn't rank when everything fits", async () => {
+      vi.stubEnv("CRAB_CHAT_BUDGET", "");
+      await (await ask()).text();
+      expect(embeds()).toEqual([]);
+      expect(read()).toEqual([OLD, MIDDLE, NEW]);
+      expect(finishedContext()).not.toHaveProperty("routed");
+    });
+
+    it.each([
+      ["the embedding fails", () => model.mockImplementation(async (_url, init) => (JSON.parse(init?.body as string).embed ? new Response("no", { status: 500 }) : new Response(textStream("ok [1].")))) ],
+      ["the vectors are the wrong size", () => model.mockImplementation(async (_url, init) => (JSON.parse(init?.body as string).embed ? Response.json({ vectors: [[1, 2]] }) : new Response(textStream("ok [1].")))) ],
+      ["the ranking fails", () => (database.rank_chat_sources = { data: null, error: { code: "XX000" } })],
+      ["nothing is indexed yet", () => (database.rank_chat_sources = { data: [], error: null })],
+    ])("falls back to the newest lectures, and still answers, when %s", async (_, breakIt) => {
+      breakIt();
+      const res = await ask();
+      expect(res.status).toBe(200);
+      await res.text();
+      // Today's choice: the newest two, which share the room, and never the old one.
+      expect(read()).toEqual([MIDDLE, NEW]);
+      expect(finishedContext()).not.toHaveProperty("routed");
+      expect(finishedContext().sources).toEqual({ 1: MIDDLE, 2: NEW });
+    });
+
+    it("logs only a code when the ranking fails", async () => {
+      database.rank_chat_sources = { data: null, error: { code: "XX000", message: "a sentence of a lecture" } };
+      await (await ask()).text();
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("a sentence of a lecture");
+    });
+  });
+
   it("limits the lectures to what the question mentions", async () => {
     messages.mockResolvedValue({
       data: [{ role: "user", content: "Q", mentions: [{ type: "folder", id: FOLDER, name: "Bio" }, { type: "recording", id: RECORDING, name: "Cells" }] }],

@@ -1,14 +1,17 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cutPassages } from "@/lib/chat-routing";
 import { DEFAULT_QUESTIONS, caseProblems, parseLecture, questionsSchema, readCases, type Lecture, type Question } from "../routing-eval/cases";
 import { buildReport, reportFile } from "../routing-eval/report";
 import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";
-import { workersAiModel, type RoutingModel } from "../routing-eval/model";
+import { deployedWorkerModel, workersAiModel, type RoutingModel } from "../routing-eval/model";
 import { summaryLines } from "../routing-eval/report";
 import { STRATEGIES, cards, cardsAndPassages, chatSources, chatTexts, today } from "../routing-eval/strategies";
+
+// The deployed worker's code is the app's own (src/server/ai.ts), which only the server may import.
+vi.mock("server-only", () => ({}));
 
 const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 
@@ -354,6 +357,83 @@ describe("the model's answers", () => {
     await expect(modelWith(wrongCount as never).embed(["a", "b"])).rejects.toThrow("unexpected embeddings");
     const noCard = vi.fn(async () => new Response(JSON.stringify({ result: { choices: [{ message: { content: null } }] } })));
     await expect(modelWith(noCard as never).card("text")).rejects.toThrow("no card");
+  });
+});
+
+describe("the deployed worker", () => {
+  const SIZE = 1_024;
+  /** Answers like the worker: a card, or one vector for each text. `replies` are statuses to give first. */
+  function worker(...replies: number[]) {
+    return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const status = replies.shift() ?? 200;
+      if (status !== 200) return new Response(JSON.stringify({ error: "no" }), { status });
+      const body = JSON.parse(String(init?.body));
+      if (body.card) return Response.json({ response: `Card of ${body.card.text}` });
+      return Response.json({ vectors: body.embed.texts.map((t: string) => Array.from({ length: SIZE }, (_, i) => (i === 0 ? t.length : 0))) });
+    });
+  }
+  const modelOn = (fetchImpl: ReturnType<typeof worker>, wait = vi.fn(async () => {})) => ({
+    wait,
+    model: deployedWorkerModel({ fetchImpl: fetchImpl as unknown as typeof fetch, wait }),
+  });
+  const sentTo = (fetchImpl: ReturnType<typeof worker>) => fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+
+  beforeEach(() => {
+    vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
+    vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("asks for a card as the app does, as a user of its own", async () => {
+    const fetchImpl = worker();
+    expect(await modelOn(fetchImpl).model.card("a lecture")).toBe("Card of a lecture");
+    const [[url, init]] = fetchImpl.mock.calls;
+    expect(String(url)).toBe("https://worker.test");
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe(`Bearer ${"s".repeat(40)}`);
+    expect(headers["X-Crab-User-Id"]).toBe("e0000000-0000-4000-8000-000000000001");
+    expect(sentTo(fetchImpl)[0]).toMatchObject({ card: { text: "a lecture" } });
+  });
+
+  it("embeds in the batches the app sends, keeping the order, and keeps nothing between runs", async () => {
+    const fetchImpl = worker();
+    const { model } = modelOn(fetchImpl);
+    const texts = Array.from({ length: 250 }, (_, i) => "x".repeat((i % 20) + 1));
+
+    const vectors = await model.embed(texts);
+    expect(vectors.map((v) => v[0])).toEqual(texts.map((t) => t.length));
+    expect(sentTo(fetchImpl).map((b) => b.embed.texts.length)).toEqual([100, 100, 50]);
+
+    await model.embed(texts.slice(0, 3));
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("waits and asks again when the worker says to slow down", async () => {
+    const fetchImpl = worker(429, 429);
+    const { model, wait } = modelOn(fetchImpl);
+    expect(await model.embed(["a"])).toHaveLength(1);
+    expect(wait).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledWith(61_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([502, 503, 401])("stops the run when the worker answers %i, rather than ranking without a card", async (status) => {
+    const fetchImpl = worker(status);
+    const { model, wait } = modelOn(fetchImpl);
+    // The app reports any other failure of the worker as a 502 that names the status.
+    await expect(model.card("a lecture")).rejects.toThrow(`The worker answered 502: AI service error: ${status}`);
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it("stops the run when the worker isn't set up", async () => {
+    vi.stubEnv("CRAB_AI_WORKER_URL", undefined);
+    vi.stubEnv("CRAB_AI_WORKER_SECRET", undefined);
+    await expect(modelOn(worker()).model.embed(["a"])).rejects.toThrow("The worker answered 503: The AI assistant isn't configured.");
+  });
+
+  it("stops the run when the vectors are the wrong size", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ vectors: [[1, 2, 3]] }));
+    await expect(modelOn(fetchImpl as unknown as ReturnType<typeof worker>).model.embed(["a"])).rejects.toThrow(/unusable vectors/);
   });
 });
 

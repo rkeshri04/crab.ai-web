@@ -7,6 +7,7 @@ import {
   CHAT_PLANNER_BUDGET,
   chatHistory,
   CUT_MARKER,
+  fitsWhole,
   planChatContext,
   SUMMARY_NOTE,
   weightedLength,
@@ -160,6 +161,41 @@ describe("planChatContext", () => {
   });
 });
 
+describe("fitsWhole", () => {
+  const available = (list: Recording[]) => CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(planChatContext(sources(list)).catalog);
+
+  it("is true when every transcript goes whole, even right at the limit", () => {
+    expect(fitsWhole(sources(many(3, { chars: 1_000 })))).toBe(true);
+    const list = many(2, {});
+    const size = Math.floor(available(list) / 2);
+    expect(fitsWhole(sources(many(2, { chars: size })))).toBe(true);
+    expect(fitsWhole(sources(many(2, { chars: size + 1 })))).toBe(false);
+  });
+
+  it("is false once the lectures together are longer than what is left", () => {
+    expect(fitsWhole(sources(many(10, { chars: 50_000 })))).toBe(false);
+  });
+
+  it("counts Japanese four times", () => {
+    expect(fitsWhole(sources(many(3, { chars: 40_000, language: "en" })))).toBe(true);
+    expect(fitsWhole(sources(many(3, { chars: 40_000, language: "ja" })))).toBe(false);
+  });
+
+  it("ignores lectures with no text", () => {
+    expect(fitsWhole(sources([...many(2, { chars: 1_000 }), recording(9, { chars: 0 })]))).toBe(true);
+  });
+
+  it("is false when some covered lectures aren't listed", () => {
+    expect(fitsWhole(sources(many(2, { chars: 100 }), 600))).toBe(false);
+  });
+
+  it("follows a lowered budget", () => {
+    const list = many(3, { chars: 3_000 });
+    expect(fitsWhole(sources(list), 16_000)).toBe(false);
+    expect(fitsWhole(sources(list), 30_000)).toBe(true);
+  });
+});
+
 describe("planChatContext in an order", () => {
   const ids = (plan: ChatContextPlan) => plan.included.map((i) => i.recording.id);
   /** Everything of the recording that is sent. */
@@ -256,6 +292,13 @@ describe("assembleChatContext", () => {
     expect(context).toEqual({ used: 2, shortened: 1, leftOut: 0, sources: { 1: id(2), 2: id(1) } });
     expect(chatAnswerContextSchema.parse(context)).toEqual(context);
     expect(catalog).toBe(plan.catalog);
+  });
+
+  it("keeps the report that lectures were chosen, and takes older reports without it", () => {
+    const report = { used: 1, shortened: 0, leftOut: 4, sources: { 1: id(1) } };
+    expect(chatAnswerContextSchema.parse({ ...report, routed: true })).toEqual({ ...report, routed: true });
+    expect(chatAnswerContextSchema.parse(report)).toEqual(report);
+    expect(chatAnswerContextSchema.safeParse({ ...report, routed: "yes" }).success).toBe(false);
   });
 
   it("marks a summary as one and counts it as shortened", () => {

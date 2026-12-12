@@ -9,7 +9,8 @@ import {
 } from "@/lib/chat-context";
 import { PASSAGE_OVERLAP, PASSAGE_SIZE, PASSAGE_WEIGHT, RANK_CONSTANT, cosineDistance, cutPassages, rankSources, routingOrder, type FusionOptions } from "@/lib/chat-routing";
 import type { Lecture, Question } from "./cases";
-import { cacheDir, workersAiModel, type RoutingModel } from "./model";
+import path from "node:path";
+import { cacheDir, deployedWorkerModel, workersAiModel, type RoutingModel } from "./model";
 
 /**
  * Ways of choosing what a question sends. Each returns the lecture text the
@@ -102,6 +103,8 @@ export interface PassageOptions {
   overlap?: number;
   /** How the card ranking and the passage ranking are merged. */
   fusion?: FusionOptions;
+  /** No card is written, embedded or ranked: only passages find a lecture. */
+  withoutCards?: boolean;
 }
 
 /**
@@ -117,7 +120,7 @@ function routed(library: readonly Lecture[], model: RoutingModel, name: string, 
   const questionChars: number[] = [];
 
   interface Index {
-    card: number[];
+    card: number[] | null;
     passages: number[][];
   }
   let indexes: Promise<Map<string, Index>> | undefined;
@@ -125,8 +128,8 @@ function routed(library: readonly Lecture[], model: RoutingModel, name: string, 
   /** Written when first needed, so a run of `today` never asks a model. */
   const index = () =>
     (indexes ??= (async () => {
-      const cards = [];
-      for (const lecture of library) cards.push(await model.card(lecture.transcript));
+      const cards: string[] = [];
+      if (!passages?.withoutCards) for (const lecture of library) cards.push(await model.card(lecture.transcript));
       cardChars.push(...cards.map((card) => weightedLength(card)));
 
       // Every text goes in one call, which the model splits into batches.
@@ -140,7 +143,7 @@ function routed(library: readonly Lecture[], model: RoutingModel, name: string, 
         const own = vectors.slice(next, (next += cut[i].length));
         passageCounts.push(own.length);
         passageChars.push(cut[i].reduce((sum, piece) => sum + weightedLength(piece.text), 0));
-        byLecture.set(lecture.name, { card: vectors[i], passages: own });
+        byLecture.set(lecture.name, { card: cards.length ? vectors[i] : null, passages: own });
       });
       return byLecture;
     })());
@@ -156,7 +159,7 @@ function routed(library: readonly Lecture[], model: RoutingModel, name: string, 
         library.map((lecture) => {
           const { card, passages: own } = byLecture.get(lecture.name)!;
           const nearest = own.length ? Math.min(...own.map((vector) => cosineDistance(query, vector))) : null;
-          return { id: lecture.name, card: cosineDistance(query, card), passage: nearest };
+          return { id: lecture.name, card: card ? cosineDistance(query, card) : null, passage: nearest };
         }),
         passages?.fusion,
       );
@@ -164,7 +167,7 @@ function routed(library: readonly Lecture[], model: RoutingModel, name: string, 
       return sentBy(library, planChatContext(sources, budget, order));
     },
     notes: () => [
-      `Characters embedded: ${average(cardChars)} per lecture (its card)${
+      `Characters embedded: ${passages?.withoutCards ? "no card" : `${average(cardChars)} per lecture (its card)`}${
         passages ? ` and ${average(passageChars)} (its ${average(passageCounts)} passages)` : ""
       }, ${average(questionChars)} per question`,
       ...(passages
@@ -201,23 +204,39 @@ function numberFrom(name: string, whole = true): number | undefined {
   return value;
 }
 
+function passageOptions(): PassageOptions {
+  return {
+    size: numberFrom("ROUTING_EVAL_PASSAGE_SIZE"),
+    overlap: numberFrom("ROUTING_EVAL_PASSAGE_OVERLAP"),
+    fusion: {
+      weights: [1, numberFrom("ROUTING_EVAL_PASSAGE_WEIGHT", false) ?? PASSAGE_WEIGHT],
+      constant: numberFrom("ROUTING_EVAL_RANK_CONSTANT", false),
+    },
+  };
+}
+
+/** ROUTING_EVAL_TARGET=worker asks the deployed worker the app is set to, instead of Workers AI directly. */
+export const onDeployedWorker = () => process.env.ROUTING_EVAL_TARGET === "worker";
+
 function workersModel(casesDir: string) {
+  if (onDeployedWorker()) {
+    // CRAB_AI_WORKER_URL and CRAB_AI_WORKER_SECRET, as the app reads them; no Cloudflare token is needed.
+    process.loadEnvFile(path.join(import.meta.dirname, "../../.env"));
+    return deployedWorkerModel();
+  }
   const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: apiToken } = process.env;
   if (!accountId || !apiToken) throw new Error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to run this strategy.");
   return workersAiModel({ accountId, apiToken, cache: cacheDir(casesDir) });
 }
 
+/** Lectures chosen by the passages of their transcripts alone: no card is written. */
+export const passagesOnly = (library: readonly Lecture[], model: RoutingModel, passages: PassageOptions = {}): Strategy =>
+  routed(library, model, "passages-only", { ...passages, withoutCards: true });
+
 export const STRATEGIES: Record<string, (library: readonly Lecture[], run: RunContext) => Strategy> = {
   today,
   cards: (library, { casesDir }) => cards(library, workersModel(casesDir)),
   // ROUTING_EVAL_PASSAGE_SIZE and _OVERLAP try other cuts (cutPassages() refuses ones that never end); _PASSAGE_WEIGHT and _RANK_CONSTANT other fusions.
-  "cards+passages": (library, { casesDir }) =>
-    cardsAndPassages(library, workersModel(casesDir), {
-      size: numberFrom("ROUTING_EVAL_PASSAGE_SIZE"),
-      overlap: numberFrom("ROUTING_EVAL_PASSAGE_OVERLAP"),
-      fusion: {
-        weights: [1, numberFrom("ROUTING_EVAL_PASSAGE_WEIGHT", false) ?? PASSAGE_WEIGHT],
-        constant: numberFrom("ROUTING_EVAL_RANK_CONSTANT", false),
-      },
-    }),
+  "cards+passages": (library, { casesDir }) => cardsAndPassages(library, workersModel(casesDir), passageOptions()),
+  "passages-only": (library, { casesDir }) => passagesOnly(library, workersModel(casesDir), passageOptions()),
 };

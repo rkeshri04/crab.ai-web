@@ -143,11 +143,18 @@ The chat across all recordings works the same way, with its own route: the
 browser saves a question, then sends only the chat's id and the local date. The
 server claims the question, picks as much lecture text as fits a budget (from
 everything, or only the folders and recordings mentioned with `@`), adds the
-upcoming Planner items of the same scope and streams the answer. Answers
+upcoming Planner items of the same scope and streams the answer. When the
+lectures don't all fit, the lectures a question is about are sent whole, found
+by comparing the question with a search index written when a recording is saved
+(a short description of each lecture and numeric embeddings of pieces of its
+transcript, kept in the database with pgvector); without an index, or when it
+can't be used, the newest lectures are sent. Mentions always mean exactly the
+lectures chosen. Answers
 are shown without images or raw HTML, and the app builds the links to the
 lectures they cite. An answer can offer a new Planner item as a card; it is
 saved only when the user presses **Add**. Design notes:
-[chat plan](plans/global-chat-implementation.md).
+[chat plan](plans/global-chat-implementation.md),
+[lecture routing plan](plans/lecture-routing-implementation.md).
 
 ## Planner lifecycle
 
@@ -179,7 +186,8 @@ and the app, not the model, works out the date.
 ```
 users ─┬─< folders ──────< recordings ─┬─< transcript chunks
        │   (nested)                    ├── AI conversation
-       │                               └── filtered transcript + summary
+       │                               ├── filtered transcript + summary
+       │                               └── search index (description, passage embeddings)
        ├─< chats ─< chat messages
        ├── subscription ─> plan
        ├─< daily usage counts
@@ -189,8 +197,8 @@ users ─┬─< folders ──────< recordings ─┬─< transcript ch
 
 - Every table has Row Level Security: users reach only their own rows.
 - Folders nest up to 10 levels.
-- Users can't write chat messages, plans or usage counts; database functions
-  do.
+- Users can't write chat messages, plans, usage counts or search indexes;
+  database functions do.
 - Users can't write what a Planner item quotes from a lecture; only the scan's
   database functions do. Design notes:
   [planner plan](plans/usage-limits-and-planner-implementation.md).

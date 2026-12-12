@@ -33,6 +33,8 @@ export const users = {
   sessionMobile: { email: "session-mobile@e2e.test", fullName: "Sam Session" },
   /** Asks questions across recordings (chat.spec.ts, and on a phone). */
   chet: { email: "chet@e2e.test", fullName: "Chet Chatter" },
+  /** Asks questions across lectures that don't fit one question, so the chat chooses (chat.spec.ts). */
+  rory: { email: "rory@e2e.test", fullName: "Rory Router" },
   /** Has used up the day's limits (limits.spec.ts). */
   lena: { email: "lena@e2e.test", fullName: "Lena Limit" },
   /** Uses the Planner (planner.spec.ts). */
@@ -100,6 +102,8 @@ export const ids = {
   sessionDesktop: { folder: "b1000000-0000-4000-8000-000000000002" },
   sessionMobile: { folder: "b1000000-0000-4000-8000-000000000003" },
   chet: { recording: "ce000000-0000-4000-8000-000000000001" },
+  /** A folder that is never changed, as for Fern; lectures are made beside it. */
+  rory: { anchor: "70000000-0000-4000-8000-000000000001" },
   lena: { folder: "1e000000-0000-4000-8000-000000000001", recording: "1e000000-0000-4000-8000-000000000002" },
   /** A folder that is never changed, as for Fern; recordings are made inside it. */
   pia: { folder: "9a000000-0000-4000-8000-000000000001" },

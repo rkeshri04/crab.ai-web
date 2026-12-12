@@ -1,20 +1,45 @@
 import "server-only";
-import { assembleChatContext, chatSourcesSchema, chatTextsSchema, planChatContext } from "@/lib/chat-context";
+import { assembleChatContext, CHAT_BUDGET, chatSourcesSchema, chatTextsSchema, fitsWhole, planChatContext, type ChatSources } from "@/lib/chat-context";
+import { blendQueries, rankSources, routingOrder, usedRecordings } from "@/lib/chat-routing";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { passedFrom, plannerSection } from "@/lib/planner/chat";
 import { PLANNER_ITEM_COLUMNS, toPlannerItems } from "@/lib/planner/view";
+import { EMBED_DIMENSIONS, vectorLiteral } from "@/lib/recording-index";
 import type { createClient } from "@/lib/supabase/server";
-import type { ChatMention } from "@/lib/validation";
+import type { ChatAnswerContext, ChatMention } from "@/lib/validation";
 import { loadProposingLectures } from "@/server/planner-rows";
+import { askEmbedWorker } from "./ai";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** What one API response holds. */
 const MAX_PLANNER_ROWS = 1_000;
 
+/** The worker takes at most this many characters of one text to embed. */
+const MAX_QUESTION_CHARS = 4_000;
+
 /**
- * What goes to the model with a question: the only place that chooses it, so
- * that searching for passages can later replace this without touching the rest.
+ * The budget, which only the end-to-end tests lower (`CRAB_CHAT_BUDGET`), so a
+ * few short lectures can stand in for a library that doesn't fit. Anything that
+ * isn't a positive whole number is ignored.
+ */
+function chatBudget(): number {
+  const lowered = Number(process.env.CRAB_CHAT_BUDGET);
+  return Number.isInteger(lowered) && lowered > 0 ? lowered : CHAT_BUDGET;
+}
+
+/** What routing needs to know about the conversation. */
+export interface RoutingInput {
+  userId: string;
+  question: string;
+  /** The question asked before this one in the chat, answered or not. */
+  previousQuestion?: string;
+  /** What the previous answer used, from its stored report. */
+  previous?: Pick<ChatAnswerContext, "sources"> | null;
+}
+
+/**
+ * What goes to the model with a question: the only place that chooses it.
  *
  * Without mentions it covers every recording; with them, the mentioned ones and
  * everything under mentioned folders. Null means the mentions cover no recording
@@ -22,8 +47,13 @@ const MAX_PLANNER_ROWS = 1_000;
  * the same mentions, and `today` (the asker's date) says which are still ahead.
  * Everything is read as the user, and Trash is left out; both database functions
  * filter the text. Throws if a read fails.
+ *
+ * With `routing`, a question without mentions whose lectures don't all fit sends
+ * the ones nearest the question, whole, instead of the newest. Anything that
+ * stops that from working falls back to the newest, so a question never fails
+ * for it.
  */
-export async function buildChatContext(supabase: Supabase, mentions: readonly ChatMention[], today: string) {
+export async function buildChatContext(supabase: Supabase, mentions: readonly ChatMention[], today: string, routing?: RoutingInput) {
   const ids = (type: ChatMention["type"]) => mentions.filter((m) => m.type === type).map((m) => m.id);
 
   const listed = await supabase.rpc("get_chat_sources", { p_folder_ids: ids("folder"), p_recording_ids: ids("recording") });
@@ -31,12 +61,47 @@ export async function buildChatContext(supabase: Supabase, mentions: readonly Ch
   const sources = chatSourcesSchema.parse(listed.data);
   if (mentions.length > 0 && sources.total === 0) return null;
 
-  const plan = planChatContext(sources);
+  const total = chatBudget();
+  const order = routing && mentions.length === 0 && !fitsWhole(sources, total) ? await chooseOrder(supabase, sources, total, routing) : null;
+
+  const plan = planChatContext(sources, total, order ?? undefined);
   const [texts, planner] = await Promise.all([
     readTexts(supabase, plan.included.map((i) => i.request)),
     readPlanner(supabase, mentions, today),
   ]);
-  return { ...assembleChatContext(plan, texts), planner };
+  const assembled = assembleChatContext(plan, texts);
+  return { ...assembled, context: order ? { ...assembled.context, routed: true } : assembled.context, planner };
+}
+
+/**
+ * The lectures in the order the budget is filled by, or null to use the newest
+ * first: when the question can't be embedded, or none of the lectures has an
+ * index yet. Logs codes only, since an error can quote the question.
+ */
+async function chooseOrder(supabase: Supabase, sources: ChatSources, total: number, { userId, question, previousQuestion, previous }: RoutingInput) {
+  try {
+    const texts = [question, ...(previousQuestion ? [previousQuestion] : [])].map((text) => text.slice(0, MAX_QUESTION_CHARS));
+    const embedded = await askEmbedWorker({ userId, texts });
+    if ("error" in embedded) {
+      console.error("Ranking lectures: embedding failed", embedded.status);
+      return null;
+    }
+    const [current, earlier] = embedded.vectors;
+    const query = blendQueries(current, earlier);
+    if (query.length !== EMBED_DIMENSIONS) return null;
+
+    const ranking = await supabase.rpc("rank_chat_sources", { p_query: vectorLiteral(query), p_recording_ids: sources.recordings.map((r) => r.id) });
+    if (ranking.error) {
+      console.error("Ranking lectures: rank_chat_sources failed", ranking.error.code);
+      return null;
+    }
+    const ranked = rankSources(ranking.data);
+    if (ranked.length === 0) return null;
+    return routingOrder({ recordings: sources.recordings, ranked, previous: usedRecordings(previous ?? null), total });
+  } catch (error) {
+    console.error("Ranking lectures failed", error instanceof Error ? error.name : "unknown error");
+    return null;
+  }
 }
 
 async function readTexts(supabase: Supabase, requests: ReturnType<typeof planChatContext>["included"][number]["request"][]) {

@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { chatHistory, CHAT_HISTORY_MESSAGES } from "@/lib/chat-context";
 import { chatStreamHeaderLine } from "@/lib/chat-stream";
 import { createClient } from "@/lib/supabase/server";
-import { AI_EMPTY_REPLY, AI_STREAM_ERROR_MARKER, chatRouteSchema, storedMentionsSchema } from "@/lib/validation";
+import { AI_EMPTY_REPLY, AI_STREAM_ERROR_MARKER, chatAnswerContextSchema, chatRouteSchema, storedMentionsSchema } from "@/lib/validation";
 import { askChatWorker } from "@/server/ai";
 import { errorReply, readAiRequest, STREAM_HEADERS } from "@/server/ai-request";
 import { buildChatContext } from "@/server/chat-context";
@@ -56,8 +56,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { question, mentions, history } = await readQuestion(supabase, chatId);
-    const context = await buildChatContext(supabase, mentions, today);
+    const { question, mentions, history, previousQuestion, previous } = await readQuestion(supabase, chatId);
+    const context = await buildChatContext(supabase, mentions, today, { userId: user.id, question, previousQuestion, previous });
     if (!context) return await giveUp(NOTHING_COVERED, 422);
 
     const result = await askChatWorker({
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
 async function readQuestion(supabase: Supabase, chatId: string) {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("role, content, mentions")
+    .select("role, content, mentions, context")
     .eq("chat_id", chatId)
     .order("seq", { ascending: false })
     // Extra, because unanswered questions are left out of the history.
@@ -117,11 +117,18 @@ async function readQuestion(supabase: Supabase, chatId: string) {
   const [question, ...earlier] = data;
   if (question?.role !== "user") throw new Error("The claimed chat doesn't end with a question.");
 
+  // What the last answer used, and the question it answered, so a follow-up keeps its lectures. A report that doesn't parse is none.
+  const answered = earlier.findIndex((m) => m.role === "assistant");
+  const report = chatAnswerContextSchema.safeParse(earlier[answered]?.context);
+  const previousQuestion = answered >= 0 && earlier[answered + 1]?.role === "user" ? earlier[answered + 1].content : undefined;
+
   return {
     question: question.content,
     // Strict: reading malformed mentions as none would send every lecture.
     mentions: storedMentionsSchema.parse(question.mentions),
     history: chatHistory(earlier.reverse()),
+    previousQuestion,
+    previous: report.success ? report.data : null,
   };
 }
 
