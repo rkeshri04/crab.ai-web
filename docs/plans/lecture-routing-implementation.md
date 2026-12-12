@@ -10,7 +10,8 @@ of 1,000 weighted characters and a vote 16 times a card's. It passes the bar on
 a held-out set of 22 questions over a 20-lecture library at a budget of 120,000;
 at 60,000 it misses it narrowly ([results](#phase-3-results)). **Cards stay in
 the design for now** ([why](#keeping-cards-until-tested)); more tests decide
-whether they stay for good. Phases 4–6 are open. Answer the
+whether they stay for good. Phase 4 (the database) is implemented and
+its database tests pass ([results](#phase-4-results)). Phases 5–6 are open. Answer the
 [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -463,6 +464,24 @@ ranking; saving again replaces; re-saving the recording clears its index;
 deleting a user removes everything.
 
 **Done when** `pnpm test:db`, `pnpm typecheck` and `pnpm test` pass.
+
+### Phase 4 results
+
+Migration `20261215000000_lecture_routing_index.sql`, with `schema.sql`,
+`database.types.ts` and `rls_isolation.test.sql` (55 new tests, `plan(446)`).
+It keeps `index_card` and `index_card_embedding` as designed, as
+[decided](#keeping-cards-until-tested).
+
+- The index functions take the vectors as `halfvec`; passages come as JSON
+  (`seq`, `start`, `embedding`), at most 3000 per recording.
+- `rank_chat_sources(query, ids)` returns only recordings that have an index.
+  Those without one are for the app to place last, newest first (decision 8).
+- The vector size (1024) is checked in the functions and the columns.
+- Verified without Docker on a throwaway Postgres 15 with pgvector 0.8.0 and
+  pgTAP: the old `schema.sql` plus the migration gives the same schema as the new
+  `schema.sql`, and `rls_isolation.test.sql` passes 446 of 446. Supabase runs
+  Postgres 17, and `pg_cron` was stubbed, so `pnpm test:db` is still worth one run
+  if Docker is ever available.
 
 ## Phase 5: indexing
 

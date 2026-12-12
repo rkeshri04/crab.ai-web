@@ -399,18 +399,24 @@ export type Database = {
       recording_ai: {
         Row: {
           clean_transcript: string | null
+          index_card: string | null
+          index_card_embedding: string | null
           recording_id: string
           summary: string | null
           summary_updated_at: string | null
         }
         Insert: {
           clean_transcript?: string | null
+          index_card?: string | null
+          index_card_embedding?: string | null
           recording_id: string
           summary?: string | null
           summary_updated_at?: string | null
         }
         Update: {
           clean_transcript?: string | null
+          index_card?: string | null
+          index_card_embedding?: string | null
           recording_id?: string
           summary?: string | null
           summary_updated_at?: string | null
@@ -420,6 +426,38 @@ export type Database = {
             foreignKeyName: "recording_ai_recording_id_fkey"
             columns: ["recording_id"]
             isOneToOne: true
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recording_passages: {
+        Row: {
+          embedding: string
+          recording_id: string
+          seq: number
+          start: number
+          user_id: string
+        }
+        Insert: {
+          embedding: string
+          recording_id: string
+          seq: number
+          start: number
+          user_id: string
+        }
+        Update: {
+          embedding?: string
+          recording_id?: string
+          seq?: number
+          start?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recording_passages_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
             referencedRelation: "recordings"
             referencedColumns: ["id"]
           },
@@ -565,11 +603,28 @@ export type Database = {
       get_dashboard_data: { Args: never; Returns: Json }
       get_my_limits: { Args: never; Returns: Json }
       get_trash: { Args: never; Returns: Json }
+      rank_chat_sources: {
+        Args: { p_query: string; p_recording_ids: string[] }
+        Returns: {
+          card: number | null
+          id: string
+          passage: number | null
+        }[]
+      }
       resolve_planner_proposal: {
         Args: { p_accept: boolean; p_item_id: string }
         Returns: undefined
       }
       restore_from_trash: { Args: { p_id: string }; Returns: Json }
+      save_recording_index: {
+        Args: {
+          p_card: string
+          p_card_embedding: string
+          p_passages: Json
+          p_recording_id: string
+        }
+        Returns: undefined
+      }
       save_recording_summary: {
         Args: { p_recording_id: string; p_summary: string }
         Returns: undefined

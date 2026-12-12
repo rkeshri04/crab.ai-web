@@ -7,8 +7,12 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261213000000_delete_account.sql
+-- Last synced with: 20261215000000_lecture_routing_index.sql
 -- =============================================================================
+
+
+-- pgvector, for the lecture index (recording_ai, recording_passages).
+create extension if not exists vector with schema extensions;
 
 
 -- -----------------------------------------------------------------------------
@@ -1053,7 +1057,13 @@ CREATE TABLE public.recording_ai (
   clean_transcript text,
   summary text,
   summary_updated_at timestamptz,
-  CONSTRAINT recording_ai_summary_length CHECK (summary IS NULL OR char_length(summary) <= 100000)
+  -- What the lecture is about, and its vector: how a chat question finds it.
+  -- Written only by save_recording_index(); both set or both null.
+  index_card text,
+  index_card_embedding extensions.halfvec(1024),
+  CONSTRAINT recording_ai_summary_length CHECK (summary IS NULL OR char_length(summary) <= 100000),
+  CONSTRAINT recording_ai_index_card_length CHECK (index_card IS NULL OR char_length(index_card) <= 800),
+  CONSTRAINT recording_ai_index_card_pair CHECK ((index_card IS NULL) = (index_card_embedding IS NULL))
 );
 
 ALTER TABLE public.recording_ai ENABLE ROW LEVEL SECURITY;
@@ -1067,7 +1077,7 @@ USING (EXISTS (SELECT 1 FROM public.recordings r
 
 
 -- Rebuilds the caller's clean transcript from the chunks and drops the old
--- summary (it was written for the old text). SECURITY DEFINER because users
+-- summary and index (they were made from the old text). SECURITY DEFINER because users
 -- can't write recording_ai; it checks ownership itself.
 CREATE OR REPLACE FUNCTION private.refresh_recording_ai(p_recording_id uuid)
 RETURNS void
@@ -1102,7 +1112,11 @@ BEGIN
   ON CONFLICT (recording_id) DO UPDATE
     SET clean_transcript = EXCLUDED.clean_transcript,
         summary = NULL,
-        summary_updated_at = NULL;
+        summary_updated_at = NULL,
+        index_card = NULL,
+        index_card_embedding = NULL;
+
+  DELETE FROM public.recording_passages WHERE recording_id = p_recording_id;
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION private.refresh_recording_ai(uuid) FROM PUBLIC, anon;
@@ -1609,6 +1623,167 @@ revoke execute on function public.get_chat_texts(jsonb) from public, anon;
 
 grant execute on function public.get_chat_sources(uuid[], uuid[]) to authenticated;
 grant execute on function public.get_chat_texts(jsonb) to authenticated;
+
+
+-- ---------------------------------------------------------------------------
+-- Passages. Written only by save_recording_index().
+-- ---------------------------------------------------------------------------
+create table public.recording_passages (
+  recording_id uuid not null references public.recordings(id) on delete cascade,
+  -- Always the recording's owner. Kept here so the policy and the ranking need
+  -- no join, and so an account deletion reaches the rows directly.
+  user_id uuid not null references auth.users(id) on delete cascade,
+  seq int not null,
+  -- Where the passage begins in the recording's clean transcript, in characters.
+  start int not null,
+  embedding extensions.halfvec(1024) not null,
+  primary key (recording_id, seq),
+  constraint recording_passages_seq check (seq >= 0),
+  constraint recording_passages_start check (start >= 0)
+);
+
+create index idx_recording_passages_user on public.recording_passages (user_id);
+
+alter table public.recording_passages enable row level security;
+revoke all on public.recording_passages from public, anon, authenticated;
+grant select on public.recording_passages to authenticated;
+
+create policy "Users can view the passages of their recordings"
+on public.recording_passages for select to authenticated
+using (user_id = (select auth.uid()));
+
+
+-- ---------------------------------------------------------------------------
+-- Replaces a recording's index. SECURITY DEFINER because users can't write the
+-- index tables; it checks ownership itself.
+--   p_card, p_card_embedding  both null for no card
+--   p_passages  at most 3000 of { "seq": n, "start": n, "embedding": [1024 numbers] }
+-- Raises P0002 for a recording that isn't the caller's, is in Trash, or has no
+-- filtered transcript to have been indexed from.
+-- ---------------------------------------------------------------------------
+create or replace function public.save_recording_index(
+  p_recording_id uuid,
+  p_card text,
+  p_card_embedding extensions.halfvec,
+  p_passages jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  c_dimensions constant int := 1024;
+  c_max_passages constant int := 3000;
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  if (p_card is null) <> (p_card_embedding is null)
+     or (p_card is not null and btrim(p_card) = '')
+     or (p_card_embedding is not null and extensions.vector_dims(p_card_embedding) <> c_dimensions) then
+    raise exception 'a card needs text and a vector of % numbers, or neither', c_dimensions using errcode = '22023';
+  end if;
+
+  if p_passages is null or jsonb_typeof(p_passages) <> 'array'
+     or jsonb_array_length(p_passages) > c_max_passages then
+    raise exception 'passages must be an array of at most %', c_max_passages using errcode = '22023';
+  end if;
+  -- Each element is checked before any is cast, so a bad one is a clear error
+  -- and not whatever the cast happens to raise.
+  if exists (
+    select 1 from jsonb_array_elements(p_passages) as p(e)
+    where jsonb_typeof(p.e) is distinct from 'object'
+       or not coalesce((p.e ->> 'seq') ~ '^[0-9]{1,9}$', false)
+       or not coalesce((p.e ->> 'start') ~ '^[0-9]{1,9}$', false)
+       -- case, because the planner may run a condition before the one that guards it
+       or not (case when jsonb_typeof(p.e -> 'embedding') = 'array'
+                    then jsonb_array_length(p.e -> 'embedding') = c_dimensions
+                    else false end)
+  ) then
+    raise exception 'each passage needs seq, start and an embedding of % numbers', c_dimensions using errcode = '22023';
+  end if;
+
+  -- The row lock keeps a save and a re-save of the recording from interleaving.
+  perform 1
+  from public.recordings r
+  join public.recording_ai a on a.recording_id = r.id
+  where r.id = p_recording_id and r.user_id = v_uid and r.deleted_at is null
+    and a.clean_transcript is not null
+  for update of r;
+  if not found then
+    raise exception 'recording not found' using errcode = 'P0002';
+  end if;
+
+  update public.recording_ai
+  set index_card = p_card, index_card_embedding = p_card_embedding
+  where recording_id = p_recording_id;
+
+  delete from public.recording_passages where recording_id = p_recording_id;
+  insert into public.recording_passages (recording_id, user_id, seq, start, embedding)
+  select p_recording_id, v_uid, (p.e ->> 'seq')::int, (p.e ->> 'start')::int,
+         (p.e -> 'embedding')::text::extensions.halfvec(1024)
+  from jsonb_array_elements(p_passages) as p(e);
+end;
+$$;
+revoke execute on function public.save_recording_index(uuid, text, extensions.halfvec, jsonb) from public, anon;
+grant  execute on function public.save_recording_index(uuid, text, extensions.halfvec, jsonb) to authenticated;
+
+
+-- ---------------------------------------------------------------------------
+-- How close each of the caller's recordings is to a question.
+--   p_query          the question's vector (1024 numbers)
+--   p_recording_ids  the recordings to rank, at most 5000; others, foreign
+--                    ones and those in Trash are left out
+-- Returns one row per recording that has a card or passages: the cosine distance
+-- of its card and of its nearest passage (0 the same, 2 opposite; null where it
+-- has none). Recordings without an index are not returned. Exact search, no
+-- approximate index: it only ever scans one user's rows.
+-- ---------------------------------------------------------------------------
+create or replace function public.rank_chat_sources(
+  p_query extensions.halfvec,
+  p_recording_ids uuid[]
+)
+returns table (id uuid, card double precision, passage double precision)
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  c_dimensions constant int := 1024;
+  c_max_ids constant int := 5000;
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  if p_query is null or extensions.vector_dims(p_query) <> c_dimensions then
+    raise exception 'the query must be a vector of % numbers', c_dimensions using errcode = '22023';
+  end if;
+  if p_recording_ids is null or cardinality(p_recording_ids) > c_max_ids then
+    raise exception 'recording_ids must be an array of at most %', c_max_ids using errcode = '22023';
+  end if;
+
+  return query
+  select r.id,
+         (a.index_card_embedding operator(extensions.<=>) p_query)::double precision,
+         (select min(p.embedding operator(extensions.<=>) p_query)::double precision
+          from public.recording_passages p
+          where p.recording_id = r.id)
+  from public.recordings r
+  left join public.recording_ai a on a.recording_id = r.id
+  where r.id = any (p_recording_ids)
+    and r.user_id = v_uid
+    and r.deleted_at is null
+    and (a.index_card_embedding is not null
+         or exists (select 1 from public.recording_passages p where p.recording_id = r.id));
+end;
+$$;
+revoke execute on function public.rank_chat_sources(extensions.halfvec, uuid[]) from public, anon;
+grant  execute on function public.rank_chat_sources(extensions.halfvec, uuid[]) to authenticated;
 
 
 -- ---------------------------------------------------------------------------
