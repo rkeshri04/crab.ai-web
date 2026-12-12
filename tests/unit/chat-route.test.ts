@@ -227,9 +227,9 @@ describe("POST /api/chat", () => {
       // The old lecture is the one nearest the question.
       database.rank_chat_sources = {
         data: [
-          { id: NEW, card: 0.9, passage: 0.8 },
-          { id: MIDDLE, card: 0.8, passage: 0.7 },
-          { id: OLD, card: 0.2, passage: 0.1 },
+          { id: NEW, passage: 0.8 },
+          { id: MIDDLE, passage: 0.7 },
+          { id: OLD, passage: 0.1 },
         ],
         error: null,
       };

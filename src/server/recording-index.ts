@@ -1,13 +1,13 @@
 import "server-only";
-import { embedBatches, indexPassages, passageRows, vectorLiteral } from "@/lib/recording-index";
+import { embedBatches, indexPassages, passageRows } from "@/lib/recording-index";
 import type { createClient } from "@/lib/supabase/server";
-import { askCardWorker, askEmbedWorker } from "./ai";
+import { askEmbedWorker } from "./ai";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The index that lets a chat question find the lectures it is about: the
- * lecture's card and one vector per passage of its transcript. It is written
+ * The index that lets a chat question find the lectures it is about: one vector
+ * per passage of the lecture's transcript. It is written
  * once per saved recording, in the background after saving (as the summary is),
  * and for recordings saved earlier after a question across recordings.
  *
@@ -51,30 +51,19 @@ export async function indexRecording(supabase: Supabase, userId: string, recordi
     if (recording.error) throw new Error(`Failed to load the recording: ${recording.error.code}`);
     if (!recording.data) return "skipped";
 
-    const cache = await supabase.from("recording_ai").select("clean_transcript, index_card").eq("recording_id", recordingId).maybeSingle();
+    const cache = await supabase.from("recording_ai").select("clean_transcript, indexed_at").eq("recording_id", recordingId).maybeSingle();
     if (cache.error) throw new Error(`Failed to load the transcript: ${cache.error.code}`);
     const transcript = cache.data?.clean_transcript ?? "";
-    if (!transcript.trim() || cache.data?.index_card) return "skipped";
+    if (!transcript.trim() || cache.data?.indexed_at) return "skipped";
 
+    // A transcript too short to cut is saved with no passages, so it counts as indexed and isn't tried at every question.
     const passages = indexPassages(transcript);
-    if (passages.length === 0) return "skipped";
-
-    // The card first: without one nothing is embedded, which is the costly part.
-    const card = await askCardWorker({ userId, recordingId, text: transcript });
-    if ("error" in card) {
-      console.error("Index card failed:", recordingId, card.error);
-      return "failed";
-    }
-
-    const vectors = await embedAll(userId, [card.card, ...passages.map((p) => p.text)]);
+    const vectors = passages.length > 0 ? await embedAll(userId, passages.map((p) => p.text)) : [];
     if (!vectors) return "failed";
-    const [cardVector, ...passageVectors] = vectors;
 
     const saved = await supabase.rpc("save_recording_index", {
       p_recording_id: recordingId,
-      p_card: card.card,
-      p_card_embedding: vectorLiteral(cardVector),
-      p_passages: passageRows(passages, passageVectors),
+      p_passages: passageRows(passages, vectors),
     });
     if (saved.error) {
       console.error("save_recording_index failed", recordingId, saved.error.code);
@@ -98,10 +87,10 @@ export async function indexMissingRecordings(supabase: Supabase, userId: string)
   try {
     const { data, error } = await supabase
       .from("recordings")
-      .select("id, recording_ai!inner(index_card_embedding)")
+      .select("id, recording_ai!inner(indexed_at)")
       .eq("status", "ready")
       .is("deleted_at", null)
-      .is("recording_ai.index_card_embedding", null)
+      .is("recording_ai.indexed_at", null)
       .not("recording_ai.clean_transcript", "is", null)
       .order("created_at", { ascending: false })
       .limit(BACKFILL_WINDOW);

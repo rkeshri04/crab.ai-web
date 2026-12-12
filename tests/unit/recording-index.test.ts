@@ -12,7 +12,12 @@ import {
 } from "@/lib/recording-index";
 
 vi.mock("server-only", () => ({}));
-const { askCardWorker, askEmbedWorker } = await import("@/server/ai");
+// Delegates to the real cut; one test needs a transcript that has no passages, which no real text gives.
+vi.mock("@/lib/recording-index", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recording-index")>();
+  return { ...actual, indexPassages: vi.fn(actual.indexPassages) };
+});
+const { askEmbedWorker } = await import("@/server/ai");
 const { indexMissingRecordings, indexRecording } = await import("@/server/recording-index");
 
 const USER = "a1000000-0000-4000-8000-000000000001";
@@ -72,7 +77,7 @@ function respond(body: unknown, status = 200) {
   return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
 }
 
-describe("the card and embed calls", () => {
+describe("the embed call", () => {
   beforeEach(() => {
     vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
     vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
@@ -81,21 +86,6 @@ describe("the card and embed calls", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
-  });
-
-  it("asks for a card without streaming, with the recording as its session", async () => {
-    const fetchImpl = respond({ response: " Topic: cells " });
-    expect(await askCardWorker({ userId: USER, recordingId: RECORDING, text: "t".repeat(700_000), fetchImpl })).toEqual({ card: "Topic: cells" });
-    const body = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);
-    expect(body).toEqual({ card: { text: "t".repeat(600_000) }, sessionId: RECORDING });
-  });
-
-  it.each([["a blank card", { response: "  " }], ["no card", {}]])("fails on %s", async (_, body) => {
-    expect(await askCardWorker({ userId: USER, recordingId: RECORDING, text: "t", fetchImpl: respond(body) })).toMatchObject({ status: 502 });
-  });
-
-  it("reports a card the worker couldn't write", async () => {
-    expect(await askCardWorker({ userId: USER, recordingId: RECORDING, text: "t", fetchImpl: respond({ error: "x" }, 502) })).toMatchObject({ status: 502 });
   });
 
   it("asks for vectors and hands them back", async () => {
@@ -133,15 +123,14 @@ function from(table: string) {
 const supabase = { rpc, from } as never;
 
 const model = vi.fn<typeof fetch>();
-/** The worker: a card for a `card` body, a vector per text for an `embed` one. */
+/** The worker: a vector per text. */
 function workerWorks() {
   model.mockImplementation(async (_, init) => {
     const body = JSON.parse(init?.body as string);
-    if (body.card) return Response.json({ response: "Topic: cells" });
     return Response.json({ vectors: body.embed.texts.map((_: string, i: number) => vector(i)) });
   });
 }
-const calls = (shape: "card" | "embed") => model.mock.calls.map(([, init]) => JSON.parse(init?.body as string)).filter((b) => shape in b);
+const calls = () => model.mock.calls.map(([, init]) => JSON.parse(init?.body as string));
 const saved = () => rpc.mock.calls.filter(([name]) => name === "save_recording_index").map(([, args]) => args);
 const TRANSCRIPT = "Cells divide by mitosis. ".repeat(100);
 
@@ -153,7 +142,7 @@ describe("indexRecording", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     tables = {
       recordings: { data: { id: RECORDING }, error: null },
-      recording_ai: { data: { clean_transcript: TRANSCRIPT, index_card: null }, error: null },
+      recording_ai: { data: { clean_transcript: TRANSCRIPT, indexed_at: null }, error: null },
     };
     rpc.mockResolvedValue({ data: null, error: null });
     workerWorks();
@@ -165,22 +154,28 @@ describe("indexRecording", () => {
     vi.restoreAllMocks();
   });
 
-  it("stores the card and one vector for every passage", async () => {
+  it("stores one vector for every passage, and no card", async () => {
     expect(await indexRecording(supabase, USER, RECORDING)).toBe("indexed");
     const [args] = saved();
     const passages = indexPassages(TRANSCRIPT);
-    expect(args).toMatchObject({ p_recording_id: RECORDING, p_card: "Topic: cells" });
-    expect(args.p_card_embedding).toMatch(/^\[[-0-9.e,]+\]$/);
+    expect(Object.keys(args).sort()).toEqual(["p_passages", "p_recording_id"]);
+    expect(args.p_recording_id).toBe(RECORDING);
     expect(args.p_passages.map((p: { seq: number; start: number }) => [p.seq, p.start])).toEqual(passages.map((p) => [p.seq, p.start]));
-    // The card is embedded with the passages, first, so the first vector is its own.
-    expect(calls("embed")[0].embed.texts[0]).toBe("Topic: cells");
-    expect(calls("embed")[0].embed.texts.slice(1)).toEqual(passages.map((p) => p.text));
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0].embed.texts).toEqual(passages.map((p) => p.text));
+  });
+
+  it("marks a transcript with no passages as indexed, without calling the model", async () => {
+    vi.mocked(indexPassages).mockReturnValueOnce([]);
+    expect(await indexRecording(supabase, USER, RECORDING)).toBe("indexed");
+    expect(model).not.toHaveBeenCalled();
+    expect(saved()).toEqual([{ p_recording_id: RECORDING, p_passages: [] }]);
   });
 
   it("sends a long lecture's passages in several calls, each within the worker's limit", async () => {
-    tables.recording_ai = { data: { clean_transcript: "word ".repeat(120_000), index_card: null }, error: null };
+    tables.recording_ai = { data: { clean_transcript: "word ".repeat(120_000), indexed_at: null }, error: null };
     expect(await indexRecording(supabase, USER, RECORDING)).toBe("indexed");
-    const sent = calls("embed");
+    const sent = calls();
     expect(sent.length).toBeGreaterThan(1);
     for (const { embed } of sent) {
       expect(embed.texts.length).toBeLessThanOrEqual(MAX_EMBED_TEXTS);
@@ -191,10 +186,10 @@ describe("indexRecording", () => {
 
   it.each([
     ["in Trash or not theirs", () => (tables.recordings = { data: null, error: null })],
-    ["without a filtered transcript", () => (tables.recording_ai = { data: { clean_transcript: null, index_card: null }, error: null })],
-    ["with a blank transcript", () => (tables.recording_ai = { data: { clean_transcript: "  \n", index_card: null }, error: null })],
+    ["without a filtered transcript", () => (tables.recording_ai = { data: { clean_transcript: null, indexed_at: null }, error: null })],
+    ["with a blank transcript", () => (tables.recording_ai = { data: { clean_transcript: "  \n", indexed_at: null }, error: null })],
     ["not saved yet", () => (tables.recording_ai = { data: null, error: null })],
-    ["already indexed", () => (tables.recording_ai = { data: { clean_transcript: TRANSCRIPT, index_card: "Topic" }, error: null })],
+    ["already indexed", () => (tables.recording_ai = { data: { clean_transcript: TRANSCRIPT, indexed_at: "2026-12-01T00:00:00Z" }, error: null })],
   ])("leaves a recording %s alone, without calling the model", async (_, arrange) => {
     arrange();
     expect(await indexRecording(supabase, USER, RECORDING)).toBe("skipped");
@@ -204,14 +199,17 @@ describe("indexRecording", () => {
 
   describe("when something fails, stores nothing and doesn't throw", () => {
     it.each([
-      ["the card", () => model.mockImplementation(async () => Response.json({ error: "x" }, { status: 502 }))],
+      ["the embedding", () => model.mockImplementation(async () => Response.json({ error: "x" }, { status: 502 }))],
       ["the worker being unreachable", () => model.mockRejectedValue(new Error("offline"))],
       [
-        "the embedding",
-        () =>
+        "a later embedding call of a long lecture",
+        () => {
+          tables.recording_ai = { data: { clean_transcript: "word ".repeat(120_000), indexed_at: null }, error: null };
+          let asked = 0;
           model.mockImplementation(async (_, init) =>
-            JSON.parse(init?.body as string).card ? Response.json({ response: "Topic" }) : Response.json({ error: "x" }, { status: 502 }),
-          ),
+            ++asked > 1 ? Response.json({ error: "x" }, { status: 502 }) : Response.json({ vectors: JSON.parse(init?.body as string).embed.texts.map(() => vector(0)) }),
+          );
+        },
       ],
       ["the database failing to read", () => (tables.recording_ai = { data: null, error: { code: "XX000" } })],
     ])("%s", async (_, arrange) => {
@@ -223,12 +221,6 @@ describe("indexRecording", () => {
     it("the database refusing the index", async () => {
       rpc.mockResolvedValue({ data: null, error: { code: "P0002" } });
       expect(await indexRecording(supabase, USER, RECORDING)).toBe("failed");
-    });
-
-    it("without embedding when the card failed", async () => {
-      model.mockImplementation(async () => Response.json({ error: "x" }, { status: 502 }));
-      await indexRecording(supabase, USER, RECORDING);
-      expect(calls("embed")).toEqual([]);
     });
 
     it("without logging a sentence of the lecture", async () => {
@@ -247,7 +239,7 @@ describe("indexMissingRecordings", () => {
     vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
     vi.stubGlobal("fetch", model);
     vi.spyOn(console, "error").mockImplementation(() => {});
-    tables = { recordings: { data: [], error: null }, recording_ai: { data: { clean_transcript: TRANSCRIPT, index_card: null }, error: null } };
+    tables = { recordings: { data: [], error: null }, recording_ai: { data: { clean_transcript: TRANSCRIPT, indexed_at: null }, error: null } };
     rpc.mockResolvedValue({ data: null, error: null });
     workerWorks();
   });
@@ -262,7 +254,7 @@ describe("indexMissingRecordings", () => {
     await indexMissingRecordings(supabase, USER);
     expect(filters).toHaveBeenCalledWith("recordings", "eq", "status", "ready");
     expect(filters).toHaveBeenCalledWith("recordings", "is", "deleted_at", null);
-    expect(filters).toHaveBeenCalledWith("recordings", "is", "recording_ai.index_card_embedding", null);
+    expect(filters).toHaveBeenCalledWith("recordings", "is", "recording_ai.indexed_at", null);
     expect(filters).toHaveBeenCalledWith("recordings", "not", "recording_ai.clean_transcript", "is", null);
     expect(filters).toHaveBeenCalledWith("recordings", "order", "created_at", { ascending: false });
   });

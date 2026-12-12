@@ -16,9 +16,9 @@ implemented ([results](#phase-6-results)); its evaluation against the deployed
 worker and the rollout are still to do. The cards test is done
 ([results](#cards-test-results)): **cards are dropped**, in Phases 7 to 9 below
 (the database, the code and the worker, then the text and the checks). Phase 7
-is implemented ([results](#phase-7-results)). Until Phases 8 and 9 are done the
-code and the sections above still describe cards, and the app code doesn't
-compile against the new database types.
+is implemented ([results](#phase-7-results)), and so is Phase 8 ([results](#phase-8-results)):
+the code, the worker and the evaluation no longer have cards. Until Phase 9 is
+done the privacy page, `docs/agents/` and the sections above still describe cards.
 Answer the [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -713,6 +713,35 @@ what they assert.
 
 **Done when** those and `pnpm typecheck && pnpm lint && pnpm test` pass, and
 `pnpm e2e tests/e2e/chat.spec.ts` passes.
+
+### Phase 8 results
+
+- **Worker:** `card`, `card-prompt.js` and `card-prompt.d.ts` are gone. A body with
+  `card` now reads as a chat body and is refused with a 400 ("message is
+  required"), as any body of no known shape is. `embed` is unchanged.
+- **App:** `askCardWorker()` is gone. `indexRecording()` reads `clean_transcript`
+  and `indexed_at`, embeds the passages and calls `save_recording_index(id,
+  passages)`; a transcript that cuts into no passages is saved with an empty list.
+  `indexMissingRecordings()` finds recordings with `indexed_at` null.
+  `rankSources()` takes `{ id, passage }` rows and orders by nearest passage
+  (ties by id, repeated ids by their nearest, non-finite distances ignored);
+  `fuseRankings()`, `RANK_CONSTANT`, `PASSAGE_WEIGHT` and `FusionOptions` are gone.
+  `src/server/chat-context.ts` needed no change.
+- **Evaluation:** the strategies are `today` and `passages`. The model no longer
+  has `card()`, and `ROUTING_EVAL_PASSAGE_WEIGHT` and `ROUTING_EVAL_RANK_CONSTANT`
+  are gone. The README follows. Reports are named `report-passages*.md`.
+- **E2E:** the AI stub no longer answers `card`; `chat.spec.ts` marks its lectures
+  indexed with `indexed_at` and writes one passage each.
+- **Verified:** `pnpm typecheck`, `pnpm lint` and `pnpm test` (1055) pass.
+  `pnpm e2e tests/e2e/chat.spec.ts` passes: the 39 other chat tests, and, after
+  the Phase 7 migration was pushed to the hosted project, the four routing tests
+  (a question sends its lecture whole, a follow-up keeps its lectures, a failed
+  embedding falls back to the newest lecture, mentions rank nothing). Before the
+  push they failed on the missing `indexed_at` column. The full `pnpm e2e` suite
+  was not run.
+- **Not run:** the evaluation against the deployed worker (Phase 9, check 2).
+- **Phase 9 still owes** the `docs/agents/ai.md` and `database.md` rewrites (only
+  the source map in `index.md` was fixed, since it named removed functions).
 
 ## Phase 9: text, documents and the last checks
 

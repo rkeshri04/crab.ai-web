@@ -266,7 +266,6 @@ export const stubVector = (length: number) => `[${Array.from({ length: 1_024 }, 
 export interface IndexAiRequest {
   userId: string;
   embed?: { texts: string[] };
-  card?: { text: string };
 }
 
 /** Makes the stub's embeddings fail with `status` until called again with 200. Indexing and ranking both share it. */
@@ -275,7 +274,7 @@ export async function stubIndexAi(status: number) {
   if (!res.ok) throw new Error(`AI stub index config failed: ${res.status}`);
 }
 
-/** Embedding and card requests one user's questions and saves have sent so far. */
+/** Embedding requests one user's questions and saves have sent so far. */
 export async function indexRequests(userId: string) {
   const all = (await (await fetch(`${AI_STUB}/__stub/index/requests`)).json()) as IndexAiRequest[];
   return all.filter((r) => r.userId === userId);

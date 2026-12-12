@@ -12,11 +12,11 @@
 // log under /__stub/scan/ too. Until configured they find nothing, and each
 // configuration adds to what they find: specs run side by side, and the app drops
 // whatever the scanned lecture didn't say.
-// Indexing (bodies with `card` or `embed`) runs after every save and after chat
-// questions, so it has its own log, GET /__stub/index/requests. It works unless
-// POST /__stub/index/config { status } says otherwise, which fails embeds only (a
-// failed index is silent, a failed question embedding must fall back):
-// a card is a fixed line and a vector is as long as the database stores.
+// Indexing (bodies with `embed`) runs after every save and after chat questions,
+// so it has its own log, GET /__stub/index/requests. It works unless
+// POST /__stub/index/config { status } says otherwise (a failed index is silent,
+// a failed question embedding must fall back): a vector is as long as the
+// database stores.
 // The vector of a text depends on its length alone (see stubVector in support/app.ts).
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
@@ -92,9 +92,8 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== `Bearer ${secret}`) return send(res, 401, { error: "Unauthorized" });
 
     const body = await readJson(req);
-    if (body?.card || body?.embed) {
+    if (body?.embed) {
       index.requests.push({ userId: req.headers["x-crab-user-id"], ...body });
-      if (body.card) return send(res, 200, { response: "Topic: stubbed lecture" });
       if (index.config.status !== 200) return send(res, index.config.status, { error: "stubbed failure" });
       // Different texts get different vectors, as a real model's would.
       const vectors = body.embed.texts.map((text) => Array.from({ length: VECTOR_SIZE }, (_, i) => Math.sin(i + text.length) / 10));

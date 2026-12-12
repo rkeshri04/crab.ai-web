@@ -508,7 +508,8 @@ test("logged-out visitors are sent to the landing page", async ({ page }) => {
 test.describe("when the lectures don't fit one question", () => {
   /**
    * Three lectures of 2,000 characters, of which one fits the test server's budget
-   * (playwright.config.ts). Their index is written here, since the stub's vectors
+   * (playwright.config.ts). Their index is written here, marked indexed so the
+   * background job leaves it alone, since the stub's vectors
    * depend only on the length of a text: the oldest lecture is the one nearest a
    * question of `length` characters, and the others are far from it.
    */
@@ -523,7 +524,7 @@ test.describe("when the lectures don't fit one question", () => {
       created.push(id);
       await data.transcript(id, `${topic}. `.repeat(200).slice(0, 2_000));
       const vector = stubVector(nearest ? length : length + 2);
-      await admin.from("recording_ai").upsert({ recording_id: id, index_card: "A stubbed card.", index_card_embedding: vector }).throwOnError();
+      await admin.from("recording_ai").upsert({ recording_id: id, indexed_at: new Date().toISOString() }).throwOnError();
       await admin.from("recording_passages").insert({ recording_id: id, user_id: owner, seq: 0, start: 0, embedding: vector }).throwOnError();
       return { id, title };
     };

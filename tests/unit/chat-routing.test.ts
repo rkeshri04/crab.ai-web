@@ -4,7 +4,6 @@ import {
   blendQueries,
   cosineDistance,
   cutPassages,
-  fuseRankings,
   PASSAGE_OVERLAP,
   PASSAGE_SIZE,
   rankSources,
@@ -23,70 +22,26 @@ const recording = (id: string, chars = 1_000, language = "en"): ChatRecording =>
   summary_chars: 0,
 });
 
-describe("fuseRankings", () => {
-  it("puts lectures both lists rank above one that only a list ranks first", () => {
-    expect(fuseRankings([["a", "b", "c"], ["b", "c"]])).toEqual(["b", "c", "a"]);
-  });
-
-  it("scores by rank alone, as 1 / (60 + rank)", () => {
-    // a is first in one list, b is second in both: 1/61 < 2/62.
-    expect(fuseRankings([["a", "b"], ["x", "b"]])).toEqual(["b", "a", "x"]);
-  });
-
-  it("counts a list as many times as its weight says", () => {
-    // Opposite lists tie, and ties go by id.
-    expect(fuseRankings([["b", "a"], ["a", "b"]])).toEqual(["a", "b"]);
-    expect(fuseRankings([["b", "a"], ["a", "b"]], { weights: [3, 1] })).toEqual(["b", "a"]);
-    expect(fuseRankings([["a", "b"], ["b", "a"]], { weights: [1, 3] })).toEqual(["b", "a"]);
-  });
-
-  it("reads the constant it is given: with none, a second place in two lists only ties a first in one", () => {
-    expect(fuseRankings([["a", "b"], ["x", "b"]])).toEqual(["b", "a", "x"]);
-    expect(fuseRankings([["a", "b"], ["x", "b"]], { constant: 0 })).toEqual(["a", "b", "x"]);
-  });
-
-  it("keeps a lecture only one list knows, and breaks ties by id", () => {
-    expect(fuseRankings([["b"], ["a"]])).toEqual(["a", "b"]);
-    expect(fuseRankings([["a"], []])).toEqual(["a"]);
-    expect(fuseRankings([])).toEqual([]);
-  });
-});
-
 describe("rankSources", () => {
-  it("fuses the card ranking and the passage ranking, nearest first", () => {
-    const ranked = rankSources([
-      { id: "card-only", card: 0.1, passage: null },
-      { id: "both", card: 0.3, passage: 0.2 },
-      { id: "passage-only", card: null, passage: 0.1 },
-      { id: "far", card: 0.9, passage: 0.9 },
-    ]);
-    // Passages count 16 times: both 17/62, far 17/63, passage-only 16/61, card-only 1/61.
-    expect(ranked).toEqual(["both", "far", "passage-only", "card-only"]);
+  it("orders recordings by their nearest passage, nearest first", () => {
+    expect(rankSources([{ id: "far", passage: 0.9 }, { id: "near", passage: 0.1 }, { id: "middle", passage: 0.4 }])).toEqual(["near", "middle", "far"]);
   });
 
-  it("lets the nearest passage outvote a card that ranks another lecture first", () => {
-    // The remark sits in "later", whose card is five places down; "earlier" is first on cards and second on passages.
-    const distances = [
-      { id: "earlier", card: 0.1, passage: 0.4 },
-      { id: "later", card: 0.5, passage: 0.1 },
-      ...["c", "d", "e"].map((id, i) => ({ id, card: 0.2 + i * 0.1, passage: 0.9 })),
-    ];
-    expect(rankSources(distances, { weights: [1, 1] })[0]).toBe("earlier");
-    expect(rankSources(distances)[0]).toBe("later");
+  it("breaks ties by id, so the order is the same every time", () => {
+    expect(rankSources([{ id: "b", passage: 0.3 }, { id: "a", passage: 0.3 }, { id: "c", passage: 0.1 }])).toEqual(["c", "a", "b"]);
+    expect(rankSources([{ id: "a", passage: 0.3 }, { id: "b", passage: 0.3 }])).toEqual(["a", "b"]);
   });
 
-  it("leaves out recordings with no index, and ignores distances that aren't numbers", () => {
-    expect(
-      rankSources([
-        { id: "none", card: null, passage: null },
-        { id: "broken", card: Number.NaN, passage: null },
-        { id: "ok", card: 0.5, passage: null },
-      ]),
-    ).toEqual(["ok"]);
+  it("ignores distances that aren't numbers", () => {
+    expect(rankSources([{ id: "broken", passage: Number.NaN }, { id: "infinite", passage: Infinity }, { id: "ok", passage: 0.5 }])).toEqual(["ok"]);
   });
 
   it("takes a recording's nearest distance when it is listed twice", () => {
-    expect(rankSources([{ id: "a", card: 0.9, passage: null }, { id: "b", card: 0.5, passage: null }, { id: "a", card: 0.1, passage: null }])).toEqual(["a", "b"]);
+    expect(rankSources([{ id: "a", passage: 0.9 }, { id: "b", passage: 0.5 }, { id: "a", passage: 0.1 }])).toEqual(["a", "b"]);
+  });
+
+  it("ranks nothing when nothing has a distance", () => {
+    expect(rankSources([])).toEqual([]);
   });
 });
 

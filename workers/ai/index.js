@@ -23,10 +23,9 @@
  *   { "scan": { text, lectureDate, upcoming: [{ type, title, course, date }] }, "sessionId"?: uuid }
  * It never streams: the response is the model's JSON, and a cut-off answer is a 502.
  *
- * Finding lectures for a question across recordings (see card-prompt.js) sends one of these:
- *   { "card": { text }, "sessionId"?: uuid }       → 200 { response }: the lecture's index card
+ * Finding lectures for a question across recordings sends this one:
  *   { "embed": { texts: [string] } }               → 200 { vectors: [[number]] }, one per text
- * Neither streams. An embed holds at most MAX_EMBED_TEXTS texts, each of at most
+ * It never streams. An embed holds at most MAX_EMBED_TEXTS texts, each of at most
  * MAX_EMBED_TEXT_CHARS characters; a vector has EMBED_DIMENSIONS numbers.
  *
  * recordingId becomes the x-session-affinity header, so follow-up questions about the
@@ -47,7 +46,6 @@
  * large · 415 not JSON · 429 rate limited · 500 not configured · 502 model error.
  */
 
-import { CARD_MODEL_OPTIONS, cardMessages, cleanCard } from "./card-prompt.js";
 import { MAX_UPCOMING, SCAN_MODEL_OPTIONS, scanMessages } from "./scan-prompt.js";
 import { label, withoutDelimiters } from "./text.js";
 
@@ -75,9 +73,8 @@ const MAX_SUGGESTIONS = 5; // the app shows no more (src/lib/planner/result.ts)
 // Limits of a Planner scan, also above what the app sends (src/lib/planner).
 const MAX_SCAN_TEXT_CHARS = 100_000;
 const MAX_UPCOMING_LABEL_CHARS = 400; // a title or a folder name
-// Limits of an index card and of embedding, also above what the app sends: a card reads
-// the text a summary reads, a passage is about 2,000 characters and a question at most 2,000.
-const MAX_CARD_TEXT_CHARS = 600_000;
+// Limits of embedding, also above what the app sends: a passage is about 2,000 characters
+// and a question at most 2,000.
 const MAX_EMBED_TEXTS = 100;
 const MAX_EMBED_TEXT_CHARS = 4_000;
 const MAX_EMBED_TOTAL_CHARS = 200_000;
@@ -142,7 +139,6 @@ function parsePayload(raw) {
   }
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
   if (body.scan !== undefined) return parseScan(body);
-  if (body.card !== undefined) return parseCard(body);
   if (body.embed !== undefined) return parseEmbed(body);
 
   const { history = [], message, stream = false } = body;
@@ -226,18 +222,7 @@ function parseScan({ scan, sessionId }) {
   return { scan: scanMessages({ text, lectureDate, upcoming }), session: sessionId };
 }
 
-/** The index card of one transcript, which has no question or history. */
-function parseCard({ card, sessionId }) {
-  if (!isOptionalId(sessionId)) return "sessionId must be a recording id.";
-  if (!card || typeof card !== "object") return "card must be an object.";
-  const { text } = card;
-  if (typeof text !== "string" || !text.trim() || text.length > MAX_CARD_TEXT_CHARS) {
-    return `card.text must be a string of 1 to ${MAX_CARD_TEXT_CHARS} characters.`;
-  }
-  return { card: cardMessages({ text }), session: sessionId };
-}
-
-/** Texts to turn into vectors: a lecture's passages and cards, or a question. */
+/** Texts to turn into vectors: a lecture's passages, or a question. */
 function parseEmbed({ embed }) {
   if (!embed || typeof embed !== "object") return "embed must be an object.";
   const { texts } = embed;
@@ -454,23 +439,6 @@ async function runScan(env, messages, options) {
   return json({ response: answer });
 }
 
-/** Writes the index card of a transcript. The app stores it and its vector. */
-async function runCard(env, messages, options) {
-  let result;
-  try {
-    result = await env.WORKER_AI_BIND.run(MODEL, { messages, ...CARD_MODEL_OPTIONS }, options);
-  } catch (err) {
-    console.error("Workers AI error:", err);
-    return json({ error: "AI model error" }, 502);
-  }
-
-  const content = result?.choices?.[0]?.message?.content ?? result?.response;
-  const card = cleanCard(content);
-  // A lecture without a card is simply not indexed yet, so an empty one is an error, not a stored blank.
-  if (!card) return json({ error: "AI model error" }, 502);
-  return json({ response: card });
-}
-
 const isVector = (v) => Array.isArray(v) && v.length === EMBED_DIMENSIONS && v.every(Number.isFinite);
 
 /** Turns texts into vectors, one for each, in order. */
@@ -534,7 +502,6 @@ const worker = {
     const runOptions = modelOptions(env, payload.session ?? userId);
     // "in" rather than a truth test: it tells a type checker which kind of request is left below.
     if ("scan" in payload) return runScan(env, payload.scan, runOptions);
-    if ("card" in payload) return runCard(env, payload.card, runOptions);
     if ("embed" in payload) return runEmbed(env, payload.embed, runOptions);
 
     const messages = [

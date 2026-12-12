@@ -3,74 +3,35 @@ import type { ChatAnswerContext } from "@/lib/validation";
 
 /**
  * Choosing the lectures a question across recordings sends, from how close each
- * lecture's index card and passages are to the question. Everything here is
- * pure: the vectors and distances come from elsewhere, and what comes out is an
- * order that planChatContext() fills the budget by.
+ * lecture's passages are to the question. Everything here is pure: the vectors
+ * and distances come from elsewhere, and what comes out is an order that
+ * planChatContext() fills the budget by.
  */
 
-/** Reciprocal rank fusion's constant: it keeps one list's first place from outweighing two lists' agreement. */
-export const RANK_CONSTANT = 60;
 /** The part of the budget the previous answer's lectures may keep, so a follow-up keeps its cached prompt prefix. */
 export const FOLLOW_UP_FRACTION = 0.5;
-/**
- * How much more the passage ranking counts than the card ranking. A passage that
- * is nearest the question is the lecture's best evidence for a remark made in
- * passing, which a card can't hold. A card has nothing to say about such a
- * question, so its ranking is noise (the right lecture's card ranked 8th to 13th
- * in the evaluation) and must not outvote a passage that ranks it first. Ranks at
- * constant 60 differ so little that this takes a large weight: 4 still lost two
- * such questions, 16 didn't, and 64 or more changed nothing. At 16 the cards
- * mostly break ties and rank the lectures a question doesn't touch.
- */
-export const PASSAGE_WEIGHT = 16;
 /** How much the previous question counts beside the new one when the two are read together. */
 export const PREVIOUS_QUESTION_WEIGHT = 0.5;
 
-/** How close one recording is to a question: its best card and best passage, 0 for the same and 2 for opposite. */
+/** How close one recording is to a question: its nearest passage, 0 for the same and 2 for opposite. */
 export interface SourceDistance {
   id: string;
-  /** Null when the recording has no card. */
-  card: number | null;
-  /** Null when the recording has no passages. */
-  passage: number | null;
-}
-
-/** Ids of the recordings that have a distance, nearest first. Ties go by id, so the order is the same every time. */
-function nearestFirst(distances: readonly SourceDistance[], pick: (d: SourceDistance) => number | null): string[] {
-  const best = new Map<string, number>();
-  for (const d of distances) {
-    const distance = pick(d);
-    if (distance === null || !Number.isFinite(distance)) continue;
-    best.set(d.id, Math.min(best.get(d.id) ?? Infinity, distance));
-  }
-  return [...best].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([id]) => id);
-}
-
-/** How the rankings are merged. */
-export interface FusionOptions {
-  /** How much each ranking counts, in the order given; 1 for one that isn't listed. */
-  weights?: readonly number[];
-  /** Added to a rank before it is inverted: the larger it is, the less a first place beats a second. */
-  constant?: number;
+  passage: number;
 }
 
 /**
- * Merges rankings, each best first, into one. A lecture scores `weight / (60 + rank)`
- * in every list it is in, and the scores add up. Only ranks count, so the
- * lists' own scores (here, two kinds of distance) are never compared.
+ * The recordings that have a passage distance, nearest first: a lecture is as
+ * near as its nearest passage, so one remark that matches brings in the whole
+ * lecture. Ties go by id, so the order is the same every time, and a recording
+ * named twice counts by its nearest distance.
  */
-export function fuseRankings(rankings: readonly (readonly string[])[], { weights = [], constant = RANK_CONSTANT }: FusionOptions = {}): string[] {
-  const scores = new Map<string, number>();
-  rankings.forEach((ranking, list) => {
-    const weight = weights[list] ?? 1;
-    ranking.forEach((id, i) => scores.set(id, (scores.get(id) ?? 0) + weight / (constant + i + 1)));
-  });
-  return [...scores].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id);
-}
-
-/** Recordings with a card or passages, most likely to hold the answer first. Passages count `PASSAGE_WEIGHT` times as much as cards. */
-export function rankSources(distances: readonly SourceDistance[], { weights = [1, PASSAGE_WEIGHT], constant }: FusionOptions = {}): string[] {
-  return fuseRankings([nearestFirst(distances, (d) => d.card), nearestFirst(distances, (d) => d.passage)], { weights, constant });
+export function rankSources(distances: readonly SourceDistance[]): string[] {
+  const nearest = new Map<string, number>();
+  for (const { id, passage } of distances) {
+    if (!Number.isFinite(passage)) continue;
+    nearest.set(id, Math.min(nearest.get(id) ?? Infinity, passage));
+  }
+  return [...nearest].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([id]) => id);
 }
 
 /** The recordings the previous answer used, in the order it numbered them. */

@@ -129,30 +129,6 @@ export async function askScanWorker({
   return parsed.success ? { answer: parsed.data.response } : { error: "The AI service sent no answer.", status: 502 };
 }
 
-/** The index card of a transcript (workers/ai/card-prompt.js), which the app only embeds. */
-export async function askCardWorker({
-  userId,
-  recordingId,
-  text,
-  fetchImpl,
-}: {
-  userId: string;
-  recordingId: string;
-  text: string;
-  fetchImpl?: typeof fetch;
-}): Promise<{ card: string } | { error: string; status: number }> {
-  const result = await callWorker(
-    userId,
-    { card: { text: text.slice(0, WORKER_TRANSCRIPT_CHARS) }, sessionId: recordingId },
-    { fetchImpl, stream: false },
-  );
-  if ("error" in result) return result;
-
-  const body = await new Response(result.stream).json().catch(() => null);
-  const parsed = z.object({ response: z.string().trim().min(1) }).safeParse(body);
-  return parsed.success ? { card: parsed.data.response } : { error: "The AI service sent no card.", status: 502 };
-}
-
 /**
  * One vector for each text, in order. The caller keeps within the worker's
  * limits (lib/recording-index `embedBatches`). A wrong count or size is an error:
