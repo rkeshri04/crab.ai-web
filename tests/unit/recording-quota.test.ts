@@ -65,7 +65,7 @@ describe("POST /api/ai/chat limits", () => {
   });
 
   it.each([
-    ["the user's limit", { code: "QU001", details: "day" }, 429, /questions about recordings.*midnight UTC/],
+    ["the user's limit", { code: "QU001", details: "day" }, 429, /questions about recordings.*resets in/],
     ["the app's limit", { code: "QU002" }, 429, /for all users/],
     ["a failed count", { code: "XX000" }, 500, /Couldn't reach the AI assistant/],
   ])("never reaches the model past %s", async (_, error, status, message) => {
@@ -121,8 +121,8 @@ describe("createRecording limits", () => {
   const create = () => createRecording({ title: "Lecture", language: "en", folderId: null });
 
   it.each([
-    ["day", /today's recordings.*midnight UTC/],
-    ["month", /this month's recordings.*on the 1st/],
+    ["day", /today's recordings.*resets in/],
+    ["month", /this month's recordings.*resets in/],
   ])("explains a used-up %s", async (details, message) => {
     single.mockResolvedValue({ data: null, error: { code: "QU001", details } });
     expect((await create()).error).toMatch(message);

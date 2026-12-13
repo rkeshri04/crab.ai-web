@@ -118,8 +118,8 @@ describe("POST /api/chat", () => {
 
   it.each([
     ["P0002", 404, /no longer exists/],
-    ["QU001", 429, /today's answers.*midnight UTC/],
-    ["QU002", 429, /all users.*midnight UTC/],
+    ["QU001", 429, /today's answers.*resets in/],
+    ["QU002", 429, /all users.*resets in/],
     ["CH002", 409, /already being written/],
     ["CH003", 409, /no question/],
   ])("explains a refused claim (%s) without calling the model", async (code, status, message) => {

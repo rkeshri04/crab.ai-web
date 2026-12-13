@@ -37,6 +37,9 @@ test("the Usage dialog shows the plan with what is used and left, also on a phon
   await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Free plan" })).toBeVisible();
 
+  // The test browser is in New York.
+  await expect(page.getByText(/Daily limits reset at [78]:00 PM your time/)).toBeVisible();
+
   const usage = page.getByRole("list", { name: "Usage" });
   await expect(usage.getByRole("listitem").filter({ hasText: "New recordings" })).toContainText("10 of 10 used · 0 left");
   await expect(usage.getByRole("listitem").filter({ hasText: "Chat answers" })).toContainText("50 of 50 used · 0 left");
@@ -60,7 +63,7 @@ test("a used-up limit is explained and nothing reaches the AI", async ({ page })
 
   await page.goto(`/r/${ids.lena.recording}`);
   await page.getByRole("button", { name: "Summarize" }).click();
-  await expect(page.getByText("You've used all of today's summaries. The limit resets at midnight UTC.")).toBeVisible();
+  await expect(page.getByText(/You've used all of today's summaries\. The limit resets in \d+ /)).toBeVisible();
 
   await page.getByPlaceholder("Ask about this...").fill("What produces ATP?");
   await page.getByPlaceholder("Ask about this...").press("Enter");
@@ -70,7 +73,7 @@ test("a used-up limit is explained and nothing reaches the AI", async ({ page })
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("What did I learn?");
   await composer.press("Enter");
-  await expect(page.getByText("You've used all of today's answers. The limit resets at midnight UTC.")).toBeVisible();
+  await expect(page.getByText(/You've used all of today's answers\. The limit resets in \d+ /)).toBeVisible();
 
   expect(await reachedTheAi()).toEqual([]);
 });
@@ -82,6 +85,6 @@ test("a new recording is refused in its dialog", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Recording Title").fill("One too many");
   await dialog.getByRole("button", { name: "Start Transcribing" }).click();
-  await expect(dialog.getByText("You've started all of today's recordings. The limit resets at midnight UTC.")).toBeVisible();
+  await expect(dialog.getByText(/You've started all of today's recordings\. The limit resets in \d+ /)).toBeVisible();
   await expect(page).toHaveURL(`/f/${ids.lena.folder}`);
 });

@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { describeUse, quotaMessage, toPlanUsage, usedPercent } from "@/lib/limits";
+import { describeUse, localResetTimes, quotaMessage, toPlanUsage, usedPercent } from "@/lib/limits";
 
 describe("quotaMessage", () => {
+  // 19:00 in New York, five hours before the UTC day ends.
+  const now = new Date("2026-12-12T19:00:00Z");
+
   it.each([
-    ["recordings", /today's recordings\. The limit resets at midnight UTC/],
-    ["chat_answers", /today's answers\. The limit resets at midnight UTC/],
-    ["recording_answers", /questions about recordings\. The limit resets at midnight UTC/],
-    ["summaries", /today's summaries\. The limit resets at midnight UTC/],
-    ["planner_scans", /lecture checks for the Planner\. The limit resets at midnight UTC/],
+    ["recordings", /today's recordings\. The limit resets in 5 hours\./],
+    ["chat_answers", /today's answers\. The limit resets in 5 hours\./],
+    ["recording_answers", /questions about recordings\. The limit resets in 5 hours\./],
+    ["summaries", /today's summaries\. The limit resets in 5 hours\./],
+    ["planner_scans", /lecture checks for the Planner\. The limit resets in 5 hours\./],
   ] as const)("says what is used up and when it resets (%s)", (metric, message) => {
-    expect(quotaMessage(metric, { code: "QU001", details: "day" })).toMatch(message);
+    expect(quotaMessage(metric, { code: "QU001", details: "day" }, now)).toMatch(message);
   });
 
   it("says when it is the month that is used up", () => {
-    expect(quotaMessage("recordings", { code: "QU001", details: "month" })).toMatch(/this month's recordings.*on the 1st/);
+    expect(quotaMessage("recordings", { code: "QU001", details: "month" }, now)).toMatch(/this month's recordings.*in 19 days 5 hours\./);
   });
 
   it("says when it is the app's limit rather than the user's", () => {
-    expect(quotaMessage("summaries", { code: "QU002" })).toMatch(/for all users.*midnight UTC/);
+    expect(quotaMessage("summaries", { code: "QU002" }, now)).toMatch(/for all users.*in 5 hours\./);
+  });
+
+  it.each([
+    ["2026-12-12T22:59:00Z", "1 hour 1 minute"],
+    ["2026-12-12T23:59:30Z", "1 minute"],
+    ["2026-12-12T00:00:00Z", "1 day"],
+  ])("counts the time left from %s", (at, left) => {
+    expect(quotaMessage("summaries", { code: "QU001", details: "day" }, new Date(at))).toContain(`resets in ${left}.`);
   });
 
   it("leaves other errors to the caller", () => {
@@ -88,6 +99,19 @@ describe("describeUse", () => {
 
   it("gives what is left when only the month is limited", () => {
     expect(describeUse({ ...period, limit: null, left: 50 })).toBe("3 used · 50 left");
+  });
+});
+
+describe("localResetTimes", () => {
+  const now = new Date("2026-12-12T19:00:00Z");
+
+  it("puts midnight UTC on the viewer's clock, even on another date", () => {
+    expect(localResetTimes(now, "America/New_York")).toEqual({ day: "7:00 PM", month: "Dec 31 at 7:00 PM" });
+    expect(localResetTimes(now, "Asia/Kolkata")).toEqual({ day: "5:30 AM", month: "Jan 1 at 5:30 AM" });
+  });
+
+  it("follows daylight saving", () => {
+    expect(localResetTimes(new Date("2027-06-12T12:00:00Z"), "America/New_York").day).toBe("8:00 PM");
   });
 });
 

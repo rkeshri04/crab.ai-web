@@ -136,7 +136,7 @@ describe("scanRecording", () => {
     ["PL001", /isn't saved yet/],
     ["PL002", /already been checked/],
     ["PL003", /already being checked/],
-    ["QU001", /lecture checks.*midnight UTC/],
+    ["QU001", /lecture checks.*resets in/],
     ["QU002", /for all users/],
   ])("stops quietly when the claim is refused (%s)", async (code, message) => {
     refuse("claim_planner_scan", { code });

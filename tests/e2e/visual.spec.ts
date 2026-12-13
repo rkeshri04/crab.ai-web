@@ -151,6 +151,8 @@ test.describe("logged in", () => {
 
   test("usage dialog", async ({ page, viewport }) => {
     await login(page, "alice");
+    // The dialog names the next monthly reset, which would change the screenshot.
+    await page.clock.setFixedTime(new Date("2026-12-12T12:00:00Z"));
     if (viewport!.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
     await chooseFromAccountMenu(page, "Usage");
     await expect(page.getByRole("dialog").getByRole("list", { name: "Usage" })).toBeVisible();

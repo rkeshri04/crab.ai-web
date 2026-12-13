@@ -6,7 +6,36 @@ import { z } from "zod";
  * counting and enforcing; nothing here decides what is allowed.
  */
 
-const DAY_RESET = "The limit resets at midnight UTC.";
+/** When the counts next start over. The database counts by UTC days and months. */
+function nextResets(now: Date) {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  return {
+    day: new Date(Date.UTC(year, month, now.getUTCDate() + 1)),
+    month: new Date(Date.UTC(year, month + 1, 1)),
+  };
+}
+
+const plural = (n: number, unit: string) => (n ? `${n} ${unit}${n === 1 ? "" : "s"}` : "");
+
+/**
+ * "3 hours 20 minutes", or "12 days 4 hours". Refusals are worded on the server,
+ * which doesn't know the user's time zone, so they say how long rather than when.
+ */
+function timeUntil(now: Date, then: Date) {
+  const minutes = Math.ceil((then.getTime() - now.getTime()) / 60_000);
+  if (minutes < 24 * 60) return [plural(Math.floor(minutes / 60), "hour"), plural(minutes % 60, "minute")].filter(Boolean).join(" ");
+  const hours = Math.ceil(minutes / 60);
+  return [plural(Math.floor(hours / 24), "day"), plural(hours % 24, "hour")].filter(Boolean).join(" ");
+}
+
+/** The next resets on the viewer's clock, so only for the browser: "7:00 PM" and "Dec 31 at 7:00 PM". */
+export function localResetTimes(now: Date, timeZone?: string) {
+  const resets = nextResets(now);
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone });
+  return { day: time.format(resets.day), month: `${date.format(resets.month)} at ${time.format(resets.month)}` };
+}
 
 /** What is counted, as the user reads it once a day's worth is used up. */
 const USED_UP = {
@@ -20,12 +49,14 @@ const USED_UP = {
 export type QuotaMetric = keyof typeof USED_UP;
 
 /** Why a use of `metric` was refused, or null when the error isn't about a limit. */
-export function quotaMessage(metric: QuotaMetric, error: { code?: string; details?: string | null }): string | null {
-  if (error.code === "QU002") return "Crab.ai has reached today's limit on AI requests for all users. It resets at midnight UTC.";
+export function quotaMessage(metric: QuotaMetric, error: { code?: string; details?: string | null }, now = new Date()): string | null {
+  const resets = nextResets(now);
+  const today = timeUntil(now, resets.day);
+  if (error.code === "QU002") return `Crab.ai has reached today's limit on AI requests for all users. It resets in ${today}.`;
   if (error.code !== "QU001") return null;
   // Only recordings have a monthly limit as well.
-  if (error.details === "month") return "You've started all of this month's recordings. The limit resets on the 1st at midnight UTC.";
-  return `${USED_UP[metric]} ${DAY_RESET}`;
+  if (error.details === "month") return `You've started all of this month's recordings. The limit resets in ${timeUntil(now, resets.month)}.`;
+  return `${USED_UP[metric]} The limit resets in ${today}.`;
 }
 
 const count = z.number().int();

@@ -1,8 +1,10 @@
-import { describeUse, usedPercent, type PlanUsage } from "@/lib/limits";
+import { describeUse, localResetTimes, usedPercent, type PlanUsage } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 
 /** The user's plan, with what is used and left of each of its limits. */
 export function PlanUsageCard({ usage }: { usage: PlanUsage }) {
+  // Shown only once the browser has read the usage, so this is the viewer's clock.
+  const resets = localResetTimes(new Date());
   return (
     <div className="min-w-0">
       <h3 className="text-lg font-semibold text-foreground">{usage.plan} plan</h3>
@@ -34,7 +36,7 @@ export function PlanUsageCard({ usage }: { usage: PlanUsage }) {
         ))}
       </ul>
       <p className="mt-2 text-sm text-muted-foreground">
-        Daily limits reset at midnight UTC and monthly ones on the 1st. Deleting a recording or a chat doesn&apos;t give a use back.
+        Daily limits reset at {resets.day} your time, and monthly ones next on {resets.month}. Deleting a recording or a chat doesn&apos;t give a use back.
         AI answers and summaries also share one daily limit across all users.
       </p>
     </div>
