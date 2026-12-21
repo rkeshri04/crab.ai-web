@@ -1,7 +1,9 @@
+"use client";
+
+import { ChatHomeSkeleton } from "@/components/loading/ChatSkeletons";
+import { useChatList } from "@/context/ChatListContext";
+
 export default function ChatLoading() {
-  return (
-    <p role="status" className="flex h-full items-center justify-center text-muted-foreground">
-      Loading chat…
-    </p>
-  );
+  const { chats, hasMore } = useChatList();
+  return <ChatHomeSkeleton chats={chats.length} hasMore={hasMore} />;
 }

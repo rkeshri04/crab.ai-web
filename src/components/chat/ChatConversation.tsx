@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
 import { ChatMessages, type RenderSuggestions } from "@/components/chat/ChatMessages";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { LiveThread } from "@/lib/chat-thread";
 import type { MentionCatalog } from "@/lib/mentions";
 import type { StoredMention } from "@/lib/validation";
@@ -24,6 +25,43 @@ interface ChatConversationProps {
   onCheckAgain?: () => void;
   checking?: boolean;
   renderSuggestions?: RenderSuggestions;
+}
+
+interface ChatFrameProps {
+  /** Null while it isn't known. */
+  title: string | null;
+  menu?: ReactNode;
+  /** The messages, which scroll. */
+  children: ReactNode;
+  composer: ReactNode;
+}
+
+/** Where the parts of a saved chat go, shared with its loading screen so that nothing moves. */
+export function ChatFrame({ title, menu, children, composer }: ChatFrameProps) {
+  return (
+    <div className="flex h-full flex-col">
+      <header className="shrink-0 border-b border-border bg-background/90">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 md:px-8 md:py-4">
+          {title === null ? (
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-7 w-48 max-w-full" />
+            </div>
+          ) : (
+            <h1 className="min-w-0 flex-1 truncate text-lg font-semibold md:text-xl" title={title}>
+              {title}
+            </h1>
+          )}
+          {menu}
+        </div>
+      </header>
+
+      {children}
+
+      <div className="shrink-0">
+        <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2 md:px-8">{composer}</div>
+      </div>
+    </div>
+  );
 }
 
 /** A saved chat: its title, its messages and the composer under them. */
@@ -49,16 +87,24 @@ export function ChatConversation({
   const unanswered = !answering && messages.at(-1)?.role === "user";
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="shrink-0 border-b border-border bg-background/90">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 md:px-8 md:py-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold md:text-xl" title={title}>
-            {title}
-          </h1>
-          {menu}
-        </div>
-      </header>
-
+    <ChatFrame
+      title={title}
+      menu={menu}
+      composer={
+        <ChatComposer
+          ref={composer}
+          placeholder="Ask a follow-up…"
+          catalog={catalog}
+          initialMentions={lastQuestion?.mentions}
+          onSend={onSend}
+          answering={answering}
+          stopping={phase === "stopping"}
+          onStop={onStop}
+          disabled={loading}
+          autoFocus={autoFocus}
+        />
+      }
+    >
       <ChatMessages
         messages={messages}
         draft={draft}
@@ -102,23 +148,6 @@ export function ChatConversation({
           </div>
         )}
       </ChatMessages>
-
-      <div className="shrink-0">
-        <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2 md:px-8">
-          <ChatComposer
-            ref={composer}
-            placeholder="Ask a follow-up…"
-            catalog={catalog}
-            initialMentions={lastQuestion?.mentions}
-            onSend={onSend}
-            answering={answering}
-            stopping={phase === "stopping"}
-            onStop={onStop}
-            disabled={loading}
-            autoFocus={autoFocus}
-          />
-        </div>
-      </div>
-    </div>
+    </ChatFrame>
   );
 }

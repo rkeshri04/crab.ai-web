@@ -11,6 +11,8 @@ const BOTTOM_SLACK = 40;
 
 interface AIAssistantProps {
   chatHistory: ChatMessage[];
+  /** The page is still loading: the conversation isn't known and nothing can be asked yet. */
+  loading?: boolean;
   aiLoading: boolean;
   aiError: string | null;
   chatInput: string;
@@ -20,6 +22,7 @@ interface AIAssistantProps {
 
 export function AIAssistant({
   chatHistory,
+  loading,
   aiLoading,
   aiError,
   chatInput,
@@ -28,6 +31,7 @@ export function AIAssistant({
 }: AIAssistantProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const typed = chatInput.trim();
+  const busy = loading || aiLoading;
 
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -88,7 +92,7 @@ export function AIAssistant({
         }}
       >
         <div className="space-y-4">
-          {chatHistory.length === 0 && (
+          {!loading && chatHistory.length === 0 && (
             <div className="text-muted-foreground text-center">
               No conversation yet. Ask a question!
             </div>
@@ -140,13 +144,15 @@ export function AIAssistant({
               send();
             }}
             readOnly={aiLoading}
+            // Anything typed here would be lost when the page arrives.
+            disabled={loading}
           />
           {/* Keeps its place while hidden, so the text doesn't rewrap when it appears. */}
           <Button
             type="submit"
             size="icon"
             aria-label="Send"
-            disabled={aiLoading}
+            disabled={busy}
             className={cn("h-8 w-8 shrink-0 rounded-full transition-all", typed ? "scale-100 opacity-100" : "invisible scale-75 opacity-0")}
           >
             <ArrowUp aria-hidden />
@@ -157,7 +163,7 @@ export function AIAssistant({
             variant="secondary"
             className="flex-1 px-2"
             onClick={() => handleSend(SUMMARIZE_PROMPT, "summarize")}
-            disabled={aiLoading}
+            disabled={busy}
           >
             Summarize
           </Button>
@@ -165,7 +171,7 @@ export function AIAssistant({
             variant="secondary"
             className="flex-1 px-2"
             onClick={() => handleSend("List action items from this transcript")}
-            disabled={aiLoading}
+            disabled={busy}
           >
             Action Items
           </Button>
@@ -173,7 +179,7 @@ export function AIAssistant({
             variant="secondary"
             className="flex-1 px-2"
             onClick={() => handleSend("Clean up the transcript text")}
-            disabled={aiLoading}
+            disabled={busy}
           >
             Clean Text
           </Button>
