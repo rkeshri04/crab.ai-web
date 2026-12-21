@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Route } from "next";
-import { useRouter } from "next/navigation";
+import { useNavigation } from "@/context/NavigationContext";
 import { useUserData } from "@/context/UserDataContext";
 import { folderOfRecording } from "@/lib/folder-tree";
 import { endLiveSession, useLiveSession } from "@/lib/live-session";
@@ -18,22 +18,22 @@ import { RecordingSession } from "@/components/recordings/RecordingSession";
  * session, so it goes back to the dashboard.
  */
 export default function RecordingPage() {
-  const router = useRouter();
+  const { navigate } = useNavigation();
   const { recordings, folderTree, refreshDashboard } = useUserData();
   const live = useLiveSession();
   // Kept for the life of the page, so the screen stays up while navigating away after Stop & Save.
   const [session] = useState(live);
 
   useEffect(() => {
-    if (!session) router.replace("/");
-  }, [session, router]);
+    if (!session) navigate("/", { replace: true });
+  }, [session, navigate]);
 
   if (!session) return null;
 
   const leaveFor = (href: Route) => {
     endLiveSession();
     // Replaces the leave guard's history entry (see useLeaveGuard).
-    router.replace(href);
+    navigate(href, { replace: true });
     void refreshDashboard();
   };
 

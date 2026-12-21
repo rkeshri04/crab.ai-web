@@ -50,7 +50,7 @@ test("a first question starts a saved chat, which keeps its history and takes fo
   const ai = await stubChatAi({ reply: "Plants make **sugar** from light." });
   await login(page, "chet");
 
-  await sidebarOf(page).getByRole("button", { name: "Chat", exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: "Chat", exact: true }).click();
   await expect(heading(page, "What do you want to know?")).toBeVisible();
   await expect(main(page).getByText("Using: all recordings")).toBeVisible();
   await expect(recent(page).getByRole("link", { name: earlier })).toBeVisible();
@@ -68,7 +68,7 @@ test("a first question starts a saved chat, which keeps its history and takes fo
   await expect(recent(page)).toHaveCount(0);
   await expect(composer(page)).toHaveValue("");
   await expect(composer(page)).toBeFocused();
-  await expect(sidebarOf(page).getByRole("button", { name: question, exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebarOf(page).getByRole("link", { name: question, exact: true })).toHaveAttribute("aria-current", "page");
 
   const [first] = await ai.requests();
   expect(first.message).toBe(question);
@@ -84,7 +84,7 @@ test("a first question starts a saved chat, which keeps its history and takes fo
   expect((await ai.requests()).at(-1)!.history).toHaveLength(2);
 
   // Back to /chat, where it is now listed first.
-  await sidebarOf(page).getByRole("button", { name: "All chats" }).click();
+  await sidebarOf(page).getByRole("link", { name: "All chats" }).click();
   await expect(recent(page).getByRole("link").first()).toContainText(question);
 });
 
@@ -134,11 +134,11 @@ test("an answer keeps arriving after the page is left", async ({ page }) => {
   const question = data.named("Keep going");
   await ask(page, question);
   await expect(main(page).getByText("Started here.")).toBeVisible();
-  await sidebarOf(page).getByRole("button", { name: "Dashboard" }).click();
+  await sidebarOf(page).getByRole("link", { name: "Dashboard" }).click();
   await expect(page).toHaveURL("/");
 
   await ai.release();
-  await sidebarOf(page).getByRole("button", { name: question, exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: question, exact: true }).click();
   await expect(conversation(page).getByText("Started here. Finished elsewhere.")).toBeVisible();
   await page.reload();
   await expect(conversation(page).getByText("Started here. Finished elsewhere.")).toBeVisible();
@@ -161,10 +161,10 @@ test("chats are renamed and deleted from the list, the sidebar and their own pag
   await rename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(rename).toHaveCount(0);
   await expect(recent(page).getByRole("link", { name: renamed })).toBeVisible();
-  await expect(sidebarOf(page).getByRole("button", { name: renamed, exact: true })).toBeVisible();
+  await expect(sidebarOf(page).getByRole("link", { name: renamed, exact: true })).toBeVisible();
 
   // Renamed from the sidebar while open: the header follows.
-  await sidebarOf(page).getByRole("button", { name: second, exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: second, exact: true }).click();
   await expect(heading(page, second)).toBeVisible();
   await choose(sidebarOf(page), second, "Rename");
   const again = data.named("Open chat renamed");
@@ -180,7 +180,7 @@ test("chats are renamed and deleted from the list, the sidebar and their own pag
     await expect(dialog).toHaveCount(0);
   };
   await remove(sidebarOf(page), renamed);
-  await expect(sidebarOf(page).getByRole("button", { name: renamed, exact: true })).toHaveCount(0);
+  await expect(sidebarOf(page).getByRole("link", { name: renamed, exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(`/c/${secondId}`);
 
   // Deleting the open one leaves it.

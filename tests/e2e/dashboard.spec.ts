@@ -77,7 +77,7 @@ test("subfolders can be created and moved around in; the URL keeps the place", a
   await expect(folderCard(page, "sub-sub-a")).toContainText("empty");
   // The sidebar has it too, once its parent is expanded (the ones above the open folder already are).
   await sidebarOf(page).getByRole("button", { name: "Expand sub-a", exact: true }).click();
-  await expect(sidebarOf(page).getByRole("button", { name: "sub-sub-a", exact: true })).toBeVisible();
+  await expect(sidebarOf(page).getByRole("link", { name: "sub-sub-a", exact: true })).toBeVisible();
 
   await openFolder(page, "sub-sub-a");
   await page.reload();
@@ -150,7 +150,7 @@ test("at the depth limit, New Folder is disabled and says why", async ({ page })
 test("a recording in no folder is listed at the top level and below the sidebar tree", async ({ page }) => {
   await login(page, "dana");
   await expect(main(page).locator(".cursor-pointer", { hasText: "Unfiled Note" })).toContainText("Home");
-  await sidebarOf(page).getByRole("button", { name: "Unfiled Note", exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: "Unfiled Note", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Unfiled Note" })).toBeVisible();
   await expect(breadcrumbs(page).getByRole("button")).toHaveText(["Home"]);
 });
@@ -200,7 +200,7 @@ test("creating a folder adds it to the grid and the sidebar", async ({ page }) =
   // With a folder to save into, recording is possible from the top level too.
   await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
   await expect(folderCard(page, name)).toBeVisible();
-  await expect(sidebarOf(page).getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(sidebarOf(page).getByRole("link", { name, exact: true })).toBeVisible();
   await openFolder(page, name);
   await expect(main(page).getByRole("button", { name: "New Recording" })).toBeEnabled();
 });
@@ -209,30 +209,31 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
   await login(page, "alice");
   const sidebar = sidebarOf(page);
   const button = (name: string) => sidebar.getByRole("button", { name, exact: true });
+  const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
 
   // Top-level folders start expanded, deeper ones collapsed.
-  await expect(button("Intro to Biology")).toBeVisible();
-  await expect(button("Week 1")).toBeVisible();
-  await expect(button("Day 1")).toHaveCount(0);
+  await expect(link("Intro to Biology")).toBeVisible();
+  await expect(link("Week 1")).toBeVisible();
+  await expect(link("Day 1")).toHaveCount(0);
   await expect(button("Collapse Lectures")).toHaveAttribute("aria-expanded", "true");
   await button("Collapse Lectures").click();
-  await expect(button("Intro to Biology")).toHaveCount(0);
+  await expect(link("Intro to Biology")).toHaveCount(0);
   await button("Expand Lectures").click();
-  await expect(button("Intro to Biology")).toBeVisible();
+  await expect(link("Intro to Biology")).toBeVisible();
 
   // "Recordings" header collapses the whole tree
   await button("Recordings").click();
-  await expect(button("Lectures")).toHaveCount(0);
+  await expect(link("Lectures")).toHaveCount(0);
   await button("Recordings").click();
 
   // A name opens the folder
-  await button("Lectures").click();
+  await link("Lectures").click();
   await expect(page).toHaveURL(`/f/${ids.alice.lectures}`);
-  await expect(button("Lectures")).toHaveAttribute("aria-current", "page");
+  await expect(link("Lectures")).toHaveAttribute("aria-current", "page");
   await expect(heading(page, "Lectures")).toBeVisible();
 
   // Navigate to a recording, settings, and back to the dashboard
-  await button("Ethics Seminar").click();
+  await link("Ethics Seminar").click();
   await expect(page).toHaveURL(/\/r\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Ethics Seminar" })).toBeVisible();
   await expect(page.getByText(transcripts.ethics[0])).toBeVisible();
@@ -241,7 +242,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
   await expect(page).toHaveURL("/settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
-  await button("Dashboard").click();
+  await link("Dashboard").click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
 });
@@ -249,7 +250,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
 test("opening a nested recording expands the folders leading to it", async ({ page }) => {
   await login(page, "alice");
   await main(page).getByText("Lab Safety").click();
-  await expect(sidebarOf(page).getByRole("button", { name: "Lab Safety", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebarOf(page).getByRole("link", { name: "Lab Safety", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(sidebarOf(page).getByRole("button", { name: "Collapse Day 1" })).toBeVisible();
 });
 
@@ -280,7 +281,7 @@ test("New Recording creates the recording and opens the live session", async ({ 
   await page.goto(`/f/${ids.nina.folder}`);
   const card = page.getByRole("main").locator(".cursor-pointer", { hasText: title });
   await expect(card).toContainText("recording");
-  await expect(page.getByRole("complementary").getByRole("button", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary").getByRole("link", { name: title, exact: true })).toBeVisible();
 });
 
 test("an unknown or someone else's recording shows the 404 page", async ({ page }) => {
@@ -291,7 +292,7 @@ test("an unknown or someone else's recording shows the 404 page", async ({ page 
     await expect(main(page).getByText("Oops! Page not found")).toBeVisible();
     await expect(page.getByText("Cell Energy")).toHaveCount(0); // nothing of ava's leaks
   }
-  await page.getByRole("complementary").getByRole("button", { name: "Dashboard" }).click();
+  await page.getByRole("complementary").getByRole("link", { name: "Dashboard" }).click();
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
 });
 

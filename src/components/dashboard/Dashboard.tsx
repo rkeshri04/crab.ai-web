@@ -23,7 +23,6 @@ interface DashboardProps {
   /** Every recording; a folder shows those directly in it. */
   recordings: RecordingData[];
   onNewRecording: () => void;
-  onSelectRecording: (id: string) => void;
   /** Creates a folder in the open one. Resolves with the error to show, or null. */
   onCreateFolder: (name: string) => Promise<string | null>;
   /** Shown above the folders: anything that needs the user's attention. */
@@ -34,7 +33,7 @@ interface DashboardProps {
  * What is directly in one folder: its subfolders and recordings. At the top
  * level: the top-level folders and all recordings.
  */
-export function Dashboard({ folderId, pending, recordings, onNewRecording, onSelectRecording, onCreateFolder, notice }: DashboardProps) {
+export function Dashboard({ folderId, pending, recordings, onNewRecording, onCreateFolder, notice }: DashboardProps) {
   const isClient = useIsClient();
   const { profile, folderTree, dashboardLoading, dashboardError } = useUserData();
 
@@ -155,7 +154,6 @@ export function Dashboard({ folderId, pending, recordings, onNewRecording, onSel
                 {...recording}
                 pending={pending}
                 folderPath={folderId === null ? pathTo(folderTree, recording.folder_id ?? null) : undefined}
-                onClick={() => onSelectRecording(recording.id)}
               />
             ))}
           </div>

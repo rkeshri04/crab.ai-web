@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { MissingFolder } from "@/components/folder/MissingFolder";
 import { NewRecordingModal } from "@/components/recordings/NewRecordingModal";
 import { OfflineSpeechDialog } from "@/components/recordings/OfflineSpeechDialog";
 import { UnfinishedRecordings } from "@/components/recordings/UnfinishedRecordings";
+import { useNavigation } from "@/context/NavigationContext";
 import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
 import type { LiveLanguage } from "@/lib/recording/speechApi";
 import { useOfflineSpeechOffer } from "@/lib/recording/useOfflineSpeechOffer";
-import { recordingHref } from "@/lib/routes";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import type { NewRecordingInput } from "@/lib/validation";
 import { createFolder } from "@/server/actions/folders";
@@ -27,7 +26,7 @@ interface DashboardScreenProps {
 
 /** The dashboard, at "/" or inside a folder, wired to the router and the Server Actions. */
 export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
-  const router = useRouter();
+  const { navigate } = useNavigation();
   const { profile, recordings, folderTree, refreshDashboard } = useUserData();
   const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
@@ -52,7 +51,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
       return result.error;
     }
     startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language });
-    router.push("/recording");
+    navigate("/recording");
     void refreshDashboard();
     return null;
   };
@@ -68,7 +67,6 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
         pending={pending}
         recordings={recordings}
         onNewRecording={() => setIsNewRecordingOpen(true)}
-        onSelectRecording={(id) => router.push(recordingHref(id))}
         onCreateFolder={handleCreateFolder}
         notice={
           <UnfinishedRecordings

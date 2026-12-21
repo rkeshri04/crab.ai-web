@@ -125,6 +125,19 @@
     background-size: 24px 24px;
   }
 
+  .animate-navigation-progress {
+    animation: navigation-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+  }
+
+  @keyframes navigation-progress {
+    from {
+      transform: scaleX(0.08);
+    }
+    to {
+      transform: scaleX(0.9);
+    }
+  }
+
   .animate-pulse-recording {
     animation: pulse-recording 1.5s ease-in-out infinite;
   }

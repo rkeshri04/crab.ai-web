@@ -30,7 +30,7 @@ const stored = async (title: string) =>
   (await adminClient().from("planner_items").select("status, done_at, due_date, due_time, notes").eq("title", title).maybeSingle().throwOnError()).data;
 
 async function openPlanner(page: Page) {
-  await sidebarOf(page).getByRole("button", { name: "Planner", exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: "Planner", exact: true }).click();
   await expect(page).toHaveURL("/planner");
   await expect(heading(page, "Planner")).toBeVisible();
 }

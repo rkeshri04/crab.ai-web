@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/layout/AppLink";
 import { useUserData } from "@/context/UserDataContext";
 
 /**
@@ -27,9 +27,9 @@ export function MissingFolder() {
       <p role="alert" className="text-foreground">
         {dashboardError ?? "That folder no longer exists."}
       </p>
-      <Link href="/" className="text-primary underline hover:text-primary/90">
+      <AppLink href="/" className="text-primary underline hover:text-primary/90">
         Return to Home
-      </Link>
+      </AppLink>
     </div>
   );
 }

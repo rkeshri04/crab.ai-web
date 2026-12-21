@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/layout/AppLink";
 import { ItemFields, toItemInput, type ItemDraft } from "@/components/planner/ItemFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -228,9 +228,9 @@ function Quote({ text, source }: { text: string; source: LectureLink | null }) {
       <blockquote className="border-l-2 border-border pl-3 text-sm text-muted-foreground">“{text}”</blockquote>
       {source && (
         <figcaption className="text-sm">
-          <Link href={recordingHref(source.recordingId)} className="text-primary underline-offset-4 hover:underline">
+          <AppLink href={recordingHref(source.recordingId)} className="text-primary underline-offset-4 hover:underline">
             {source.title}
-          </Link>
+          </AppLink>
         </figcaption>
       )}
     </figure>

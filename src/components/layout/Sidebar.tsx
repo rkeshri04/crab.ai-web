@@ -1,5 +1,6 @@
 import { CalendarCheck, Home, ChevronDown, Trash2 } from "lucide-react";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Brand } from "@/components/layout/Brand";
 import { SidebarChats } from "@/components/layout/SidebarChats";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
@@ -10,6 +11,7 @@ import { useState, useMemo } from "react";
 import { useChatList } from "@/context/ChatListContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
+import { PLANNER_HREF } from "@/lib/routes";
 
 export type SidebarView = "dashboard" | "planner" | "chat" | "savedChat" | "folder" | "recording" | "trash" | "settings";
 
@@ -17,8 +19,8 @@ export interface SidebarProps {
   activeView: SidebarView;
   /** The open chat, folder or recording, for those views. */
   activeId?: string;
-  /** Navigates to the view's route. Wired to the router by AppShell. */
-  onNavigate: (view: SidebarView, id?: string) => void;
+  /** Called when a link to a page is followed (the phone menu closes itself). */
+  onNavigate?: () => void;
   onUsage: (focusAfter: HTMLElement | null) => void;
   /** Called when something is chosen from a menu that opens a dialog. */
   onItemAction?: () => void;
@@ -48,21 +50,17 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
 
       <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4 pb-2">
         <div className="shrink-0 space-y-1">
-          <Button
-            variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"}
-            className="w-full"
-            onClick={() => onNavigate("dashboard")}
-          >
-            <Home className="w-4 h-4 mr-3" />
-            Dashboard
+          <Button asChild variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"} className={cn("w-full", pendingPulse)}>
+            <AppLink href={"/"} aria-current={activeView === "dashboard" ? "page" : undefined} onNavigate={onNavigate}>
+              <Home className="w-4 h-4 mr-3" />
+              Dashboard
+            </AppLink>
           </Button>
-          <Button
-            variant={activeView === "planner" ? "sidebarActive" : "sidebar"}
-            className="w-full"
-            onClick={() => onNavigate("planner")}
-          >
-            <CalendarCheck className="w-4 h-4 mr-3" />
-            Planner
+          <Button asChild variant={activeView === "planner" ? "sidebarActive" : "sidebar"} className={cn("w-full", pendingPulse)}>
+            <AppLink href={PLANNER_HREF} aria-current={activeView === "planner" ? "page" : undefined} onNavigate={onNavigate}>
+              <CalendarCheck className="w-4 h-4 mr-3" />
+              Planner
+            </AppLink>
           </Button>
         </div>
 
@@ -108,13 +106,11 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
       <div className="space-y-1 p-2 border-t border-sidebar-border">
         {/* The padding lines Trash up with the items at the top. */}
         <div className="px-2">
-          <Button
-            variant={activeView === "trash" ? "sidebarActive" : "sidebar"}
-            className="w-full"
-            onClick={() => onNavigate("trash")}
-          >
-            <Trash2 className="w-4 h-4 mr-3" />
-            Trash
+          <Button asChild variant={activeView === "trash" ? "sidebarActive" : "sidebar"} className={cn("w-full", pendingPulse)}>
+            <AppLink href={"/trash"} aria-current={activeView === "trash" ? "page" : undefined} onNavigate={onNavigate}>
+              <Trash2 className="w-4 h-4 mr-3" />
+              Trash
+            </AppLink>
           </Button>
         </div>
         <AccountMenu
@@ -122,7 +118,7 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
           initials={userInitials}
           avatar={userAvatar}
           settingsActive={activeView === "settings"}
-          onSettings={() => onNavigate("settings")}
+          onNavigate={onNavigate}
           onUsage={(focusAfter) => {
             onItemAction?.();
             onUsage(focusAfter);

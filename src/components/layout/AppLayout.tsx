@@ -9,10 +9,10 @@ import { Sidebar, type SidebarProps } from "./Sidebar";
 /** Tailwind's `md` breakpoint: from here up the sidebar is always shown. */
 const WIDE_SCREEN = "(min-width: 768px)";
 
-type AppLayoutProps = Omit<SidebarProps, "className" | "onItemAction"> & { children: ReactNode };
+type AppLayoutProps = Omit<SidebarProps, "className" | "onItemAction" | "onNavigate"> & { children: ReactNode };
 
 /** The sidebar beside the page; on small screens it opens from a top bar instead. */
-export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) {
+export function AppLayout({ children, ...sidebar }: AppLayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   // The menu has no place on a wide screen (a rotated tablet, a resized window).
@@ -32,7 +32,7 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
         </Button>
         <Brand />
       </header>
-      <Sidebar {...sidebar} onNavigate={onNavigate} className="hidden md:flex" />
+      <Sidebar {...sidebar} className="hidden md:flex" />
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DrawerContent>
           <DialogTitle className="sr-only">Menu</DialogTitle>
@@ -40,10 +40,7 @@ export function AppLayout({ children, onNavigate, ...sidebar }: AppLayoutProps) 
             {...sidebar}
             className="h-full"
             onItemAction={() => setMenuOpen(false)}
-            onNavigate={(view, id) => {
-              setMenuOpen(false);
-              onNavigate(view, id);
-            }}
+            onNavigate={() => setMenuOpen(false)}
           />
         </DrawerContent>
       </Dialog>

@@ -41,8 +41,9 @@ for (const height of [800, 500]) {
 
     const sidebar = sidebarOf(page);
     const button = (name: string) => sidebar.getByRole("button", { name, exact: true });
-    const fixed = ["Dashboard", "Recordings", "Trash"].map(button);
-    const last = button(titles[0]);
+    const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
+    const fixed = [link("Dashboard"), button("Recordings"), link("Trash")];
+    const last = link(titles[0]);
     for (const item of fixed.slice(0, 2)) await expect(item).toBeVisible();
     await expect(last).not.toBeInViewport();
     const tops = () => Promise.all(fixed.map(async (item) => (await item.boundingBox())!.y));
@@ -51,7 +52,7 @@ for (const height of [800, 500]) {
     // Over the tree when it scrolls itself; otherwise anywhere in the sidebar.
     const heading = (await button("Recordings").boundingBox())!;
     if (height === 800) await page.mouse.move(heading.x + 20, heading.y + 60);
-    else await button("Dashboard").hover();
+    else await link("Dashboard").hover();
     await expect(async () => {
       await page.mouse.wheel(0, 200);
       await expect(last).toBeInViewport({ timeout: 500 });

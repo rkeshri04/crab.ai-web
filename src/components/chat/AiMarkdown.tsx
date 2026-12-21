@@ -1,6 +1,6 @@
-import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
 import type { Route } from "next";
+import { AppLink } from "@/components/layout/AppLink";
 import { remarkCitations, type Citations } from "@/lib/citations";
 import { safeLink } from "@/lib/safe-link";
 
@@ -28,14 +28,14 @@ const components: Components = {
   cite: ({ node }) => {
     const { dataRef, dataHref, dataTitle } = node!.properties;
     return (
-      <Link
+      <AppLink
         href={dataHref as Route}
         aria-label={`Source ${dataRef}: ${dataTitle}`}
         title={String(dataTitle)}
         className="rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         [{String(dataRef)}]
-      </Link>
+      </AppLink>
     );
   },
 };

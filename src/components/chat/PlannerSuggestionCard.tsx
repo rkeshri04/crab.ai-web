@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/layout/AppLink";
 import { Button } from "@/components/ui/button";
 import type { PlannerSuggestion, SuggestionMatch } from "@/lib/planner/suggestion";
 import { describeDue, TYPE_LABELS } from "@/lib/planner/view";
@@ -50,15 +50,15 @@ export function PlannerSuggestionCard({
       {addedId ? (
         <p>
           Added.{" "}
-          <Link ref={link} href={plannerItemHref(addedId)} className={linkClass}>
+          <AppLink ref={link} href={plannerItemHref(addedId)} className={linkClass}>
             Open in Planner
-          </Link>
+          </AppLink>
         </p>
       ) : match ? (
         <p>
-          <Link href={plannerItemHref(match.itemId)} className={linkClass}>
+          <AppLink href={plannerItemHref(match.itemId)} className={linkClass}>
             Already in Planner
-          </Link>
+          </AppLink>
           {/* A same-day item can go by another name; saying which lets the user judge. */}
           {match.title !== title && <span className="block text-xs text-muted-foreground">as “{match.title}”</span>}
         </p>

@@ -1,8 +1,9 @@
 import { ChevronDown, MessageSquare } from "lucide-react";
 import { ChatMenu } from "@/components/chat/ChatMenu";
+import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { rowButtonClass, rowClass, rowMenuClass, sectionClass, sectionListClass } from "@/components/layout/sidebar-rows";
-import type { SidebarView } from "@/components/layout/Sidebar";
 import { CHAT_PAGE_SIZE, type ChatListItem } from "@/lib/chats";
+import { chatHref, NEW_CHAT_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 interface SidebarChatsProps {
@@ -13,7 +14,7 @@ interface SidebarChatsProps {
   /** /chat itself is open. */
   active: boolean;
   activeChatId?: string;
-  onNavigate: (view: SidebarView, id?: string) => void;
+  onNavigate?: () => void;
   onItemAction?: () => void;
 }
 
@@ -22,17 +23,18 @@ export function SidebarChats({ chats, error, expanded, onToggle, active, activeC
   return (
     <div className={sectionClass}>
       <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        <button
-          type="button"
+        <AppLink
+          href={NEW_CHAT_HREF}
           className={cn(
             "flex-1 rounded-md px-4 py-2 text-left uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             active && "bg-sidebar-accent text-sidebar-accent-foreground",
+            pendingPulse,
           )}
           aria-current={active ? "page" : undefined}
-          onClick={() => onNavigate("chat")}
+          onNavigate={onNavigate}
         >
           Chat
-        </button>
+        </AppLink>
         <button
           type="button"
           className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -51,16 +53,16 @@ export function SidebarChats({ chats, error, expanded, onToggle, active, activeC
             return (
               <li key={chat.id}>
                 <div className={cn(rowClass(current), !current && "font-medium")}>
-                  <button
-                    type="button"
-                    className={cn(rowButtonClass, "pl-4 pr-1")}
+                  <AppLink
+                    href={chatHref(chat.id)}
+                    className={cn(rowButtonClass, "pl-4 pr-1", pendingPulse)}
                     aria-current={current ? "page" : undefined}
                     title={chat.title}
-                    onClick={() => onNavigate("savedChat", chat.id)}
+                    onNavigate={onNavigate}
                   >
                     <MessageSquare aria-hidden className="w-4 h-4 shrink-0" />
                     <span className="truncate">{chat.title}</span>
-                  </button>
+                  </AppLink>
                   <ChatMenu id={chat.id} title={chat.title} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
                 </div>
               </li>
@@ -73,9 +75,9 @@ export function SidebarChats({ chats, error, expanded, onToggle, active, activeC
               <p className="px-4 py-2 text-sm text-muted-foreground">No chats yet</p>
             ) : (
               <div className={rowClass(false)}>
-                <button type="button" className={cn(rowButtonClass, "px-4")} onClick={() => onNavigate("chat")}>
+                <AppLink href={NEW_CHAT_HREF} className={cn(rowButtonClass, "px-4", pendingPulse)} onNavigate={onNavigate}>
                   All chats
-                </button>
+                </AppLink>
               </div>
             )}
           </li>

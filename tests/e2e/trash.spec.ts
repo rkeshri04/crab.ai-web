@@ -16,7 +16,7 @@ const restoreButton = (page: Page, name: string) => main(page).getByRole("button
 const notice = (page: Page) => main(page).getByRole("status");
 
 async function openTrash(page: Page) {
-  await sidebarOf(page).getByRole("button", { name: "Trash", exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: "Trash", exact: true }).click();
   await expect(page).toHaveURL("/trash");
   await expect(heading(page, "Trash")).toBeVisible();
 }
@@ -217,7 +217,7 @@ test("what is deleted while Trash is open, or before going back to it, is listed
   await remove(sidebarOf(page), first);
   await expect(restoreButton(page, first)).toBeVisible();
 
-  await sidebarOf(page).getByRole("button", { name: "Dashboard" }).click();
+  await sidebarOf(page).getByRole("link", { name: "Dashboard" }).click();
   await remove(main(page), second);
   await page.goBack();
   await expect(page).toHaveURL("/trash");

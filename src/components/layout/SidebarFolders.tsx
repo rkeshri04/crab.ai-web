@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ChevronRight, FileText, Folder as FolderIcon } from "lucide-react";
 import { ItemMenu } from "@/components/folder/ItemMenu";
-import type { SidebarView } from "@/components/layout/Sidebar";
+import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { rowButtonClass, rowClass, rowMenuClass } from "@/components/layout/sidebar-rows";
 import type { Folder, RecordingData } from "@/lib/dashboard";
 import { groupByFolder, pathTo, type FolderTree } from "@/lib/folder-tree";
+import { folderHref, recordingHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 /** Levels that are indented further than the one above; deeper ones line up, to leave room for names. */
@@ -46,7 +47,7 @@ interface SidebarFoldersProps {
   expansion: ReturnType<typeof useFolderExpansion>;
   activeFolderId?: string;
   activeRecordingId?: string;
-  onNavigate: (view: SidebarView, id: string) => void;
+  onNavigate?: () => void;
   onItemAction?: () => void;
 }
 
@@ -59,16 +60,16 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
     return (
       <li key={recording.id}>
         <div className={cn(rowClass(active), !active && "font-medium")}>
-          <button
-            type="button"
-            className={cn(rowButtonClass, "pl-8 pr-1")}
+          <AppLink
+            href={recordingHref(recording.id)}
+            className={cn(rowButtonClass, "pl-8 pr-1", pendingPulse)}
             aria-current={active ? "page" : undefined}
             title={recording.title}
-            onClick={() => onNavigate("recording", recording.id)}
+            onNavigate={onNavigate}
           >
             <FileText aria-hidden className="w-4 h-4 shrink-0" />
             <span className="truncate">{recording.title}</span>
-          </button>
+          </AppLink>
           <ItemMenu kind="recording" id={recording.id} name={recording.title} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
         </div>
       </li>
@@ -98,16 +99,16 @@ export function SidebarFolders({ tree, recordings, expansion, activeFolderId, ac
           ) : (
             <span className="w-8 shrink-0" />
           )}
-          <button
-            type="button"
-            className={cn(rowButtonClass, "pr-1")}
+          <AppLink
+            href={folderHref(folder.id)}
+            className={cn(rowButtonClass, "pr-1", pendingPulse)}
             aria-current={active ? "page" : undefined}
             title={folder.name}
-            onClick={() => onNavigate("folder", folder.id)}
+            onNavigate={onNavigate}
           >
             <FolderIcon aria-hidden className="w-4 h-4 shrink-0" />
             <span className="truncate">{folder.name}</span>
-          </button>
+          </AppLink>
           <ItemMenu kind="folder" id={folder.id} name={folder.name} onChoose={onItemAction} className={cn("h-9", rowMenuClass)} />
         </div>
         {expanded && (

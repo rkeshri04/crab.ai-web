@@ -1,5 +1,4 @@
 import { useState } from "react";
-import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, FileText, Folder as FolderIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -11,6 +10,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { AppLink } from "@/components/layout/AppLink";
 import { useUserData } from "@/context/UserDataContext";
 import type { Folder } from "@/lib/dashboard";
 import { groupByFolder } from "@/lib/folder-tree";
@@ -39,7 +39,7 @@ function FolderEntries({ folder, here, inPlace, depth = 0 }: { folder: Folder | 
   return (
     <>
       <DropdownMenuItem asChild style={indent} className="font-medium">
-        <Link href={folderHref(folder?.id ?? null)}>Open {folder?.name ?? "Home"}</Link>
+        <AppLink href={folderHref(folder?.id ?? null)}>Open {folder?.name ?? "Home"}</AppLink>
       </DropdownMenuItem>
       {(folders.length > 0 || files.length > 0) && <DropdownMenuSeparator />}
       {folders.map((child) => (
@@ -49,11 +49,11 @@ function FolderEntries({ folder, here, inPlace, depth = 0 }: { folder: Folder | 
         const current = recording.id === here.recordingId;
         return (
           <DropdownMenuItem key={recording.id} asChild style={indent}>
-            <Link href={recordingHref(recording.id)} title={recording.title} aria-current={current ? "page" : undefined}>
+            <AppLink href={recordingHref(recording.id)} title={recording.title} aria-current={current ? "page" : undefined}>
               <FileText aria-hidden />
               <span className="truncate">{recording.title}</span>
               {current && <Check aria-hidden className="ml-auto" />}
-            </Link>
+            </AppLink>
           </DropdownMenuItem>
         );
       })}

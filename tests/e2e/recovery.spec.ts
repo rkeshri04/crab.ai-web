@@ -119,9 +119,9 @@ test("a deleted unfinished recording isn't offered, and is again once restored",
   // At once, without leaving the dashboard.
   await expect(entry(page, title)).toHaveCount(0);
 
-  await sidebarOf(page).getByRole("button", { name: "Trash", exact: true }).click();
+  await sidebarOf(page).getByRole("link", { name: "Trash", exact: true }).click();
   await main(page).getByRole("button", { name: `Restore ${title}` }).click();
   await expect(main(page).getByRole("status")).toContainText(`Restored “${title}”`);
-  await sidebarOf(page).getByRole("button", { name: "Dashboard" }).click();
+  await sidebarOf(page).getByRole("link", { name: "Dashboard" }).click();
   await expect(entry(page, title).getByRole("button", { name: "Finish & save" })).toBeEnabled();
 });

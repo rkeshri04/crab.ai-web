@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useNavigation } from "@/context/NavigationContext";
 import { RecoveryContext, type RecoveryContextValue } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
@@ -34,7 +35,7 @@ const deps = {
  */
 export function RecoveryProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { navigate } = useNavigation();
   const { refreshDashboard } = useUserData();
   const [unfinished, setUnfinished] = useState<UnfinishedRecording[]>([]);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -118,12 +119,12 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
       act(recordingId, () =>
         takeOver(recordingId, deps, async ({ title, language, firstChunkIndex, seconds, transcript }) => {
           startLiveSession({ recordingId, title, language, resume: { firstChunkIndex, seconds, transcript } });
-          router.push("/recording");
+          navigate("/recording");
           // It may have been started elsewhere since the list was read; Stop & Save looks up its folder there.
           void refreshDashboard();
         }),
       ),
-    [act, router, refreshDashboard],
+    [act, navigate, refreshDashboard],
   );
 
   const finish = useCallback(

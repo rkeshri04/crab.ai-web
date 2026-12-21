@@ -16,7 +16,7 @@ test("the menu opens, navigates and closes", async ({ page }) => {
   const open = page.getByRole("button", { name: "Open menu" });
   const menu = page.getByRole("dialog", { name: "Menu" });
   await open.click();
-  await menu.getByRole("button", { name: "Intro to Biology", exact: true }).click();
+  await menu.getByRole("link", { name: "Intro to Biology", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Intro to Biology" })).toBeVisible();
 
@@ -86,8 +86,8 @@ test("a deeply nested folder fits the screen, and the menu leads to it", async (
   // The folders leading to the open one are expanded.
   await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
-  await expect(menu.getByRole("button", { name: deepFolderName(10), exact: true })).toHaveAttribute("aria-current", "page");
-  await menu.getByRole("button", { name: deepFolderName(8), exact: true }).click();
+  await expect(menu.getByRole("link", { name: deepFolderName(10), exact: true })).toHaveAttribute("aria-current", "page");
+  await menu.getByRole("link", { name: deepFolderName(8), exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(page).toHaveURL(`/f/${ids.dana.chain[7]}`);
 });
@@ -135,7 +135,7 @@ test("the chat pages fit the screen, and the menu leads to them", async ({ page 
   const main = page.getByRole("main");
 
   await page.getByRole("button", { name: "Open menu" }).click();
-  await menu.getByRole("button", { name: "Chat", exact: true }).click();
+  await menu.getByRole("link", { name: "Chat", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(page).toHaveURL("/chat");
   for (const control of [main.getByRole("textbox", { name: "Message" }), main.getByRole("button", { name: "Send" })]) {
@@ -229,7 +229,7 @@ test("Trash fits the screen, and its dialogs are bottom sheets", async ({ page }
   await confirm.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Trash", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Trash", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Trash" })).toBeVisible();
   for (const name of [`Restore ${deep}`, `Delete ${loose} forever`]) {
     const button = page.getByRole("button", { name, exact: true });

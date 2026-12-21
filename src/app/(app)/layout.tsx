@@ -3,6 +3,7 @@ import { ChatListProvider } from "@/components/data/ChatListProvider";
 import { RecoveryProvider } from "@/components/data/RecoveryProvider";
 import { UserDataProvider } from "@/components/data/UserDataProvider";
 import { AppShell } from "@/components/layout/AppShell";
+import { NavigationProvider } from "@/components/layout/NavigationProvider";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { getCurrentUser } from "@/server/auth";
 import { loadChats, loadDashboard, loadProfile } from "@/server/queries";
@@ -33,9 +34,11 @@ export default async function AppGroupLayout({ children }: { children: React.Rea
     <UserDataProvider key={user.id} initialData={dashboard.data} initialError={dashboard.error} initialSettings={settings}>
       <ChatListProvider initialData={chats.data} initialError={chats.error}>
         <ChatAnswersProvider>
-          <RecoveryProvider>
-            <AppShell>{children}</AppShell>
-          </RecoveryProvider>
+          <NavigationProvider>
+            <RecoveryProvider>
+              <AppShell>{children}</AppShell>
+            </RecoveryProvider>
+          </NavigationProvider>
         </ChatAnswersProvider>
       </ChatListProvider>
     </UserDataProvider>

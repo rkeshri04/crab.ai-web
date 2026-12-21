@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatList } from "@/components/chat/ChatList";
 import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
+import { useNavigation } from "@/context/NavigationContext";
 import { chatHref } from "@/lib/routes";
 import { useIsClient } from "@/lib/use-is-client";
 import { useMentionCatalog } from "@/lib/use-mention-catalog";
@@ -13,7 +13,7 @@ import type { StoredMention } from "@/lib/validation";
 
 /** "/chat": a new question about all lectures, with the recent chats under it. */
 export function ChatHomeScreen() {
-  const router = useRouter();
+  const { navigate } = useNavigation();
   const { send } = useChatAnswers();
   const { chats, hasMore, loading, error, refresh, showMore } = useChatList();
   const isClient = useIsClient();
@@ -31,7 +31,7 @@ export function ChatHomeScreen() {
     const result = await send({ chatId: null, message, mentions, before: [] });
     if (result.error !== undefined) return result.error;
     // Not if the user has gone elsewhere while it was being sent.
-    if (mounted.current) router.push(chatHref(result.data.chatId));
+    if (mounted.current) navigate(chatHref(result.data.chatId));
     return null;
   };
 

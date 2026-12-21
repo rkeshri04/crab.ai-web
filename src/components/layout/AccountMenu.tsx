@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { ChartNoAxesColumn, ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -10,14 +11,15 @@ interface AccountMenuProps {
   avatar?: string;
   /** /settings is open. */
   settingsActive: boolean;
-  onSettings: () => void;
+  /** Called when Settings is followed. */
+  onNavigate?: () => void;
   /** Opens the Usage dialog; closing it returns the focus to `focusAfter`. */
   onUsage: (focusAfter: HTMLElement | null) => void;
   onSignOut: () => void;
 }
 
 /** The signed-in user at the foot of the sidebar: opens a menu with Settings, Usage and Sign out. */
-export function AccountMenu({ name, initials, avatar, settingsActive, onSettings, onUsage, onSignOut }: AccountMenuProps) {
+export function AccountMenu({ name, initials, avatar, settingsActive, onNavigate, onUsage, onSignOut }: AccountMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const openedDialog = useRef(false);
 
@@ -51,9 +53,11 @@ export function AccountMenu({ name, initials, avatar, settingsActive, onSettings
           openedDialog.current = false;
         }}
       >
-        <DropdownMenuItem aria-current={settingsActive ? "page" : undefined} onSelect={onSettings}>
-          <Settings aria-hidden />
-          Settings
+        <DropdownMenuItem asChild className={pendingPulse}>
+          <AppLink href="/settings" aria-current={settingsActive ? "page" : undefined} onNavigate={onNavigate}>
+            <Settings aria-hidden />
+            Settings
+          </AppLink>
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {

@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { ChatMenu } from "@/components/chat/ChatMenu";
+import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Button } from "@/components/ui/button";
 import { formatChatTime, type ChatListItem } from "@/lib/chats";
 import { chatHref } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 interface ChatListProps {
   chats: ChatListItem[];
@@ -36,13 +37,16 @@ export function ChatList({ chats, now, hasMore, loading, error, onShowMore, onRe
         <ul className="divide-y divide-border rounded-xl border border-border bg-card shadow-sm">
           {chats.map((chat) => (
             <li key={chat.id} className="flex items-center gap-2 pr-2">
-              <Link
+              <AppLink
                 href={chatHref(chat.id)}
-                className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-4 py-3 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={cn(
+                  "flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-4 py-3 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[pending]:bg-primary/5 data-[pending]:text-primary",
+                  pendingPulse,
+                )}
               >
                 <span className="min-w-0 truncate font-medium">{chat.title}</span>
                 <span className="text-xs text-muted-foreground">{now === null ? "" : formatChatTime(chat.updatedAt, now)}</span>
-              </Link>
+              </AppLink>
               <ChatMenu id={chat.id} title={chat.title} />
             </li>
           ))}

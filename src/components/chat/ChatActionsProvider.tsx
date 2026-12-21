@@ -9,6 +9,7 @@ import { ChatActionsContext, type ChatAction, type ChatActionsContextValue } fro
 import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
 import { chatHref, NEW_CHAT_HREF } from "@/lib/routes";
+import { useNavigation } from "@/context/NavigationContext";
 import { useAfterNavigation } from "@/lib/use-after-navigation";
 import { deleteChat, renameChat } from "@/server/actions/chats";
 
@@ -19,6 +20,7 @@ import { deleteChat, renameChat } from "@/server/actions/chats";
  */
 export function ChatActionsProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { navigate } = useNavigation();
   const { refresh } = useChatList();
   const { forget } = useChatAnswers();
   // `key` gives every opening a fresh dialog; a closed one stays to animate out.
@@ -57,7 +59,7 @@ export function ChatActionsProvider({ children }: { children: ReactNode }) {
     if (window.location.pathname === chatHref(chatId)) {
       // Refreshed once the page has been left, so that it doesn't first report the chat missing.
       refreshAfterLeaving();
-      router.replace(NEW_CHAT_HREF);
+      navigate(NEW_CHAT_HREF, { replace: true });
     } else {
       refreshPages();
     }

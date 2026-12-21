@@ -43,7 +43,7 @@ test("AI assistant: quick actions, free text, markdown replies, history persists
   expect((await requests())[1].history).toHaveLength(2); // user, assistant (the new question is `message`)
 
   // History is saved: leave and come back
-  await page.getByRole("complementary").getByRole("button", { name: "Dashboard" }).click();
+  await page.getByRole("complementary").getByRole("link", { name: "Dashboard" }).click();
   // Until the dashboard is there, the recording's own heading would be what gets clicked.
   await expect(page).toHaveURL("/");
   await openRecording(page);

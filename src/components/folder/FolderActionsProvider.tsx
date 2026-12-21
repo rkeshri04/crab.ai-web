@@ -13,6 +13,7 @@ import { useUserData } from "@/context/UserDataContext";
 import type { Folder, RecordingData } from "@/lib/dashboard";
 import { blockedDestinations, folderOfRecording } from "@/lib/folder-tree";
 import { routeAfterTrashing } from "@/lib/trash";
+import { useNavigation } from "@/context/NavigationContext";
 import { useAfterNavigation } from "@/lib/use-after-navigation";
 import { moveFolder, renameFolder } from "@/server/actions/folders";
 import { moveRecording } from "@/server/actions/recordings";
@@ -31,6 +32,7 @@ type Request =
  */
 export function FolderActionsProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { navigate } = useNavigation();
   const { folderTree, recordings, refreshDashboard } = useUserData();
   const { recheck } = useRecovery();
   // `key` gives every opening a fresh dialog; a closed one stays to animate out.
@@ -95,11 +97,11 @@ export function FolderActionsProvider({ children }: { children: ReactNode }) {
         // The data is read once the deleted item's page has been left, so that
         // the page doesn't first report it missing.
         refreshAfterLeaving();
-        router.replace(next);
+        navigate(next, { replace: true });
       }
       return null;
     },
-    [folderTree, recordings, refreshDashboard, refreshAfterTrashing, refreshAfterLeaving, router],
+    [folderTree, recordings, refreshDashboard, refreshAfterTrashing, refreshAfterLeaving, navigate],
   );
 
   const renderDialog = ({ key, open, request }: NonNullable<typeof dialog>) => {

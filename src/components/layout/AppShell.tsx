@@ -1,25 +1,14 @@
 "use client";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
-import type { Route } from "next";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChatActionsProvider } from "@/components/chat/ChatActionsProvider";
 import { FolderActionsProvider } from "@/components/folder/FolderActionsProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { SidebarView } from "@/components/layout/Sidebar";
 import { UsageDialog } from "@/components/settings/UsageDialog";
-import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, NEW_CHAT_HREF, PLANNER_HREF, recordingHref, recordingIdFromPath } from "@/lib/routes";
-
-function hrefFor(view: SidebarView, id?: string): Route {
-  if (view === "planner") return PLANNER_HREF;
-  if (view === "chat") return NEW_CHAT_HREF;
-  if (view === "savedChat" && id) return chatHref(id);
-  if (view === "folder" && id) return folderHref(id);
-  if (view === "recording" && id) return recordingHref(id);
-  if (view === "trash") return "/trash";
-  if (view === "settings") return "/settings";
-  return "/";
-}
+import { useNavigation } from "@/context/NavigationContext";
+import { chatIdFromPath, folderIdFromPath, NEW_CHAT_HREF, PLANNER_HREF, recordingIdFromPath } from "@/lib/routes";
 
 function viewFor(pathname: string): { view: SidebarView; id?: string } {
   if (pathname === PLANNER_HREF) return { view: "planner" };
@@ -45,34 +34,34 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   // The clicked item highlights immediately, while the server renders the new page.
-  const [activePath, setActivePath] = useOptimistic(pathname);
-  const [, startTransition] = useTransition();
+  // The live session has no item, so going there leaves the highlight where it is.
+  const { pendingHref } = useNavigation();
+  const pendingPath = pendingHref?.split("?")[0];
+  const activePath = pendingPath && pendingPath !== "/recording" ? pendingPath : pathname;
 
   // Held here so the dialog stays open when the phone menu it came from closes.
   const [usageOpen, setUsageOpen] = useState(false);
   const usageOpener = useRef<HTMLElement | null>(null);
 
-  // The sidebar uses buttons, which Next.js doesn't prefetch the way it does
-  // links, so warm the fixed pages.
+  // Settings is behind a menu, so no link to it is on screen to preload it. A
+  // refresh drops what was preloaded, which asks for it again here; after it has
+  // merely grown old, opening the menu does, as its link appears.
   useEffect(() => {
-    router.prefetch("/");
-    router.prefetch(PLANNER_HREF);
-    router.prefetch(NEW_CHAT_HREF);
-    router.prefetch("/trash");
-    router.prefetch("/settings");
+    // The route types Next.js generates leave out the options, which the router does take.
+    const { prefetch } = router as { prefetch: (href: string, options: { onInvalidate: () => void }) => void };
+    let mounted = true;
+    const preload = () => {
+      if (mounted) prefetch("/settings", { onInvalidate: preload });
+    };
+    preload();
+    return () => {
+      mounted = false;
+    };
   }, [router]);
 
   if (pathname === "/recording") return children;
 
   const { view, id: activeId } = viewFor(activePath);
-
-  const navigate = (next: SidebarView, id?: string) => {
-    const href = hrefFor(next, id);
-    startTransition(() => {
-      setActivePath(href);
-      router.push(href);
-    });
-  };
 
   return (
     // Above the sidebar and the page, which both have menus that open their dialogs.
@@ -81,7 +70,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AppLayout
           activeView={view}
           activeId={activeId}
-          onNavigate={navigate}
           onUsage={(focusAfter) => {
             usageOpener.current = focusAfter;
             setUsageOpen(true);

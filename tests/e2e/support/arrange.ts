@@ -7,7 +7,7 @@ export const main = (page: Page) => page.getByRole("main");
 export const sidebarOf = (page: Page) => page.getByRole("complementary");
 export const folderCard = (page: Page, name: string) => main(page).getByRole("list", { name: "Folders" }).getByRole("link", { name });
 export const recordingCard = (page: Page, title: string) => main(page).locator(".cursor-pointer", { hasText: title });
-export const row = (scope: Locator, name: string) => scope.getByRole("button", { name, exact: true });
+export const row = (scope: Locator, name: string) => scope.getByRole("link", { name, exact: true });
 export const dots = (scope: Locator, name: string) => scope.getByRole("button", { name: `Actions for ${name}`, exact: true });
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
