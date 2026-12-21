@@ -9,7 +9,7 @@ import {
   type Edit,
   type MentionCatalog,
   type MentionItem,
-} from "@/lib/mentions";
+} from "@/lib/chat/mentions";
 import { MAX_CHAT_MENTIONS, type StoredMention } from "@/lib/validation";
 
 interface MentionMenuOptions {

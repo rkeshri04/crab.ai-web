@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import type { ChatThreadMessage } from "@/lib/chats";
-import type { LiveThread } from "@/lib/chat-thread";
+import type { ChatThreadMessage } from "@/lib/chat/chats";
+import type { LiveThread } from "@/lib/chat/chat-thread";
 import type { StoredMention } from "@/lib/validation";
 import type { ActionResult } from "@/server/actions/result";
 

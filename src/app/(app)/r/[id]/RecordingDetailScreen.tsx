@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { RecordingDetailView } from "@/components/recordings/PastRecording/RecordingDetailView";
+import { useIsClient } from "@/hooks/use-is-client";
 import { formatRecordingDate } from "@/lib/dashboard";
-import { useIsClient } from "@/lib/use-is-client";
 import { AI_STREAM_ERROR_MARKER, type ChatMessage } from "@/lib/validation";
 import type { RecordingDetail } from "@/server/queries";
 

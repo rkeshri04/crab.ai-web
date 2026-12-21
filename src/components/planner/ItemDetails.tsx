@@ -3,10 +3,10 @@ import { AppLink } from "@/components/layout/AppLink";
 import { ItemFields, toItemInput, type ItemDraft } from "@/components/planner/ItemFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useSubmit } from "@/hooks/use-submit";
 import { pathLabel, pathTo, type FolderTree } from "@/lib/folder-tree";
 import { describeDue, TYPE_LABELS, type LectureLink, type PlannerHint, type PlannerItem } from "@/lib/planner/view";
 import { recordingHref } from "@/lib/routes";
-import { useSubmit } from "@/lib/use-submit";
 import type { NewPlannerItemInput } from "@/lib/validation";
 
 /** Each resolves with the error to show, or null. */

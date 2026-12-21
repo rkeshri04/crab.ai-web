@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { RecordingSettings } from "@/components/settings/RecordingSettings";
 import type { SaveState } from "@/components/settings/SaveStatus";
 import { useUserData } from "@/context/UserDataContext";
-import { UNREACHABLE } from "@/lib/use-submit";
+import { UNREACHABLE } from "@/hooks/use-submit";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { setDefaultLanguage } from "@/server/actions/profile";
 

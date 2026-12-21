@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { CHAT_BUDGET } from "@/lib/chat-context";
+import { CHAT_BUDGET } from "@/lib/chat/chat-context";
 import { DEFAULT_QUESTIONS, readCases } from "./cases";
 import { buildReport, reportFile, summaryLines } from "./report";
 import { evalBudget, judge, scoreQuestion } from "./score";

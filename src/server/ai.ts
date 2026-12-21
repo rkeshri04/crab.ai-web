@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { ChatSource } from "@/lib/chat-context";
+import type { ChatSource } from "@/lib/chat/chat-context";
 import { EMBED_DIMENSIONS } from "@/lib/recording-index";
 import type { ChatMessage } from "@/lib/validation";
 import type { UpcomingItem } from "../../workers/ai/scan-prompt.js";

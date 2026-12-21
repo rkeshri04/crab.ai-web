@@ -1,5 +1,6 @@
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UNREACHABLE } from "@/hooks/use-submit";
 import {
   describePasswordChanged,
   GOOGLE_ONLY,
@@ -9,7 +10,6 @@ import {
   replacePassword,
   setPassword,
 } from "@/lib/passwords";
-import { UNREACHABLE } from "@/lib/use-submit";
 import { changePasswordSchema, newPasswordSchema } from "@/lib/validation";
 
 const signInWithPassword = vi.fn();

@@ -15,13 +15,13 @@ import { ViewSwitch } from "@/components/planner/ViewSwitch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
+import { useIsClient } from "@/hooks/use-is-client";
+import { useSubmit } from "@/hooks/use-submit";
 import { checkLectures } from "@/lib/planner/check";
 import { localDate } from "@/lib/planner/dates";
 import { hintsByExam, itemsInCourse, needsReview, toTimeline, type PlannerData, type PlannerItem } from "@/lib/planner/view";
 import { setPlannerView, usePlannerView } from "@/lib/planner/view-preference";
 import { PLANNER_HREF, plannerItemHref } from "@/lib/routes";
-import { useIsClient } from "@/lib/use-is-client";
-import { useSubmit } from "@/lib/use-submit";
 import type { NewPlannerItemInput } from "@/lib/validation";
 import {
   addPlannerItem,

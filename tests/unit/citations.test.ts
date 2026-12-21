@@ -2,8 +2,8 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AiMarkdown } from "@/components/chat/AiMarkdown";
-import { describeAnswerContext } from "@/lib/chats";
-import { citationsOf } from "@/lib/citations";
+import { describeAnswerContext } from "@/lib/chat/chats";
+import { citationsOf } from "@/lib/chat/citations";
 
 const context = { used: 2, shortened: 0, leftOut: 0, sources: { "1": "first", "2": "second", "3": "deleted" } };
 const titles = new Map([

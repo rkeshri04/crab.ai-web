@@ -9,9 +9,9 @@ import { RecordingCard } from "@/components/recordings/RecordingCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
+import { useIsClient } from "@/hooks/use-is-client";
 import type { RecordingData } from "@/lib/dashboard";
 import { countContents, pathLabel, pathTo } from "@/lib/folder-tree";
-import { useIsClient } from "@/lib/use-is-client";
 import { cn } from "@/lib/utils";
 import { FOLDER_TOO_DEEP, MAX_FOLDER_DEPTH } from "@/lib/validation";
 

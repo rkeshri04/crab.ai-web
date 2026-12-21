@@ -2,7 +2,7 @@ import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatFrame } from "@/components/chat/ChatConversation";
 import { LoadingStatus } from "@/components/loading/LoadingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MentionCatalog } from "@/lib/mentions";
+import type { MentionCatalog } from "@/lib/chat/mentions";
 
 /**
  * A saved chat whose messages haven't been read, with the composer held back.

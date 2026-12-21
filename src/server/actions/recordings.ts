@@ -7,8 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { appendChunksSchema, finalizeRecordingSchema, moveRecordingSchema, newRecordingSchema } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
 import { scanRecording } from "@/server/planner-scan";
-import { indexRecording } from "@/server/recording-index";
 import { pregenerateSummary } from "@/server/summary";
+import { indexRecording } from "@/server/write-recording-index";
 import { FOLDER_GONE, folderWriteFailed, RECORDING_GONE } from "./folder-errors";
 import { SIGNED_OUT, type ActionResult } from "./result";
 

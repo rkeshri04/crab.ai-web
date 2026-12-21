@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weightedLength } from "@/lib/chat-context";
+import { weightedLength } from "@/lib/chat/chat-context";
 import { splitForScan } from "@/lib/planner/pieces";
 import { overlaps, quoteFinder } from "@/lib/planner/quote";
 

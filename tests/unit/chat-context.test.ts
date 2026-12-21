@@ -14,7 +14,7 @@ import {
   type ChatContextPlan,
   type ChatSources,
   type ChatTexts,
-} from "@/lib/chat-context";
+} from "@/lib/chat/chat-context";
 import { chatAnswerContextSchema } from "@/lib/validation";
 
 type Recording = ChatSources["recordings"][number];

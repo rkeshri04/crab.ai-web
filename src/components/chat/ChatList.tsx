@@ -1,7 +1,7 @@
 import { ChatMenu } from "@/components/chat/ChatMenu";
 import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Button } from "@/components/ui/button";
-import { formatChatTime, type ChatListItem } from "@/lib/chats";
+import { formatChatTime, type ChatListItem } from "@/lib/chat/chats";
 import { chatHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 

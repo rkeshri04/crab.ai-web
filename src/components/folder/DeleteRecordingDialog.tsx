@@ -1,6 +1,6 @@
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
+import { useSubmit } from "@/hooks/use-submit";
 import { describeTrashingRecording } from "@/lib/trash";
-import { useSubmit } from "@/lib/use-submit";
 
 interface DeleteRecordingDialogProps {
   control: DialogControl;

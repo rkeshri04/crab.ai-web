@@ -2,11 +2,11 @@
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { UserDataContext, type UserDataContextValue } from "@/context/UserDataContext";
+import { useIsClient } from "@/hooks/use-is-client";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardDataSchema, type DashboardData, type ProfileSettings, profileFromUser, toRecordingItem } from "@/lib/dashboard";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { createClient } from "@/lib/supabase/client";
-import { useIsClient } from "@/lib/use-is-client";
 
 /**
  * The signed-in user's folders, recordings and settings. The (app) layout fetches them

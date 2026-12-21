@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ChatAnswersContext, type ChatAnswersContextValue } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
 import { useUserData } from "@/context/UserDataContext";
-import { readChatAnswer, type ChatAnswerResult } from "@/lib/chat-answer";
-import { answeredThread, askingThread, failedThread, stoppingThread, withDraft, type LiveThread } from "@/lib/chat-thread";
-import type { ChatThreadMessage } from "@/lib/chats";
+import { readChatAnswer, type ChatAnswerResult } from "@/lib/chat/chat-answer";
+import { answeredThread, askingThread, failedThread, stoppingThread, withDraft, type LiveThread } from "@/lib/chat/chat-thread";
+import type { ChatThreadMessage } from "@/lib/chat/chats";
 import { MAX_CHAT_ANSWER_CHARS } from "@/lib/validation";
 import { sendChatMessage, stopChatAnswer } from "@/server/actions/chats";
 

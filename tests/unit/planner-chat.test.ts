@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAT_PLANNER_BUDGET, weightedLength } from "@/lib/chat-context";
+import { CHAT_PLANNER_BUDGET, weightedLength } from "@/lib/chat/chat-context";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { passedFrom, plannerSection } from "@/lib/planner/chat";
 import type { PlannerItem } from "@/lib/planner/view";

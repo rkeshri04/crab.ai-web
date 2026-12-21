@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { NewPasswordFields, type NewPassword } from "@/components/auth/PasswordFields";
 import { Button } from "@/components/ui/button";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
 
 interface ResetPasswordFormProps {
   /** Saves the new password. Resolves with the error to show, or null. */

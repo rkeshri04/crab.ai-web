@@ -1,4 +1,4 @@
-import { weightedLength } from "@/lib/chat-context";
+import { weightedLength } from "@/lib/chat/chat-context";
 import { normalizeForMatch } from "@/lib/planner/quote";
 import type { Lecture, Question } from "./cases";
 import type { Sent } from "./strategies";

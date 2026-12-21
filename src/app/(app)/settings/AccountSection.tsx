@@ -4,8 +4,8 @@ import { useState } from "react";
 import { AccountSettings } from "@/components/settings/AccountSettings";
 import type { SaveState } from "@/components/settings/SaveStatus";
 import { useUserData } from "@/context/UserDataContext";
+import { UNREACHABLE } from "@/hooks/use-submit";
 import { useAuth } from "@/hooks/useAuth";
-import { UNREACHABLE } from "@/lib/use-submit";
 import { setDisplayName } from "@/server/actions/profile";
 import { PasswordSection } from "./PasswordSection";
 

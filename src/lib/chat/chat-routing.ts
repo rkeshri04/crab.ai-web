@@ -1,4 +1,4 @@
-import { CHAT_BUDGET, transcriptSize, weightedLength, type ChatRecording } from "@/lib/chat-context";
+import { CHAT_BUDGET, transcriptSize, weightedLength, type ChatRecording } from "@/lib/chat/chat-context";
 import type { ChatAnswerContext } from "@/lib/validation";
 
 /**

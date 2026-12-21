@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatChatTime, isSendKey } from "@/lib/chats";
+import { formatChatTime, isSendKey } from "@/lib/chat/chats";
 
 const now = Date.parse("2026-01-15T15:00:00Z");
 

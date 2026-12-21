@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAT_BUDGET, weightedLength, type ChatRecording } from "@/lib/chat-context";
+import { CHAT_BUDGET, weightedLength, type ChatRecording } from "@/lib/chat/chat-context";
 import {
   blendQueries,
   cosineDistance,
@@ -9,7 +9,7 @@ import {
   rankSources,
   routingOrder,
   usedRecordings,
-} from "@/lib/chat-routing";
+} from "@/lib/chat/chat-routing";
 
 const recording = (id: string, chars = 1_000, language = "en"): ChatRecording => ({
   id,

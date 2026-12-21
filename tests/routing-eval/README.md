@@ -103,7 +103,7 @@ pnpm eval:routing
   the reports for the same questions, and keep the smallest cost that passes: the
   report lists the characters embedded per lecture. The app's defaults are
   `PASSAGE_SIZE` and `PASSAGE_OVERLAP` in
-  `src/lib/chat-routing.ts`; change them there once a setting is chosen. A text sent to the worker may hold at most 4,000
+  `src/lib/chat/chat-routing.ts`; change them there once a setting is chosen. A text sent to the worker may hold at most 4,000
   characters.
 - Answers from Workers AI are kept in `cases/.cache/`, so a rerun is free; a
   changed prompt, model or transcript asks again. Delete the folder to start over.

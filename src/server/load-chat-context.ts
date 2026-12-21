@@ -1,6 +1,6 @@
 import "server-only";
-import { assembleChatContext, CHAT_BUDGET, chatSourcesSchema, chatTextsSchema, fitsWhole, planChatContext, type ChatSources } from "@/lib/chat-context";
-import { blendQueries, rankSources, routingOrder, usedRecordings } from "@/lib/chat-routing";
+import { assembleChatContext, CHAT_BUDGET, chatSourcesSchema, chatTextsSchema, fitsWhole, planChatContext, type ChatSources } from "@/lib/chat/chat-context";
+import { blendQueries, rankSources, routingOrder, usedRecordings } from "@/lib/chat/chat-routing";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { passedFrom, plannerSection } from "@/lib/planner/chat";
 import { PLANNER_ITEM_COLUMNS, toPlannerItems } from "@/lib/planner/view";

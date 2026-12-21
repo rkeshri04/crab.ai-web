@@ -1,7 +1,7 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import type { Route } from "next";
 import { AppLink } from "@/components/layout/AppLink";
-import { remarkCitations, type Citations } from "@/lib/citations";
+import { remarkCitations, type Citations } from "@/lib/chat/citations";
 import { safeLink } from "@/lib/safe-link";
 
 /**

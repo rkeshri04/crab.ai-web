@@ -1,5 +1,5 @@
 import "server-only";
-import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chats";
+import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThreadMessage } from "@/lib/chat/chats";
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData, type ProfileSettings } from "@/lib/dashboard";
 import { PLANNER_ITEM_COLUMNS, PLANNER_LECTURE, toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";

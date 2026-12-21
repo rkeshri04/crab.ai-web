@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
-import type { ChatListItem } from "@/lib/chats";
+import type { ChatListItem } from "@/lib/chat/chats";
 
-export type { ChatListItem } from "@/lib/chats";
+export type { ChatListItem } from "@/lib/chat/chats";
 
 /**
  * The user's saved chats, shared by the sidebar and the chat pages. Provided by

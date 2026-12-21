@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { folderLabel } from "@/lib/chat-context";
+import { folderLabel } from "@/lib/chat/chat-context";
 import type { RecordingData } from "@/lib/dashboard";
 import { pathTo, type FolderTree } from "@/lib/folder-tree";
 import type { ChatAnswerContext } from "@/lib/validation";

@@ -3,8 +3,8 @@ import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatCom
 import { ChatMessages, type RenderSuggestions } from "@/components/chat/ChatMessages";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { LiveThread } from "@/lib/chat-thread";
-import type { MentionCatalog } from "@/lib/mentions";
+import type { LiveThread } from "@/lib/chat/chat-thread";
+import type { MentionCatalog } from "@/lib/chat/mentions";
 import type { StoredMention } from "@/lib/validation";
 
 interface ChatConversationProps {

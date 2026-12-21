@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ANSWER_INTERRUPTED, ANSWER_TIMED_OUT, ANSWER_UNREACHABLE, readChatAnswer } from "@/lib/chat-answer";
-import { chatStreamHeaderLine } from "@/lib/chat-stream";
+import { ANSWER_INTERRUPTED, ANSWER_TIMED_OUT, ANSWER_UNREACHABLE, readChatAnswer } from "@/lib/chat/chat-answer";
+import { chatStreamHeaderLine } from "@/lib/chat/chat-stream";
 import { AI_STREAM_ERROR_MARKER } from "@/lib/validation";
 
 const id = "a1000000-0000-4000-8000-000000000001";

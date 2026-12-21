@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { NewPasswordFields, PasswordField } from "@/components/auth/PasswordFields";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
 
 export interface PasswordChange {
   current: string;

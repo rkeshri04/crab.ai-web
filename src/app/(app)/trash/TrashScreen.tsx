@@ -9,11 +9,11 @@ import { TrashList } from "@/components/trash/TrashList";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
+import { useSubmit } from "@/hooks/use-submit";
 import { activityLog } from "@/lib/recording/activity";
 import { localChunkStore } from "@/lib/recording/indexedDb";
 import { discardLocalCopies } from "@/lib/recording/recovery";
 import { describeRestore, type TrashEntry } from "@/lib/trash";
-import { useSubmit } from "@/lib/use-submit";
 import { TRASH_DAYS } from "@/lib/validation";
 import { deleteForever, emptyTrash, restoreFromTrash } from "@/server/actions/trash";
 

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { MentionIcon } from "@/components/chat/MentionChips";
+import { mentionKey, type MentionItem, type MentionResults } from "@/lib/chat/mentions";
 import { pathLabel } from "@/lib/folder-tree";
-import { mentionKey, type MentionItem, type MentionResults } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 
 const MAX_HEIGHT = 288;

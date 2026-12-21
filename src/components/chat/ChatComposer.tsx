@@ -4,9 +4,9 @@ import { MentionChips } from "@/components/chat/MentionChips";
 import { MentionMenu } from "@/components/chat/MentionMenu";
 import { useMentionMenu } from "@/components/chat/useMentionMenu";
 import { Button } from "@/components/ui/button";
-import { isSendKey } from "@/lib/chats";
-import { describeMentions, mentionKey, type MentionCatalog } from "@/lib/mentions";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
+import { isSendKey } from "@/lib/chat/chats";
+import { describeMentions, mentionKey, type MentionCatalog } from "@/lib/chat/mentions";
 import { cn } from "@/lib/utils";
 import { MAX_AI_MESSAGE_CHARS, type StoredMention } from "@/lib/validation";
 

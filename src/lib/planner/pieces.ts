@@ -1,4 +1,4 @@
-import { weightedLength } from "@/lib/chat-context";
+import { weightedLength } from "@/lib/chat/chat-context";
 
 /**
  * Cuts a long transcript into pieces the model reads one at a time, so the

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { weightedLength } from "@/lib/chat-context";
+import { weightedLength } from "@/lib/chat/chat-context";
 import {
   EMBED_DIMENSIONS,
   embedBatches,
@@ -18,7 +18,7 @@ vi.mock("@/lib/recording-index", async (importOriginal) => {
   return { ...actual, indexPassages: vi.fn(actual.indexPassages) };
 });
 const { askEmbedWorker } = await import("@/server/ai");
-const { indexMissingRecordings, indexRecording } = await import("@/server/recording-index");
+const { indexMissingRecordings, indexRecording } = await import("@/server/write-recording-index");
 
 const USER = "a1000000-0000-4000-8000-000000000001";
 const RECORDING = "d4000000-0000-4000-8000-000000000004";

@@ -1,4 +1,4 @@
-import { parseChatStream, type ChatStream, type ChatStreamHeader } from "@/lib/chat-stream";
+import { parseChatStream, type ChatStream, type ChatStreamHeader } from "@/lib/chat/chat-stream";
 import { localDate } from "@/lib/planner/dates";
 import type { AiChatError } from "@/lib/validation";
 

@@ -1,9 +1,9 @@
 import { FileText, Folder as FolderIcon, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useIsClient } from "@/hooks/use-is-client";
 import { describeContents } from "@/lib/folder-tree";
 import { daysLeftLabel, trashDaysLeft, type TrashEntry } from "@/lib/trash";
-import { useIsClient } from "@/lib/use-is-client";
 
 interface TrashListProps {
   entries: readonly TrashEntry[];

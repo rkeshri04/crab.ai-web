@@ -1,13 +1,13 @@
 import { after } from "next/server";
-import { chatHistory, CHAT_HISTORY_MESSAGES } from "@/lib/chat-context";
-import { chatStreamHeaderLine } from "@/lib/chat-stream";
+import { chatHistory, CHAT_HISTORY_MESSAGES } from "@/lib/chat/chat-context";
+import { chatStreamHeaderLine } from "@/lib/chat/chat-stream";
 import { createClient } from "@/lib/supabase/server";
 import { AI_EMPTY_REPLY, AI_STREAM_ERROR_MARKER, chatAnswerContextSchema, chatRouteSchema, storedMentionsSchema } from "@/lib/validation";
 import { askChatWorker } from "@/server/ai";
 import { errorReply, readAiRequest, STREAM_HEADERS } from "@/server/ai-request";
-import { buildChatContext } from "@/server/chat-context";
 import { chatFailed, logChatError } from "@/server/chat-errors";
-import { indexMissingRecordings } from "@/server/recording-index";
+import { buildChatContext } from "@/server/load-chat-context";
+import { indexMissingRecordings } from "@/server/write-recording-index";
 
 // Answers stream, so a long one can take minutes; the limit is for the whole response.
 export const maxDuration = 300;

@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
 import { Input } from "@/components/ui/input";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
 
 interface RenameFolderDialogProps {
   control: DialogControl;

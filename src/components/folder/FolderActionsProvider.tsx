@@ -14,7 +14,7 @@ import type { Folder, RecordingData } from "@/lib/dashboard";
 import { blockedDestinations, folderOfRecording } from "@/lib/folder-tree";
 import { routeAfterTrashing } from "@/lib/trash";
 import { useNavigation } from "@/context/NavigationContext";
-import { useAfterNavigation } from "@/lib/use-after-navigation";
+import { useAfterNavigation } from "@/hooks/use-after-navigation";
 import { moveFolder, renameFolder } from "@/server/actions/folders";
 import { moveRecording } from "@/server/actions/recordings";
 import type { ActionResult } from "@/server/actions/result";

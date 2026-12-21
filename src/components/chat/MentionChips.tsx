@@ -1,5 +1,5 @@
 import { FileText, Folder, X } from "lucide-react";
-import { mentionKey } from "@/lib/mentions";
+import { mentionKey } from "@/lib/chat/mentions";
 import { cn } from "@/lib/utils";
 import type { StoredMention } from "@/lib/validation";
 

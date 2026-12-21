@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { AiMarkdown } from "@/components/chat/AiMarkdown";
 import { MentionChips } from "@/components/chat/MentionChips";
-import { describeAnswerContext, type ChatThreadMessage } from "@/lib/chats";
-import { citationsOf } from "@/lib/citations";
-import { mentionKey, type MentionCatalog } from "@/lib/mentions";
+import { describeAnswerContext, type ChatThreadMessage } from "@/lib/chat/chats";
+import { citationsOf } from "@/lib/chat/citations";
+import { mentionKey, type MentionCatalog } from "@/lib/chat/mentions";
 import { splitSuggestions, type PlannerSuggestion } from "@/lib/planner/suggestion";
 import type { ChatAnswerContext } from "@/lib/validation";
 

@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { activityLog } from "@/lib/recording/activity";
 import { localChunkStore } from "@/lib/recording/indexedDb";
 import { discardLocalCopies } from "@/lib/recording/recovery";
-import { useIsClient } from "@/lib/use-is-client";
+import { useIsClient } from "@/hooks/use-is-client";
 import { deleteAccount } from "@/server/actions/profile";
 
 export function DataSection() {

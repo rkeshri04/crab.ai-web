@@ -2,7 +2,7 @@ import { ChevronDown, MessageSquare } from "lucide-react";
 import { ChatMenu } from "@/components/chat/ChatMenu";
 import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { rowButtonClass, rowClass, rowMenuClass, sectionClass, sectionListClass } from "@/components/layout/sidebar-rows";
-import { CHAT_PAGE_SIZE, type ChatListItem } from "@/lib/chats";
+import { CHAT_PAGE_SIZE, type ChatListItem } from "@/lib/chat/chats";
 import { chatHref, NEW_CHAT_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 

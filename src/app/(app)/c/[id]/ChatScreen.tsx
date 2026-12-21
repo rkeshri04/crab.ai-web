@@ -6,9 +6,9 @@ import { ChatConversation } from "@/components/chat/ChatConversation";
 import { ChatMenu } from "@/components/chat/ChatMenu";
 import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
-import { visibleThread } from "@/lib/chat-thread";
-import type { ChatDetail } from "@/lib/chats";
-import { useMentionCatalog } from "@/lib/use-mention-catalog";
+import { useMentionCatalog } from "@/hooks/use-mention-catalog";
+import { visibleThread } from "@/lib/chat/chat-thread";
+import type { ChatDetail } from "@/lib/chat/chats";
 import { PlannerSuggestions } from "./PlannerSuggestions";
 
 /** A saved chat, with what the server read and what this tab has asked since. */

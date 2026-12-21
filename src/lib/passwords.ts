@@ -1,5 +1,5 @@
 import { isAuthError, type SupabaseClient } from "@supabase/supabase-js";
-import { UNREACHABLE } from "@/lib/use-submit";
+import { UNREACHABLE } from "@/hooks/use-submit";
 
 /*
  * Changing and resetting a password. The Supabase client is passed in, so these

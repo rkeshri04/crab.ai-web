@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatStreamHeaderLine, parseChatStream } from "@/lib/chat-stream";
+import { chatStreamHeaderLine, parseChatStream } from "@/lib/chat/chat-stream";
 import { AI_STREAM_ERROR_MARKER } from "@/lib/validation";
 
 const header = {

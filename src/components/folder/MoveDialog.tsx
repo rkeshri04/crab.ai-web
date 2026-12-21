@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
 import { FolderPicker } from "@/components/folder/FolderPicker";
 import { Label } from "@/components/ui/label";
+import { useSubmit } from "@/hooks/use-submit";
 import type { FolderTree } from "@/lib/folder-tree";
-import { useSubmit } from "@/lib/use-submit";
 import { MAX_FOLDER_DEPTH } from "@/lib/validation";
 
 interface MoveDialogProps {

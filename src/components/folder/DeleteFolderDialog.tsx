@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
+import { useSubmit } from "@/hooks/use-submit";
 import type { RecordingData } from "@/lib/dashboard";
 import { countContents, type FolderTree } from "@/lib/folder-tree";
 import { describeTrashingFolder } from "@/lib/trash";
-import { useSubmit } from "@/lib/use-submit";
 
 interface DeleteFolderDialogProps {
   control: DialogControl;

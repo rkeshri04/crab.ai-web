@@ -1,4 +1,4 @@
-import type { ChatThreadMessage } from "@/lib/chats";
+import type { ChatThreadMessage } from "@/lib/chat/chats";
 import type { ChatAnswerContext } from "@/lib/validation";
 
 /**

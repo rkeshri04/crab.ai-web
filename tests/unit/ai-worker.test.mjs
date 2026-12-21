@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CHAT_PLANNER_BUDGET } from "@/lib/chat-context";
+import { CHAT_PLANNER_BUDGET } from "@/lib/chat/chat-context";
 import { MAX_UPCOMING } from "@/lib/planner/match";
 import { splitForScan } from "@/lib/planner/pieces";
 import { MAX_SUGGESTIONS } from "@/lib/planner/result";

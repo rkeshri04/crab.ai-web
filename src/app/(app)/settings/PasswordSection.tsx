@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import { ChangePasswordDialog, type PasswordChange } from "@/components/settings/ChangePasswordDialog";
 import { PasswordSettings } from "@/components/settings/PasswordSettings";
+import { UNREACHABLE } from "@/hooks/use-submit";
 import { useAuth } from "@/hooks/useAuth";
 import { describePasswordChanged, hasPassword } from "@/lib/passwords";
-import { UNREACHABLE } from "@/lib/use-submit";
 
 const NOTHING = { progress: "", error: "" };
 

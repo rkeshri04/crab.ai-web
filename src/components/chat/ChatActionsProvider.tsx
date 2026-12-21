@@ -10,7 +10,7 @@ import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
 import { chatHref, NEW_CHAT_HREF } from "@/lib/routes";
 import { useNavigation } from "@/context/NavigationContext";
-import { useAfterNavigation } from "@/lib/use-after-navigation";
+import { useAfterNavigation } from "@/hooks/use-after-navigation";
 import { deleteChat, renameChat } from "@/server/actions/chats";
 
 /**

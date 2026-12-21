@@ -6,8 +6,8 @@ import {
   type ChatSources,
   type ChatTextRequest,
   type ChatTexts,
-} from "@/lib/chat-context";
-import { PASSAGE_OVERLAP, PASSAGE_SIZE, cosineDistance, cutPassages, rankSources, routingOrder } from "@/lib/chat-routing";
+} from "@/lib/chat/chat-context";
+import { PASSAGE_OVERLAP, PASSAGE_SIZE, cosineDistance, cutPassages, rankSources, routingOrder } from "@/lib/chat/chat-routing";
 import type { Lecture, Question } from "./cases";
 import path from "node:path";
 import { cacheDir, deployedWorkerModel, workersAiModel, type RoutingModel } from "./model";

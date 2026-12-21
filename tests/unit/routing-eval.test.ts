@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cutPassages } from "@/lib/chat-routing";
+import { cutPassages } from "@/lib/chat/chat-routing";
 import { DEFAULT_QUESTIONS, caseProblems, parseLecture, questionsSchema, readCases, type Lecture, type Question } from "../routing-eval/cases";
 import { buildReport, reportFile } from "../routing-eval/report";
 import { evalBudget, judge, scoreQuestion, type QuestionScore } from "../routing-eval/score";

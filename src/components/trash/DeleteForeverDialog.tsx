@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
+import { useSubmit } from "@/hooks/use-submit";
 import { describeEmptying, describeLosingEntry, type TrashEntry } from "@/lib/trash";
-import { useSubmit } from "@/lib/use-submit";
 
 /** One entry, or everything in Trash. */
 export type DeleteForeverTarget = { entry: TrashEntry } | { all: readonly TrashEntry[] };

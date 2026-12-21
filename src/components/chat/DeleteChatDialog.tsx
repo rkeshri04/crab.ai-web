@@ -1,5 +1,5 @@
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
 
 interface DeleteChatDialogProps {
   control: DialogControl;

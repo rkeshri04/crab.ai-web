@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { FolderTree } from "@/lib/folder-tree";
-import { useSubmit } from "@/lib/use-submit";
+import { useSubmit } from "@/hooks/use-submit";
 import { cn, LANGUAGES } from "@/lib/utils";
 import type { NewRecordingInput } from "@/lib/validation";
 

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChatListContext, type ChatListContextValue } from "@/context/ChatListContext";
 import { useAuth } from "@/hooks/useAuth";
-import { CHAT_PAGE_SIZE, readChats, type ChatPage } from "@/lib/chats";
+import { CHAT_PAGE_SIZE, readChats, type ChatPage } from "@/lib/chat/chats";
 import { createClient } from "@/lib/supabase/client";
 
 const FAILED = "Failed to load your chats";

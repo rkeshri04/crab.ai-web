@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { useSubmit } from "@/lib/use-submit";
+import type { useSubmit } from "@/hooks/use-submit";
 
 /** How whoever opened an action's dialog controls it. */
 export interface DialogControl {

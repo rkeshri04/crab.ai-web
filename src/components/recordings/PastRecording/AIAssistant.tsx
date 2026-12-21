@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type FormEvent } from "react";
 import { ArrowUp } from "lucide-react";
 import { AiMarkdown } from "@/components/chat/AiMarkdown";
 import { Button } from "@/components/ui/button";
-import { isSendKey } from "@/lib/chats";
+import { isSendKey } from "@/lib/chat/chats";
 import { cn } from "@/lib/utils";
 import { SUMMARIZE_PROMPT, type ChatMessage } from "@/lib/validation";
 

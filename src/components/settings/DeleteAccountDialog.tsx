@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import { ActionDialog, type DialogControl } from "@/components/folder/ActionDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSubmit } from "@/hooks/use-submit";
 import { isOwnEmail } from "@/lib/account";
-import { useSubmit } from "@/lib/use-submit";
 
 interface DeleteAccountDialogProps {
   control: DialogControl;

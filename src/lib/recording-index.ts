@@ -1,10 +1,10 @@
-import { weightedLength } from "./chat-context";
-import { cutPassages, type Passage } from "./chat-routing";
+import { weightedLength } from "./chat/chat-context";
+import { cutPassages, type Passage } from "./chat/chat-routing";
 
 /**
  * What a recording's index is made of, as pure steps so they can be tested
  * without a model or a database (the job that runs them is
- * server/recording-index.ts). The index is one vector per passage of the
+ * server/write-recording-index.ts). The index is one vector per passage of the
  * transcript; see docs/plans/lecture-routing-implementation.md.
  */
 

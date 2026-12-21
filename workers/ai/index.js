@@ -62,7 +62,7 @@ const MAX_MESSAGE_CHARS = 2000;
 const MAX_HISTORY_TURNS = 10;
 const MAX_HISTORY_MESSAGE_CHARS = 8000;
 // Limits of a question about many recordings. The app sends well under them
-// (src/lib/chat-context.ts), so going over one is refused rather than cut.
+// (src/lib/chat/chat-context.ts), so going over one is refused rather than cut.
 const MAX_SOURCES = 500;
 const MAX_SOURCE_LABEL_CHARS = 400; // a title or a folder path
 const MAX_SOURCE_DATE_CHARS = 20;

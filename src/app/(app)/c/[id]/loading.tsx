@@ -7,7 +7,7 @@ import { LoadingStatus } from "@/components/loading/LoadingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
-import { useMentionCatalog } from "@/lib/use-mention-catalog";
+import { useMentionCatalog } from "@/hooks/use-mention-catalog";
 
 /**
  * Shown while the server reads a chat. One this tab has asked something in, such

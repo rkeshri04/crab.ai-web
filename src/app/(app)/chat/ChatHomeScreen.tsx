@@ -6,9 +6,9 @@ import { ChatList } from "@/components/chat/ChatList";
 import { useChatAnswers } from "@/context/ChatAnswersContext";
 import { useChatList } from "@/context/ChatListContext";
 import { useNavigation } from "@/context/NavigationContext";
+import { useIsClient } from "@/hooks/use-is-client";
+import { useMentionCatalog } from "@/hooks/use-mention-catalog";
 import { chatHref } from "@/lib/routes";
-import { useIsClient } from "@/lib/use-is-client";
-import { useMentionCatalog } from "@/lib/use-mention-catalog";
 import type { StoredMention } from "@/lib/validation";
 
 /** "/chat": a new question about all lectures, with the recent chats under it. */

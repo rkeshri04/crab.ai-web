@@ -2,7 +2,7 @@ import { ChartNoAxesColumn } from "lucide-react";
 import { PlanUsageCard } from "@/components/settings/PlanUsageCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { usePlanUsage } from "@/lib/use-plan-usage";
+import { usePlanUsage } from "@/hooks/use-plan-usage";
 
 interface UsageDialogProps {
   open: boolean;

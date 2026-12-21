@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { answeredThread, askingThread, failedThread, stoppingThread, visibleThread, withDraft } from "@/lib/chat-thread";
-import type { ChatThreadMessage } from "@/lib/chats";
+import { answeredThread, askingThread, failedThread, stoppingThread, visibleThread, withDraft } from "@/lib/chat/chat-thread";
+import type { ChatThreadMessage } from "@/lib/chat/chats";
 
 const question: ChatThreadMessage = { id: "q", role: "user", content: "What is ATP?", mentions: [] };
 const answer = { id: "a", content: "Energy.", stopped: false, context: null };

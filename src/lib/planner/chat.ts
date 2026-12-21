@@ -1,4 +1,4 @@
-import { CHAT_PLANNER_BUDGET, folderLabel, weightedLength } from "@/lib/chat-context";
+import { CHAT_PLANNER_BUDGET, folderLabel, weightedLength } from "@/lib/chat/chat-context";
 import { descendantsOf, pathTo, type FolderTree } from "@/lib/folder-tree";
 import type { ChatMention } from "@/lib/validation";
 import { DAY_MS, toDate, toTime } from "./dates";

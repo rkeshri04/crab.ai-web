@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { buildFolderTree } from "@/lib/folder-tree";
 import {
   buildMentionCatalog,
   describeMentions,
@@ -8,7 +7,8 @@ import {
   MENTION_GROUP_LIMIT,
   removeTrigger,
   searchMentions,
-} from "@/lib/mentions";
+} from "@/lib/chat/mentions";
+import { buildFolderTree } from "@/lib/folder-tree";
 
 /** The trigger at the "|" in `text`. */
 function triggerAt(marked: string) {

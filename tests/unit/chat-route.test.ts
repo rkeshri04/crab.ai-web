@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseChatStream } from "@/lib/chat-stream";
+import { parseChatStream } from "@/lib/chat/chat-stream";
 
 const getCurrentUser = vi.fn();
 const rpc = vi.fn();
@@ -17,7 +17,7 @@ vi.mock("server-only", () => ({}));
 const after = vi.fn();
 vi.mock("next/server", async (original) => ({ ...(await original()), after }));
 const indexMissingRecordings = vi.fn();
-vi.mock("@/server/recording-index", () => ({ indexMissingRecordings }));
+vi.mock("@/server/write-recording-index", () => ({ indexMissingRecordings }));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
