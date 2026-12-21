@@ -7,8 +7,6 @@ import type { ChatMessage } from "@/lib/validation";
 
 export interface RecordingDetailViewProps {
   recording: { title: string; language: string; date: string; time: string; duration: string };
-  /** The way to the recording's folder, shown above it. */
-  breadcrumbs: ReactNode;
   transcript: string;
   loading: boolean;
   chatHistory: ChatMessage[];
@@ -20,7 +18,6 @@ export interface RecordingDetailViewProps {
 }
 
 interface RecordingFrameProps {
-  breadcrumbs: ReactNode;
   /** The transcript isn't here yet. */
   loading?: boolean;
   /** What the transcript card holds. */
@@ -28,37 +25,34 @@ interface RecordingFrameProps {
   assistant: ReactNode;
 }
 
-/** Where the parts of a recording's page go, shared with its loading screens so that nothing moves. */
-export function RecordingFrame({ breadcrumbs, loading, children, assistant }: RecordingFrameProps) {
+/** Where the parts of a recording's page go, shared with its loading screens so that nothing moves. Its container is the route's layout. */
+export function RecordingFrame({ loading, children, assistant }: RecordingFrameProps) {
   return (
-    <div className="p-4 md:p-8 max-w-6xl mx-auto [container-type:inline-size]">
-      {breadcrumbs}
+    <div className="flex flex-col [@container_(min-width:48rem)]:flex-row gap-8">
       {/* From 768 px the sidebar takes part of the window, so only go side by side when the content has 48rem. */}
-      <div className="flex flex-col [@container_(min-width:48rem)]:flex-row gap-8">
-        <div className="flex-1 min-w-0">
-          {/* Side by side, match AIAssistant's height; stacked, let short transcripts hug their content. */}
-          {/* A lecture's transcript usually fills the card, so while loading it is that tall: stacked, the assistant stays put. */}
-          <div
-            className={cn(
-              "bg-card rounded-xl border border-border shadow-sm flex flex-col max-h-[calc(90vh-2.25rem)] [@container_(min-width:48rem)]:h-full [@container_(min-width:48rem)]:min-h-[calc(90vh-2.25rem)]",
-              loading && "min-h-[calc(90vh-2.25rem)]",
-            )}
-          >
-            {children}
-          </div>
+      <div className="flex-1 min-w-0">
+        {/* Side by side, match AIAssistant's height; stacked, let short transcripts hug their content. */}
+        {/* A lecture's transcript usually fills the card, so while loading it is that tall: stacked, the assistant stays put. */}
+        <div
+          className={cn(
+            "bg-card rounded-xl border border-border shadow-sm flex flex-col max-h-[calc(90vh-2.25rem)] [@container_(min-width:48rem)]:h-full [@container_(min-width:48rem)]:min-h-[calc(90vh-2.25rem)]",
+            loading && "min-h-[calc(90vh-2.25rem)]",
+          )}
+        >
+          {children}
         </div>
-        <div className="w-full [@container_(min-width:48rem)]:w-[350px] flex-shrink-0">
-          {assistant}
-        </div>
+      </div>
+      <div className="w-full [@container_(min-width:48rem)]:w-[350px] flex-shrink-0">
+        {assistant}
       </div>
     </div>
   );
 }
 
 /** The recording detail screen: transcript card beside or above the AI assistant. */
-export function RecordingDetailView({ recording, breadcrumbs, transcript, loading, ...chat }: RecordingDetailViewProps) {
+export function RecordingDetailView({ recording, transcript, loading, ...chat }: RecordingDetailViewProps) {
   return (
-    <RecordingFrame breadcrumbs={breadcrumbs} loading={loading} assistant={<AIAssistant {...chat} loading={loading} />}>
+    <RecordingFrame loading={loading} assistant={<AIAssistant {...chat} loading={loading} />}>
       <RecordingMeta
         title={recording.title}
         language={recording.language}

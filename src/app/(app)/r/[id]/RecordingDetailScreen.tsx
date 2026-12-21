@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { RecordingDetailView } from "@/components/recordings/PastRecording/RecordingDetailView";
+import { useUserData } from "@/context/UserDataContext";
 import { useIsClient } from "@/hooks/use-is-client";
 import { formatRecordingDate } from "@/lib/dashboard";
 import { AI_STREAM_ERROR_MARKER, type ChatMessage } from "@/lib/validation";
@@ -13,6 +14,8 @@ const IDLE_TIMEOUT_MS = 150_000;
 /** The recording detail screen, with the data the server read. */
 export function RecordingDetailScreen({ recording, transcript, messages }: RecordingDetail) {
   const isClient = useIsClient();
+  const { recordings } = useUserData();
+  const known = recordings.some((r) => r.id === recording.id);
   const [chatInput, setChatInput] = useState("");
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>(messages);
   const [aiLoading, setAiLoading] = useState(false);
@@ -73,17 +76,20 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
   }
 
   return (
-    <RecordingDetailView
-      recording={{ ...recording, ...formatRecordingDate(recording.createdAt, isClient) }}
-      breadcrumbs={<RecordingBreadcrumbs recordingId={recording.id} />}
-      transcript={transcript}
-      loading={false}
-      chatHistory={chatHistory}
-      aiLoading={aiLoading}
-      aiError={aiError}
-      chatInput={chatInput}
-      setChatInput={setChatInput}
-      handleSend={handleSend}
-    />
+    <>
+      {/* Otherwise they are in the layout. */}
+      {!known && <RecordingBreadcrumbs recordingId={recording.id} />}
+      <RecordingDetailView
+        recording={{ ...recording, ...formatRecordingDate(recording.createdAt, isClient) }}
+        transcript={transcript}
+        loading={false}
+        chatHistory={chatHistory}
+        aiLoading={aiLoading}
+        aiError={aiError}
+        chatInput={chatInput}
+        setChatInput={setChatInput}
+        handleSend={handleSend}
+      />
+    </>
   );
 }
