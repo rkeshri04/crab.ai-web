@@ -26,7 +26,7 @@ export function ResetPasswordForm({ onSubmit }: ResetPasswordFormProps) {
           {error}
         </p>
       )}
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
+      <Button type="submit" className="w-full" busy={isSubmitting} busyLabel="Saving…">
         Set new password
       </Button>
     </form>

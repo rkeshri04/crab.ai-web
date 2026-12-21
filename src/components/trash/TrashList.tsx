@@ -9,13 +9,15 @@ interface TrashListProps {
   entries: readonly TrashEntry[];
   /** Holds back the buttons while a change is being made. */
   disabled: boolean;
+  /** The entry being restored: only its button shows it is working. */
+  restoringId?: string | null;
   onRestore: (entry: TrashEntry) => void;
   /** `trigger` is the button pressed, for the focus to go back to. */
   onDeleteForever: (entry: TrashEntry, trigger: HTMLElement) => void;
 }
 
 /** What is in Trash, in the order given: where each entry was, what went with it and how long it has left. */
-export function TrashList({ entries, disabled, onRestore, onDeleteForever }: TrashListProps) {
+export function TrashList({ entries, disabled, restoringId, onRestore, onDeleteForever }: TrashListProps) {
   // The days left depend on the viewer's clock.
   const isClient = useIsClient();
 
@@ -43,7 +45,15 @@ export function TrashList({ entries, disabled, onRestore, onDeleteForever }: Tra
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <Button variant="outline" size="sm" disabled={disabled} aria-label={`Restore ${entry.name}`} onClick={() => onRestore(entry)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled}
+                  busy={restoringId === entry.id}
+                  busyLabel="Restoring…"
+                  aria-label={`Restore ${entry.name}`}
+                  onClick={() => onRestore(entry)}
+                >
                   <RotateCcw aria-hidden />
                   Restore
                 </Button>

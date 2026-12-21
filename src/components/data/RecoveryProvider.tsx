@@ -38,7 +38,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
   const { navigate } = useNavigation();
   const { refreshDashboard } = useUserData();
   const [unfinished, setUnfinished] = useState<UnfinishedRecording[]>([]);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ id: string; action: "resume" | "finish" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const live = pathname === "/recording";
 
@@ -98,8 +98,8 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
   }, [onDashboard, anyBusy, check]);
 
   const act = useCallback(
-    async (recordingId: string, action: () => Promise<void>) => {
-      setPendingId(recordingId);
+    async (recordingId: string, kind: "resume" | "finish", action: () => Promise<void>) => {
+      setPending({ id: recordingId, action: kind });
       setError(null);
       try {
         await action();
@@ -108,7 +108,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
         setError(err instanceof Error ? err.message : "Couldn't recover the recording.");
         void check();
       } finally {
-        setPendingId(null);
+        setPending(null);
       }
     },
     [check],
@@ -116,7 +116,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
 
   const resume = useCallback(
     (recordingId: string) =>
-      act(recordingId, () =>
+      act(recordingId, "resume", () =>
         takeOver(recordingId, deps, async ({ title, language, firstChunkIndex, seconds, transcript }) => {
           startLiveSession({ recordingId, title, language, resume: { firstChunkIndex, seconds, transcript } });
           navigate("/recording");
@@ -129,7 +129,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
 
   const finish = useCallback(
     (recordingId: string) =>
-      act(recordingId, async () => {
+      act(recordingId, "finish", async () => {
         await takeOver(recordingId, deps, async ({ seconds }) => {
           await deps.finalize(recordingId, seconds, []);
           // Saved; leftover local data must not turn that into a failure.
@@ -145,8 +145,8 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<RecoveryContextValue>(
-    () => ({ unfinished, pendingId, error, resume, finish, recheck: check }),
-    [unfinished, pendingId, error, resume, finish, check],
+    () => ({ unfinished, pendingId: pending?.id ?? null, pendingAction: pending?.action ?? null, error, resume, finish, recheck: check }),
+    [unfinished, pending, error, resume, finish, check],
   );
 
   return <RecoveryContext.Provider value={value}>{children}</RecoveryContext.Provider>;

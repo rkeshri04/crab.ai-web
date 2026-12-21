@@ -11,6 +11,8 @@ const BUSY_TEXT = {
 interface UnfinishedRecordingsProps {
   recordings: UnfinishedRecording[];
   pendingId: string | null;
+  /** What is being done to the pending recording: only that button shows it. */
+  pendingAction: "resume" | "finish" | null;
   error: string | null;
   /** Holds back the buttons while the page is still loading. */
   disabled?: boolean;
@@ -19,7 +21,7 @@ interface UnfinishedRecordingsProps {
 }
 
 /** Offers to resume or finish recordings that weren't saved. Renders nothing when there are none. */
-export function UnfinishedRecordings({ recordings, pendingId, error, disabled, onResume, onFinish }: UnfinishedRecordingsProps) {
+export function UnfinishedRecordings({ recordings, pendingId, pendingAction, error, disabled, onResume, onFinish }: UnfinishedRecordingsProps) {
   if (recordings.length === 0 && !error) return null;
 
   return (
@@ -42,11 +44,24 @@ export function UnfinishedRecordings({ recordings, pendingId, error, disabled, o
                   <div className="text-xs text-muted-foreground">{busy ? BUSY_TEXT[busy] : `Not saved. Started ${date}, ${time}.`}</div>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" disabled={disabled || !!busy || pendingId !== null} onClick={() => onResume(id)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled || !!busy || pendingId !== null}
+                    busy={pendingId === id && pendingAction === "resume"}
+                    busyLabel="Resuming…"
+                    onClick={() => onResume(id)}
+                  >
                     Resume
                   </Button>
-                  <Button size="sm" disabled={disabled || !!busy || pendingId !== null} onClick={() => onFinish(id)}>
-                    {pendingId === id ? "Working…" : "Finish & save"}
+                  <Button
+                    size="sm"
+                    disabled={disabled || !!busy || pendingId !== null}
+                    busy={pendingId === id && pendingAction === "finish"}
+                    busyLabel="Saving…"
+                    onClick={() => onFinish(id)}
+                  >
+                    Finish & save
                   </Button>
                 </div>
               </li>

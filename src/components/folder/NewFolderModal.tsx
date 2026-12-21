@@ -60,7 +60,7 @@ export function NewFolderModal({ open, onClose, location, onCreate }: NewFolderM
             <Button type="button" variant="outline" onClick={close} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting || !name.trim()}>
+            <Button type="submit" busy={isSubmitting} busyLabel="Creating…" disabled={!name.trim()}>
               Create
             </Button>
           </DialogFooter>

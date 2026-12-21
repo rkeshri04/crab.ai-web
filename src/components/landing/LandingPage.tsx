@@ -34,6 +34,8 @@ const WAVE_BARS = [35, 60, 85, 50, 95, 70, 40, 80, 55, 90, 45, 75, 30, 65, 50, 8
 
 const SUBMIT_LABELS = { signIn: "Sign in", signUp: "Create account", reset: "Send reset link" };
 
+const BUSY_LABELS = { signIn: "Signing in…", signUp: "Creating account…", reset: "Sending…" } satisfies Record<keyof typeof SUBMIT_LABELS, string>;
+
 export function LandingPage() {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
   const [email, setEmail] = useState("");
@@ -214,7 +216,7 @@ export function LandingPage() {
                   {/* Both stay in the page, or screen readers can miss what appears in them. */}
                   <p role="alert" className={error ? "text-xs text-red-500" : "sr-only"}>{error}</p>
                   <p role="status" className={message ? "text-xs text-green-600" : "sr-only"}>{message}</p>
-                  <Button type="submit" className="w-full h-10 text-sm font-medium" disabled={submitting}>
+                  <Button type="submit" className="w-full h-10 text-sm font-medium" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
                     {SUBMIT_LABELS[mode]}
                   </Button>
                 </form>

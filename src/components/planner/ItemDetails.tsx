@@ -69,14 +69,18 @@ function Details({
     ...changes,
   };
   const busy = disabled || isSubmitting;
+  // Which button was pressed: only that one spins, the rest are just disabled.
+  const [pressed, setPressed] = useState<string | null>(null);
+  const spins = (name: string) => isSubmitting && pressed === name;
 
   /** Runs one change, and closes the panel after one that leaves nothing to look at. */
-  const run = async (task: () => Promise<string | null>, close = false) => {
+  const run = async (name: string, task: () => Promise<string | null>, close = false) => {
+    setPressed(name);
     if ((await submit(task)) && close) onClose();
   };
 
   const answerProposal = (accept: boolean) =>
-    run(async () => {
+    run(accept ? "accept" : "keep", async () => {
       const failure = await onProposal(accept);
       // An accepted date replaces one typed but not saved. The keys have to go:
       // set to undefined, they would still override the item's.
@@ -93,7 +97,7 @@ function Details({
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    run(() => onSave(toItemInput(draft)), true);
+    run("save", () => onSave(toItemInput(draft)), true);
   };
 
   return (
@@ -110,10 +114,10 @@ function Details({
         {item.suggested && (
           <Box title="Found in a lecture. Is it right?">
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} onClick={() => run(() => onReview("confirmed"))}>
+              <Button size="sm" disabled={busy} busy={spins("confirm")} busyLabel="Confirming…" onClick={() => run("confirm", () => onReview("confirmed"))}>
                 Confirm
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => onReview("dismissed"), true)}>
+              <Button size="sm" variant="outline" disabled={busy} busy={spins("dismiss")} busyLabel="Dismissing…" onClick={() => run("dismiss", () => onReview("dismissed"), true)}>
                 Dismiss
               </Button>
             </div>
@@ -124,10 +128,10 @@ function Details({
           <Box title={`New date proposed: ${describeDue(item.proposal.dueDate, item.proposal.dueTime ?? item.dueTime)}`}>
             {item.proposal.quote && <Quote text={item.proposal.quote} source={item.proposal.source} />}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} onClick={() => answerProposal(true)}>
+              <Button size="sm" disabled={busy} busy={spins("accept")} busyLabel="Accepting…" onClick={() => answerProposal(true)}>
                 Accept
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => answerProposal(false)}>
+              <Button size="sm" variant="outline" disabled={busy} busy={spins("keep")} busyLabel="Saving…" onClick={() => answerProposal(false)}>
                 Keep mine
               </Button>
             </div>
@@ -149,7 +153,7 @@ function Details({
               disabled={busy}
               onChange={(event) => {
                 const done = event.target.checked;
-                run(() => onDone(done));
+                run("done", () => onDone(done));
               }}
             />
             Done
@@ -163,7 +167,7 @@ function Details({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || !draft.title.trim() || Object.keys(changes).length === 0}>
+            <Button type="submit" busy={spins("save")} busyLabel="Saving…" disabled={busy || !draft.title.trim() || Object.keys(changes).length === 0}>
               Save
             </Button>
           </div>
@@ -194,7 +198,7 @@ function Details({
           {confirmingDelete ? (
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm">Delete this item?</p>
-              <Button size="sm" variant="destructive" autoFocus disabled={busy} onClick={() => run(onDelete, true)}>
+              <Button size="sm" variant="destructive" autoFocus disabled={busy} busy={spins("delete")} busyLabel="Deleting…" onClick={() => run("delete", onDelete, true)}>
                 Yes, delete
               </Button>
               <Button size="sm" variant="outline" onClick={() => setConfirmingDelete(false)}>

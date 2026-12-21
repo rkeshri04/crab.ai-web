@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
+import { Loader2 } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
@@ -34,16 +35,55 @@ const buttonVariants = cva(
   },
 );
 
+/** Still under reduced motion: a motionless ring, with the label saying what is happening. */
+function Spinner() {
+  return <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
+}
+
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** The action this button started is running: a spinner, and no second click. */
+  busy?: boolean;
+  /** What the button says while busy, e.g. "Creating…". Without it the spinner joins the normal label. */
+  busyLabel?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+  ({ className, variant, size, asChild = false, busy = false, busyLabel, children, ...props }, ref) => {
+    if (asChild) {
+      return <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>{children}</Slot>;
+    }
+    // Busy buttons are disabled, so a second click or Enter sends nothing. They
+    // stay brighter than a plain disabled one so the spinner is easy to see.
+    return (
+      <button
+        className={cn(buttonVariants({ variant, size, className }), busy && "disabled:opacity-80")}
+        ref={ref}
+        {...props}
+        disabled={props.disabled || busy}
+        aria-busy={busy || undefined}
+      >
+        {busyLabel === undefined ? (
+          <>
+            {busy && <Spinner />}
+            {children}
+          </>
+        ) : (
+          // Both labels share one cell, so the button is as wide as the longer
+          // one and doesn't jump. The one not shown is hidden from everything,
+          // screen readers included.
+          <span className="inline-grid">
+            <span className={cn("col-start-1 row-start-1 inline-flex items-center justify-center gap-2", busy && "invisible")}>{children}</span>
+            <span className={cn("col-start-1 row-start-1 inline-flex items-center justify-center gap-2", !busy && "invisible")}>
+              <Spinner />
+              {busyLabel}
+            </span>
+          </span>
+        )}
+      </button>
+    );
   },
 );
 Button.displayName = "Button";

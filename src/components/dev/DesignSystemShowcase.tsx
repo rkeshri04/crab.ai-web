@@ -111,6 +111,9 @@ export function DesignSystemShowcase() {
                 <Button variant={v} disabled>
                   Disabled
                 </Button>
+                <Button variant={v} busy busyLabel="Working…">
+                  Work
+                </Button>
               </div>
             ))}
           </div>

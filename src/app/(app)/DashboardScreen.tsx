@@ -72,6 +72,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
           <UnfinishedRecordings
             recordings={recovery.unfinished}
             pendingId={recovery.pendingId}
+            pendingAction={recovery.pendingAction}
             error={recovery.error}
             disabled={pending}
             onResume={recovery.resume}

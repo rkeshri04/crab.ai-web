@@ -25,6 +25,7 @@ export function AddItemDialog({ control, tree, folderId, onAdd }: AddItemDialogP
       title="Add to Planner"
       description="An exam, quiz, assignment or something to prepare for class."
       submitLabel="Add"
+      busyLabel="Adding…"
       incomplete={!draft.title.trim()}
       onSubmit={() => onAdd(toItemInput(draft))}
     >

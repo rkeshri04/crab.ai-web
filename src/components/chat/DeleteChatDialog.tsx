@@ -19,6 +19,7 @@ export function DeleteChatDialog({ control, title, onDelete }: DeleteChatDialogP
       title={`Delete ${title}?`}
       description="The chat and its messages are deleted for good. Your recordings aren't affected."
       submitLabel="Delete"
+      busyLabel="Deleting…"
       destructive
       onSubmit={onDelete}
     />

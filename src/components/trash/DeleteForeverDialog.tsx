@@ -19,8 +19,8 @@ export function DeleteForeverDialog({ control, target, onDelete }: DeleteForever
   // As it was when asked: the list changes under the dialog once it is done.
   const [text] = useState(() =>
     "entry" in target
-      ? { title: `Delete ${target.entry.name} forever?`, description: describeLosingEntry(target.entry), submitLabel: "Delete forever" }
-      : { title: "Empty Trash?", description: describeEmptying(target.all), submitLabel: "Empty Trash" },
+      ? { title: `Delete ${target.entry.name} forever?`, description: describeLosingEntry(target.entry), submitLabel: "Delete forever", busyLabel: "Deleting…" }
+      : { title: "Empty Trash?", description: describeEmptying(target.all), submitLabel: "Empty Trash", busyLabel: "Emptying…" },
   );
 
   return <ActionDialog control={control} form={form} {...text} destructive onSubmit={onDelete} />;

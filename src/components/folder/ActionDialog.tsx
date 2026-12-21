@@ -18,6 +18,8 @@ interface ActionDialogProps {
   title: string;
   description: ReactNode;
   submitLabel: string;
+  /** What the submit button says while the change is being made, e.g. "Deleting…". */
+  busyLabel: string;
   destructive?: boolean;
   /** Set while there is nothing to submit. */
   incomplete?: boolean;
@@ -29,7 +31,7 @@ interface ActionDialogProps {
 }
 
 /** A dialog that asks for one change, shows why it failed, and closes once it worked. */
-export function ActionDialog({ control, form, title, description, submitLabel, destructive, incomplete, onSubmit, errorId, children }: ActionDialogProps) {
+export function ActionDialog({ control, form, title, description, submitLabel, busyLabel, destructive, incomplete, onSubmit, errorId, children }: ActionDialogProps) {
   const { error, isSubmitting, submit } = form;
 
   const handleSubmit = async (event: FormEvent) => {
@@ -57,7 +59,7 @@ export function ActionDialog({ control, form, title, description, submitLabel, d
             <Button type="button" variant="outline" onClick={control.onClose} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={isSubmitting || incomplete}>
+            <Button type="submit" variant={destructive ? "destructive" : "default"} busy={isSubmitting} busyLabel={busyLabel} disabled={incomplete}>
               {submitLabel}
             </Button>
           </DialogFooter>

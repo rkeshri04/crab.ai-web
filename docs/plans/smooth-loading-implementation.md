@@ -1,6 +1,6 @@
 # Plan: smooth loading
 
-Status: **phases 1 and 2 done**; phase 3 not started. The loading screens are
+Status: **all three phases done**. The loading screens are
 tested on a production build (`pnpm e2e:loading`). `/recording`'s is rarely seen,
 as nothing preloads that page. On a production build, a
 link left idle for over 5 minutes is preloaded again only once the pointer is on

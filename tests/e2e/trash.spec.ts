@@ -105,6 +105,52 @@ test("a restored folder whose name was taken gets a number", async ({ page }) =>
   await expect(row(sidebarOf(page), `${name} (2)`)).toBeVisible();
 });
 
+test("restoring shows that it is working on the pressed row only, and works again after a failure", async ({ page }) => {
+  const data = await arrangeTara();
+  const [first, second] = ["Busy first", "Busy second"].map(data.named);
+  const firstId = await data.folder(first);
+  await data.trashed("folders", firstId);
+  await data.trashed("folders", await data.folder(second));
+  await login(page, "tara");
+  await openTrash(page);
+
+  // The first attempt can't reach the server.
+  const actions: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let fail = true;
+  await page.route("**/trash", async (route) => {
+    if (!("next-action" in route.request().headers())) return route.fallback();
+    actions.push(route.request().url());
+    if (fail) {
+      fail = false;
+      await held;
+      return route.abort();
+    }
+    return route.fallback();
+  });
+
+  await restoreButton(page, first).click();
+  const working = trashItem(page, first).getByRole("button", { name: `Restore ${first}`, exact: true });
+  await expect(working).toBeDisabled();
+  await expect(working).toHaveAttribute("aria-busy", "true");
+  await expect(working).toContainText("Restoring…");
+  // The other row is only disabled.
+  await expect(restoreButton(page, second)).toBeDisabled();
+  await expect(main(page).locator('[aria-busy="true"]')).toHaveCount(1);
+  // Pressing again sends nothing.
+  await working.click({ force: true });
+  expect(actions).toHaveLength(1);
+
+  release();
+  await expect(main(page).getByRole("alert")).toBeVisible();
+  await expect(restoreButton(page, first)).toBeEnabled();
+  await expect(restoreButton(page, first)).not.toHaveAttribute("aria-busy", "true");
+
+  await restoreButton(page, first).click();
+  await expect(notice(page)).toHaveText(`Restored “${first}” to Home.`);
+});
+
 /** Puts a chunk of a recording into this browser, as an unsaved recording would. */
 async function keepLocalChunk(page: Page, recordingId: string) {
   await page.evaluate(async (id) => {

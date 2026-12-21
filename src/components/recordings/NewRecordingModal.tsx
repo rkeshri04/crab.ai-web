@@ -137,7 +137,7 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
             <Button type="button" variant="outline" className="flex-1" onClick={close} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" className="flex-1" disabled={!complete || isSubmitting}>
+            <Button type="submit" className="flex-1" busy={isSubmitting} busyLabel="Starting…" disabled={!complete}>
               <Mic className="w-4 h-4 mr-2" />
               Start Transcribing
             </Button>

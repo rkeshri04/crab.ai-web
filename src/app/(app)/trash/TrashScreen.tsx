@@ -32,6 +32,7 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
   const [restored, setRestored] = useState<{ previousName: string; folderId: string | null; name: string } | null>(null);
   // `key` gives every opening a fresh dialog; a closed one stays to animate out.
   const [dialog, setDialog] = useState<{ key: number; open: boolean; target: DeleteForeverTarget } | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   /** The button that opened the dialog; null once what it was for has been deleted. */
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -41,6 +42,7 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
 
   const restore = async (entry: TrashEntry) => {
     setRestored(null);
+    setRestoringId(entry.id);
     const worked = await restoring.submit(async () => {
       const result = await restoreFromTrash({ entryId: entry.id });
       if (result.error !== undefined) return result.error;
@@ -109,7 +111,7 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
       )}
 
       {entries && entries.length > 0 && (
-        <TrashList entries={entries} disabled={busy} onRestore={restore} onDeleteForever={(entry, trigger) => ask({ entry }, trigger)} />
+        <TrashList entries={entries} disabled={busy} restoringId={restoring.isSubmitting ? restoringId : null} onRestore={restore} onDeleteForever={(entry, trigger) => ask({ entry }, trigger)} />
       )}
 
       {dialog && (

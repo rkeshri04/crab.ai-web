@@ -53,7 +53,7 @@ export function ChatList({ chats, now, hasMore, loading, error, onShowMore, onRe
         </ul>
       )}
       {hasMore && (
-        <Button variant="outline" size="sm" disabled={loading} onClick={onShowMore}>
+        <Button variant="outline" size="sm" busy={loading} busyLabel="Loading…" onClick={onShowMore}>
           Show more
         </Button>
       )}

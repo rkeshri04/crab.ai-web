@@ -28,6 +28,7 @@ export function DeleteAccountDialog({ control, email, exportHref, onDelete }: De
       title="Delete account"
       description="This permanently deletes your account with all your recordings, transcripts, summaries, folders, chats and Planner items, including what is in Trash. It can't be undone."
       submitLabel="Delete account"
+      busyLabel="Deleting…"
       destructive
       incomplete={!isOwnEmail(typed, email)}
       errorId={errorId}

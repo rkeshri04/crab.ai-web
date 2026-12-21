@@ -6,6 +6,8 @@ export interface RecoveryContextValue {
   unfinished: UnfinishedRecording[];
   /** The recording being resumed or finished, if any. */
   pendingId: string | null;
+  /** What is being done to it, so only that button shows it is working. */
+  pendingAction: "resume" | "finish" | null;
   /** Why the last resume or finish failed. */
   error: string | null;
   /** Continues recording, on the live session screen. */

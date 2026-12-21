@@ -243,7 +243,10 @@ test("deleting a folder asks first, says what happens, and moves everything in i
   await choose(main(page).getByRole("list", { name: "Folders" }), middle, "Delete");
   const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
   await confirm.click();
-  await expect(confirm).toBeDisabled();
+  // The button says what is happening, and can't be pressed again.
+  const working = dialog.getByRole("button", { name: "Deleting…" });
+  await expect(working).toBeDisabled();
+  await expect(working).toHaveAttribute("aria-busy", "true");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();

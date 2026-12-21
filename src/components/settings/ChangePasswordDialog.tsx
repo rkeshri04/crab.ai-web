@@ -29,6 +29,7 @@ export function ChangePasswordDialog({ control, email, onChange }: ChangePasswor
       title="Change password"
       description="Your other devices will be signed out."
       submitLabel="Change password"
+      busyLabel="Changing…"
       errorId={errorId}
       onSubmit={() => onChange(change)}
     >

@@ -20,6 +20,7 @@ export function DeleteRecordingDialog({ control, title, onDelete }: DeleteRecord
       title={`Delete ${title}?`}
       description={describeTrashingRecording()}
       submitLabel="Delete"
+      busyLabel="Deleting…"
       destructive
       onSubmit={onDelete}
     />

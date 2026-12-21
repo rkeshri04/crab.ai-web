@@ -24,6 +24,7 @@ export function RenameChatDialog({ control, currentTitle, onRename }: RenameChat
       title="Rename chat"
       description={`Enter a new name for ${currentTitle}.`}
       submitLabel="Rename"
+      busyLabel="Renaming…"
       incomplete={!trimmed}
       onSubmit={async () => (trimmed === currentTitle ? null : onRename(trimmed))}
       errorId={errorId}

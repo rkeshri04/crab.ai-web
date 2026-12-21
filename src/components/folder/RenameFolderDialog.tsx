@@ -23,6 +23,7 @@ export function RenameFolderDialog({ control, currentName, onRename }: RenameFol
       title="Rename folder"
       description={`Enter a new name for ${currentName}.`}
       submitLabel="Rename"
+      busyLabel="Renaming…"
       incomplete={!trimmed}
       onSubmit={async () => (trimmed === currentName ? null : onRename(trimmed))}
       errorId={errorId}

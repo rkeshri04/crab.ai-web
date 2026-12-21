@@ -28,6 +28,7 @@ export function DeleteFolderDialog({ control, folderId, name, tree, recordings, 
       title={`Delete ${name}?`}
       description={describeTrashingFolder(contents)}
       submitLabel="Delete"
+      busyLabel="Deleting…"
       destructive
       onSubmit={onDelete}
     />

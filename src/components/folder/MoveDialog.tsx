@@ -41,6 +41,7 @@ export function MoveDialog({ control, kind, name, tree, currentFolderId, blocked
       title={`Move ${name}`}
       description={kind === "folder" ? "Everything in the folder moves with it." : "Choose where to keep this recording."}
       submitLabel="Move"
+      busyLabel="Moving…"
       incomplete={destination === current}
       onSubmit={() => onMove(destination)}
     >
