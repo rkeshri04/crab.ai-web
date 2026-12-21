@@ -47,11 +47,21 @@ test("the dashboard and a recording fit the screen", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   await page.getByRole("main").getByText("Intro to Biology").click();
+  // Wait for the real transcript so the height check measures the loaded card, not the loading state.
+  const transcript = page.getByRole("main").locator(".whitespace-pre-line");
+  await expect(transcript).toContainText("Welcome to introduction to biology");
   // The two rows that are the widest on this page.
   for (const text of [page.getByText("Duration:"), page.getByRole("button", { name: "Clean Text" })]) {
     await text.scrollIntoViewIfNeeded();
     await expect(text).toBeInViewport({ ratio: 1 });
   }
+  // Short transcripts hug their text instead of reserving a full screen of empty space.
+  const textBox = (await transcript.boundingBox())!;
+  const cardBox = await transcript.evaluate((el) => {
+    const rect = el.closest(".bg-card")!.getBoundingClientRect();
+    return { y: rect.y, height: rect.height };
+  });
+  expect(cardBox.y + cardBox.height - (textBox.y + textBox.height)).toBeLessThanOrEqual(32);
 });
 
 test("a deeply nested folder fits the screen, and the menu leads to it", async ({ page }) => {
@@ -319,4 +329,58 @@ test.describe("on a touch screen", () => {
     }
     expect(await width()).toBe(390);
   });
+});
+
+test.describe("recording detail layout on tablet widths", () => {
+  for (const [width, height, expectedLayout] of [
+    [768, 1024, "stacked"],
+    [820, 1180, "stacked"],
+    [1024, 768, "stacked"],
+    [1120, 800, "side-by-side"],
+  ] as const) {
+    test(`renders ${expectedLayout} at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await login(page, "alice");
+      await page.getByRole("main").getByText("Intro to Biology").click();
+      const main = page.getByRole("main");
+      const title = main.getByRole("heading", { name: "Intro to Biology" });
+      const assistant = main.getByRole("heading", { name: "AI Assistant" });
+      await expect(title).toBeVisible();
+      await expect(assistant).toBeVisible();
+      await expect(main.getByText(/Transcript generated on .+/)).toBeVisible();
+      await expect(page.getByRole("complementary")).toBeVisible();
+
+      const titleBox = (await title.boundingBox())!;
+      const assistantBox = (await assistant.boundingBox())!;
+      const cardHeights = await Promise.all(
+        [title, assistant].map((el) => el.evaluate((node) => node.closest(".bg-card")!.getBoundingClientRect().height)),
+      );
+      if (expectedLayout === "stacked") {
+        expect(assistantBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+        expect(Math.abs(assistantBox.x - titleBox.x)).toBeLessThanOrEqual(2);
+        const transcript = main.locator(".whitespace-pre-line");
+        await expect(transcript).toContainText("Welcome to introduction to biology");
+        const textBox = (await transcript.boundingBox())!;
+        const transcriptCard = await transcript.evaluate((el) => {
+          const rect = el.closest(".bg-card")!.getBoundingClientRect();
+          return { y: rect.y, height: rect.height };
+        });
+        expect(transcriptCard.y + transcriptCard.height - (textBox.y + textBox.height)).toBeLessThanOrEqual(32);
+      } else {
+        expect(assistantBox.x).toBeGreaterThan(titleBox.x);
+        expect(Math.abs(assistantBox.y - titleBox.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(cardHeights[0] - cardHeights[1])).toBeLessThanOrEqual(1);
+      }
+
+      // Neither <main> nor the recording metadata card should overflow horizontally.
+      expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const metaOverflow = await main.getByText("Duration:").evaluate((el) => {
+        const card = el.closest(".bg-card");
+        if (!card) throw new Error("Expected transcript card ancestor");
+        return card.scrollWidth - card.clientWidth;
+      });
+      expect(metaOverflow).toBe(0);
+    });
+  }
 });
