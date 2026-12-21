@@ -1,5 +1,6 @@
 import "server-only";
 import { embedBatches, indexPassages, passageRows } from "@/lib/recording-index";
+import { isLectureRoutingDisabled } from "@/lib/flags";
 import type { createClient } from "@/lib/supabase/server";
 import { askEmbedWorker } from "./ai";
 
@@ -42,10 +43,12 @@ async function embedAll(userId: string, texts: string[]): Promise<number[][] | n
 
 /**
  * Writes the index of a saved recording, replacing any it has. "skipped" is
- * for a recording in Trash, without a filtered transcript, or already indexed.
+ * for a recording in Trash, without a filtered transcript, or already indexed,
+ * and for any recording while routing is switched off.
  * Never throws.
  */
 export async function indexRecording(supabase: Supabase, userId: string, recordingId: string): Promise<IndexOutcome> {
+  if (isLectureRoutingDisabled(process.env.disable_lecture_routing)) return "skipped";
   try {
     const recording = await supabase.from("recordings").select("id").eq("id", recordingId).is("deleted_at", null).maybeSingle();
     if (recording.error) throw new Error(`Failed to load the recording: ${recording.error.code}`);
@@ -84,6 +87,7 @@ export async function indexRecording(supabase: Supabase, userId: string, recordi
  * Never throws.
  */
 export async function indexMissingRecordings(supabase: Supabase, userId: string): Promise<void> {
+  if (isLectureRoutingDisabled(process.env.disable_lecture_routing)) return;
   try {
     const { data, error } = await supabase
       .from("recordings")

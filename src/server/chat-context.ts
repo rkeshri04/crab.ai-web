@@ -5,6 +5,7 @@ import { buildFolderTree } from "@/lib/folder-tree";
 import { passedFrom, plannerSection } from "@/lib/planner/chat";
 import { PLANNER_ITEM_COLUMNS, toPlannerItems } from "@/lib/planner/view";
 import { EMBED_DIMENSIONS, vectorLiteral } from "@/lib/recording-index";
+import { isLectureRoutingDisabled } from "@/lib/flags";
 import type { createClient } from "@/lib/supabase/server";
 import type { ChatAnswerContext, ChatMention } from "@/lib/validation";
 import { loadProposingLectures } from "@/server/planner-rows";
@@ -62,7 +63,8 @@ export async function buildChatContext(supabase: Supabase, mentions: readonly Ch
   if (mentions.length > 0 && sources.total === 0) return null;
 
   const total = chatBudget();
-  const order = routing && mentions.length === 0 && !fitsWhole(sources, total) ? await chooseOrder(supabase, sources, total, routing) : null;
+  const routable = isLectureRoutingDisabled(process.env.disable_lecture_routing) ? undefined : routing;
+  const order = routable && mentions.length === 0 && !fitsWhole(sources, total) ? await chooseOrder(supabase, sources, total, routable) : null;
 
   const plan = planChatContext(sources, total, order ?? undefined);
   const [texts, planner] = await Promise.all([

@@ -197,6 +197,13 @@ describe("indexRecording", () => {
     expect(saved()).toEqual([]);
   });
 
+  it("does nothing while routing is switched off", async () => {
+    vi.stubEnv("disable_lecture_routing", "TRUE");
+    expect(await indexRecording(supabase, USER, RECORDING)).toBe("skipped");
+    expect(model).not.toHaveBeenCalled();
+    expect(saved()).toEqual([]);
+  });
+
   describe("when something fails, stores nothing and doesn't throw", () => {
     it.each([
       ["the embedding", () => model.mockImplementation(async () => Response.json({ error: "x" }, { status: 502 }))],
@@ -257,6 +264,14 @@ describe("indexMissingRecordings", () => {
     expect(filters).toHaveBeenCalledWith("recordings", "is", "recording_ai.indexed_at", null);
     expect(filters).toHaveBeenCalledWith("recordings", "not", "recording_ai.clean_transcript", "is", null);
     expect(filters).toHaveBeenCalledWith("recordings", "order", "created_at", { ascending: false });
+  });
+
+  it("indexes nothing while routing is switched off", async () => {
+    vi.stubEnv("disable_lecture_routing", "TRUE");
+    candidates("a", "b");
+    await indexMissingRecordings(supabase, USER);
+    expect(filters).not.toHaveBeenCalled();
+    expect(model).not.toHaveBeenCalled();
   });
 
   it("indexes a few per question and leaves the rest for the next", async () => {

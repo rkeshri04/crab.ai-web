@@ -303,6 +303,15 @@ describe("POST /api/chat", () => {
       expect(finishedContext()).not.toHaveProperty("routed");
     });
 
+    it("sends the newest lectures and embeds nothing when routing is switched off", async () => {
+      vi.stubEnv("disable_lecture_routing", "TRUE");
+      await (await ask()).text();
+      expect(embeds()).toEqual([]);
+      expect(rpc).not.toHaveBeenCalledWith("rank_chat_sources", expect.anything());
+      expect(read()).toEqual([MIDDLE, NEW]);
+      expect(finishedContext()).not.toHaveProperty("routed");
+    });
+
     it.each([
       ["the embedding fails", () => model.mockImplementation(async (_url, init) => (JSON.parse(init?.body as string).embed ? new Response("no", { status: 500 }) : new Response(textStream("ok [1].")))) ],
       ["the vectors are the wrong size", () => model.mockImplementation(async (_url, init) => (JSON.parse(init?.body as string).embed ? Response.json({ vectors: [[1, 2]] }) : new Response(textStream("ok [1].")))) ],

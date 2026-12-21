@@ -1,6 +1,6 @@
 # Plan: Choosing the lectures a chat question sends
 
-Status: **in progress**. Phases 1–3 (the offline work) are implemented.
+Status: **complete**. Phases 1–3 (the offline work) are implemented.
 [Phase 1](#phase-1-evaluation-and-baseline)'s baseline has run on a real
 library. [Phase 2](#phase-2-index-cards-and-ranking-offline) was a smoke test on
 two lectures ([results](#phase-2-results)). [Phase 3](#phase-3-passages-offline)
@@ -19,8 +19,9 @@ worker and the rollout are still to do. The cards test is done
 is implemented ([results](#phase-7-results)), and so is Phase 8 ([results](#phase-8-results)):
 the code, the worker and the evaluation no longer have cards. Phase 9's text is
 done ([results](#phase-9-results)): the privacy page and the documents no longer
-describe cards. Its checks 2 and 3 are not run, so the plan is not complete; the
-sections above Phase 7 still describe the design that had cards.
+describe cards. Its checks pass, so the plan is complete; the [rollout](#rollout)
+is still to finish. The sections above Phase 7 still describe the design that had
+cards.
 Answer the [open questions](#open-questions) before the phase each one names.
 
 Goal: when a user's lectures don't fit the chat's budget, the chat across
@@ -802,14 +803,29 @@ what they assert.
   already out of date; they were not regenerated. The run also wrote two new
   baselines (`modal-usage.png`), which were deleted. The chat and routing specs
   pass.
-- **Check 2, not run to the end:** `ROUTING_EVAL_TARGET=worker
-  ROUTING_EVAL_STRATEGY=passages` on `questions-heldout.json` stopped at its first
-  embedding call: the deployed worker answered 502 ("AI service error"), twice, a
-  few seconds apart. The worker and the cause (the model, the worker's secret or
-  binding, an outage) were not looked into. Neither held-out set has been run
-  since cards were dropped.
-- **Check 3, not run:** it needs the Rollout's go-ahead. Note that the Phase 7
-  migration is already on the hosted project (the Phase 8 e2e tests needed it).
+- **Check 2 passes: the ranking is unchanged.** Run through the deployed worker
+  with `ROUTING_EVAL_STRATEGY=passages`.
+  - `questions-heldout.json` at 120,000: 100% topic, 93% detail (passes the
+    bar). It ran on a copy of the 20 lectures the set was first scored on, since
+    the library has 35 now.
+  - `questions-heldout-b.json` at 400,000: 100% topic, 82% detail (under the
+    bar, as before). Every question got the same lectures as `passages-only` did.
+  - An earlier try the same phase got a 502 from the worker, with its Workers AI
+    limit used up.
+- **Check 3 passes, on the development project.** The app on localhost, with the
+  deployed worker and the hosted project the end-to-end tests use (not the one in
+  `.env`), and a throwaway account deleted afterwards. Three lectures of 12,000
+  characters were saved with `finalize_recording`, `CRAB_CHAT_BUDGET=20000`.
+  - The first question had no index to rank by and sent the lectures newest
+    first. The backfill then indexed all three, 15 passages each.
+  - A question about the oldest lecture sent that lecture alone, "chosen for your
+    question". It was shortened, as it is longer than the 9,700 or so that the
+    Planner's part and the catalog leave of 20,000.
+  - Not covered: indexing by the job that runs after saving in the app, and a
+    chosen lecture sent whole (the end-to-end tests cover that with the stub).
+- On the project in `.env`, only a read-only check: `recording_ai.indexed_at`,
+  `save_recording_index` and `rank_chat_sources` are there and `index_card` is
+  gone. No index has been saved or ranked there.
 
 ## Rollout
 
