@@ -12,11 +12,11 @@ const SIZES = {
 };
 
 /** The app's logo and name. Each set in assets/icons has its own favicon, chosen in app/layout.tsx. */
-export function Brand({ size = "default" }: { size?: keyof typeof SIZES }) {
+export function Brand({ size = "default", nameOnly }: { size?: keyof typeof SIZES; nameOnly?: boolean }) {
   const { icon, name } = SIZES[size];
   return (
     <div className="flex items-center gap-2">
-      <Image src={logo} alt="" priority className={icon} />
+      {!nameOnly && <Image src={logo} alt="" priority className={icon} />}
       <span className={cn("font-bold", name)}>Crab.ai</span>
     </div>
   );

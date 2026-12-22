@@ -19,7 +19,7 @@ export function useSidebarPeek(collapsed: boolean) {
     if (peek !== "shown") return;
     const leave = () => !document.querySelector(POPUP) && setPeek("leaving");
     // The width without the slide: the sidebar's edge is where it is going to be.
-    const onPointerMove = (event: PointerEvent) => ref.current && event.clientX > ref.current.offsetWidth && leave();
+    const onPointerMove = (event: PointerEvent) => ref.current && event.clientX > ref.current.offsetLeft + ref.current.offsetWidth && leave();
     const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && !event.defaultPrevented && leave();
     document.addEventListener("pointermove", onPointerMove);
     document.documentElement.addEventListener("mouseleave", leave);

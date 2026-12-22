@@ -134,7 +134,7 @@ test("an answer keeps arriving after the page is left", async ({ page }) => {
   const question = data.named("Keep going");
   await ask(page, question);
   await expect(main(page).getByText("Started here.")).toBeVisible();
-  await sidebarOf(page).getByRole("link", { name: "Dashboard" }).click();
+  await sidebarOf(page).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL("/");
 
   await ai.release();

@@ -16,6 +16,8 @@ interface SidebarRailProps {
   onPeek: () => void;
   onExpand: () => void;
   onOpenRecordings: () => void;
+  /** Only the top button, while the sidebar floats over the rest. */
+  bare: boolean;
   className?: string;
 }
 
@@ -38,27 +40,36 @@ function RailLink({ href, label, icon: Icon, current }: { href: Route; label: st
 }
 
 /** The collapsed sidebar: a strip of icons, so that every page stays one click away. */
-export function SidebarRail({ activeView, account, onPeek, onExpand, onOpenRecordings, className }: SidebarRailProps) {
+export function SidebarRail({ activeView, account, onPeek, onExpand, onOpenRecordings, bare, className }: SidebarRailProps) {
   const pageOf = (view: SidebarView) => (activeView === view ? "page" : undefined);
   const inRecordings = activeView === "folder" || activeView === "recording" || undefined;
 
+  // Both gone at once, since the floating sidebar is the same colour and would seem doubled; back gently as it leaves.
+  const surface = bare ? "invisible opacity-0" : "transition-[opacity,visibility] duration-200 motion-reduce:transition-none";
+
   return (
-    <aside className={cn("flex w-14 flex-col items-center border-r border-sidebar-border bg-sidebar", className)}>
+    <aside
+      className={cn(
+        "flex w-14 flex-col items-center border-r",
+        bare ? "border-transparent" : "border-sidebar-border bg-sidebar transition-colors duration-200 motion-reduce:transition-none",
+        className,
+      )}
+    >
       {/* As tall as the open sidebar's header, so the button stays level with the one there. */}
-      <div className="flex h-[5.5rem] shrink-0 items-center">
+      <div className="flex h-16 shrink-0 items-center">
         <SidebarToggle
           data-sidebar-expand
           label="Lock sidebar open"
           icon={Menu}
-          align="left"
+          tooltip="beside"
           onClick={onExpand}
           // A finger or pen has no hover: its tap only locks the sidebar open.
           onPointerEnter={(event) => event.pointerType === "mouse" && onPeek()}
         />
       </div>
 
-      <nav className="flex min-h-0 flex-1 flex-col items-center gap-1 self-stretch overflow-y-auto py-1">
-        <RailLink href="/" label="Dashboard" icon={Home} current={pageOf("dashboard")} />
+      <nav className={cn("flex min-h-0 flex-1 flex-col items-center gap-1 self-stretch overflow-y-auto py-1", surface)}>
+        <RailLink href="/" label="Home" icon={Home} current={pageOf("dashboard")} />
         <RailLink href={PLANNER_HREF} label="Planner" icon={CalendarCheck} current={pageOf("planner")} />
         <RailLink href={NEW_CHAT_HREF} label="Chat" icon={MessageSquare} current={activeView === "savedChat" || pageOf("chat")} />
         <Button
@@ -74,7 +85,7 @@ export function SidebarRail({ activeView, account, onPeek, onExpand, onOpenRecor
         </Button>
       </nav>
 
-      <div className="flex flex-col items-center gap-1 self-stretch border-t border-sidebar-border py-2">
+      <div className={cn("flex flex-col items-center gap-1 self-stretch border-t border-sidebar-border py-2", surface)}>
         <RailLink href="/trash" label="Trash" icon={Trash2} current={pageOf("trash")} />
         {account}
       </div>

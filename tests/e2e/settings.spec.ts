@@ -102,7 +102,7 @@ test("a display name is kept in the account and shown across the app", async ({ 
   await expect(displayName(page)).toHaveValue("Ada Lovelace");
   // The sidebar follows without a reload, and so does the greeting.
   await expect(accountMenu(page, "Ada Lovelace")).toContainText("AL");
-  await page.getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("complementary").getByRole("link", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Good morning, Ada" })).toBeVisible();
 
   await page.reload();

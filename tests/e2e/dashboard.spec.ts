@@ -243,7 +243,7 @@ test("sidebar: sections and folders collapse, and items navigate", async ({ page
   await expect(page).toHaveURL("/settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
-  await link("Dashboard").click();
+  await link("Home").click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
 });
@@ -293,7 +293,7 @@ test("an unknown or someone else's recording shows the 404 page", async ({ page 
     await expect(main(page).getByText("Oops! Page not found")).toBeVisible();
     await expect(page.getByText("Cell Energy")).toHaveCount(0); // nothing of ava's leaks
   }
-  await page.getByRole("complementary").getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("complementary").getByRole("link", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Good morning, Alice" })).toBeVisible();
 });
 

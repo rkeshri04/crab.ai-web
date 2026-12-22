@@ -6,8 +6,8 @@ interface SidebarToggleProps extends ComponentProps<"button"> {
   /** What a click does: the button's name and its tooltip. */
   label: string;
   icon: LucideIcon;
-  /** The edge of the button the tooltip lines up with, so that it stays on screen. */
-  align: "left" | "right";
+  /** Where the tooltip goes. Beside the button leaves the room under it free. */
+  tooltip: "below" | "beside";
 }
 
 /**
@@ -15,7 +15,7 @@ interface SidebarToggleProps extends ComponentProps<"button"> {
  * that one transitions all it inherits, visibility too, and so can't take the
  * focus at the moment its sidebar is shown.
  */
-export function SidebarToggle({ label, icon: Icon, align, className, ...props }: SidebarToggleProps) {
+export function SidebarToggle({ label, icon: Icon, tooltip, className, ...props }: SidebarToggleProps) {
   return (
     <button
       type="button"
@@ -31,8 +31,8 @@ export function SidebarToggle({ label, icon: Icon, align, className, ...props }:
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute top-full z-50 mt-1 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-sm font-normal text-popover-foreground opacity-0 shadow-md group-hover/toggle:opacity-100 group-focus-visible/toggle:opacity-100",
-          align === "left" ? "left-0" : "right-0",
+          "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-sm font-normal text-popover-foreground opacity-0 shadow-md group-hover/toggle:opacity-100 group-focus-visible/toggle:opacity-100",
+          tooltip === "below" ? "right-0 top-full mt-1" : "left-full ml-2",
         )}
       >
         {label}

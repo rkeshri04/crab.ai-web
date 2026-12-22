@@ -263,7 +263,7 @@ test("what is deleted while Trash is open, or before going back to it, is listed
   await remove(sidebarOf(page), first);
   await expect(restoreButton(page, first)).toBeVisible();
 
-  await sidebarOf(page).getByRole("link", { name: "Dashboard" }).click();
+  await sidebarOf(page).getByRole("link", { name: "Home", exact: true }).click();
   await remove(main(page), second);
   await page.goBack();
   await expect(page).toHaveURL("/trash");

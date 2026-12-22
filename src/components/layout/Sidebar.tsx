@@ -1,4 +1,4 @@
-import { CalendarCheck, Home, ChevronDown, Menu, PanelLeft, Trash2 } from "lucide-react";
+import { CalendarCheck, Home, ChevronDown, PanelLeft, Trash2 } from "lucide-react";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Brand } from "@/components/layout/Brand";
@@ -72,6 +72,8 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
 
   // Away, it waits off the left edge, so that it can slide in.
   const shown = !collapsed || peek === "shown";
+  // Brought out for a while, it floats under the strip's button and has no header of its own.
+  const floating = peek !== null;
 
   const sidebar = (
     <aside
@@ -79,34 +81,34 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
       id={id}
       className={cn(
         "w-72 h-full bg-sidebar border-r border-sidebar-border flex flex-col",
-        dockable && "absolute inset-y-0 left-0 w-[var(--sidebar-width)] duration-200 motion-reduce:transition-none",
+        dockable && "absolute h-auto w-[var(--sidebar-width)] duration-200 motion-reduce:transition-none",
+        dockable && (floating ? "bottom-2 left-2 top-[3.75rem] rounded-xl border shadow-xl" : "inset-y-0 left-0"),
         // Visibility transitions only on the way out: on the way in, the button that takes the focus must be there at once.
-        dockable && (shown ? "visible transition-transform" : "invisible -translate-x-full transition-[transform,visibility]"),
-        dockable && collapsed && "shadow-xl",
+        // Floating, it stands a little off the edge, which it has to clear too.
+        dockable && !shown && ["invisible transition-[transform,visibility]", floating ? "-translate-x-[calc(100%+0.5rem)]" : "-translate-x-full"],
+        dockable && shown && (floating ? "visible transition-transform" : "visible transition-[transform,top,bottom,left,border-radius]"),
         className,
       )}
     >
-      {peek ? (
-        // The button lies where the strip's does, under the pointer that brought the sidebar out.
-        <div className="flex items-center gap-2 py-6 pl-2 pr-4">
-          <SidebarToggle label="Lock sidebar open" icon={Menu} align="left" onClick={() => onCollapsedChange?.(false)} />
-          <Brand />
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-2 p-6 pr-4">
-          <Brand />
-          {dockable && (
-            <SidebarToggle data-sidebar-collapse label="Close sidebar" icon={PanelLeft} align="right" onClick={() => onCollapsedChange(true)} />
-          )}
-        </div>
-      )}
+      <div
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 pl-6 pr-3",
+          // It grows as a floating sidebar is locked open, which keeps what is under it in place.
+          floating ? "invisible h-0 overflow-hidden opacity-0" : "h-16 transition-[height,opacity] duration-200 motion-reduce:transition-none",
+        )}
+      >
+        <Brand nameOnly />
+        {dockable && (
+          <SidebarToggle data-sidebar-collapse label="Close sidebar" icon={PanelLeft} tooltip="below" onClick={() => onCollapsedChange(true)} />
+        )}
+      </div>
 
-      <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4 pb-2">
+      <nav className={cn("flex flex-1 min-h-0 flex-col overflow-y-auto px-4 pb-2", floating && "pt-3")}>
         <div className="shrink-0 space-y-1">
           <Button asChild variant={activeView === "dashboard" ? "sidebarActive" : "sidebar"} className={cn("w-full", pendingPulse)}>
             <AppLink href={"/"} aria-current={activeView === "dashboard" ? "page" : undefined} onNavigate={onNavigate}>
               <Home className="w-4 h-4 mr-3" />
-              Dashboard
+              Home
             </AppLink>
           </Button>
           <Button asChild variant={activeView === "planner" ? "sidebarActive" : "sidebar"} className={cn("w-full", pendingPulse)}>
@@ -186,6 +188,7 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
         activeView={activeView}
         account={accountMenu(true)}
         onPeek={showPeek}
+        bare={peek === "shown"}
         onExpand={() => onCollapsedChange(false)}
         // Folders have no page of their own, so the way to them is the open sidebar.
         onOpenRecordings={() => {

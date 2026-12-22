@@ -74,7 +74,7 @@ test("collapses and expands by button and shortcut, keeping what was open", asyn
   await expect(row(sidebar, title)).toBeVisible();
 });
 
-test("hovering the closed sidebar's button lays it over the page, and a click locks it open", async ({ page }) => {
+test("hovering the closed sidebar's button floats it under the button, and a click locks it open", async ({ page }) => {
   await login(page, "alice");
   await collapse(page);
   const pageLeft = async () => (await main(page).boundingBox())!.x;
@@ -84,6 +84,9 @@ test("hovering the closed sidebar's button lays it over the page, and a click lo
   await expandButton(page).hover();
   await expect(overlaid).toBeVisible();
   expect(await pageLeft()).toBe(56);
+  const floating = page.locator("aside", { has: overlaid });
+  const button = (await expandButton(page).boundingBox())!;
+  expect((await floating.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
   // Anywhere over it keeps it out; its menus do too, though they reach past it.
   await overlaid.hover();
   await expect(overlaid).toBeVisible();
@@ -98,8 +101,7 @@ test("hovering the closed sidebar's button lays it over the page, and a click lo
   await page.mouse.move(900, 400);
   await expandButton(page).hover();
   await expect(overlaid).toBeVisible();
-  // The overlay's button, which has slid in under the pointer.
-  await page.getByRole("button", { name: "Lock sidebar open" }).last().click();
+  await expandButton(page).click();
   await expect(collapseButton(page)).toBeFocused();
   await expect.poll(pageLeft).toBe(288);
 });
@@ -117,7 +119,7 @@ test("every icon of the strip is named and leads to its page", async ({ page }) 
     ["Planner", "/planner"],
     ["Chat", "/chat"],
     ["Trash", "/trash"],
-    ["Dashboard", "/"],
+    ["Home", "/"],
   ]) {
     await expect(icon(name)).toHaveAttribute("title", name);
     await icon(name).click();

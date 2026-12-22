@@ -164,7 +164,7 @@ what they check stays the same. The recording baselines change.
 open                              collapsed
 ┌──────────────────┬────────      ┌────┬──────────────
 │ Crab.ai       [«]│              │ »  │
-│ Dashboard        │              │ ⌂  │
+│ Home             │              │ ⌂  │
 │ Planner          │ page         │ ▦  │ page
 │ CHAT             ┃              │ ✎  │
 │ RECORDINGS       │              │ ▤  │
@@ -178,10 +178,10 @@ open                              collapsed
 | --- | --- |
 | `layout-preference.ts` and its provider | Also the sidebar's width and whether it is collapsed. |
 | `AppLayout.tsx` | The sidebar's width, its resize handle and the shortcut. |
-| `Sidebar.tsx`, `SidebarRail.tsx` (new) | A collapse button beside the logo. Collapsed, a strip of about 56 px: expand, Dashboard, Planner, Chat, Recordings, Trash and the account. |
+| `Sidebar.tsx`, `SidebarRail.tsx` (new) | A collapse button beside the app's name. Collapsed, a strip of about 56 px: expand, Home, Planner, Chat, Recordings, Trash and the account. |
 | `AccountMenu.tsx` | A picture-only form for the strip. Its menu is no longer as narrow as its button. |
 
-- In the strip, Dashboard, Planner, Chat and Trash are links to their pages.
+- In the strip, Home, Planner, Chat and Trash are links to their pages.
   Recordings expands the sidebar with its section open, since the folders have no
   page of their own.
 - Every icon has a name for screen readers and a `title` on hover. The active page
