@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { checkLectures } from "@/lib/planner/check";
 import {
+  applyItemChange,
   dayLabel,
   describeDue,
   hintsByExam,
@@ -171,6 +172,46 @@ const tree = buildFolderTree([
   { id: "lab", name: "Lab", parent_id: "bio", created_at: "", updated_at: "" },
   { id: "history", name: "History", parent_id: null, created_at: "", updated_at: "" },
 ]);
+
+describe("a change shown before it is saved", () => {
+  const items = [item({ id: "a", suggested: true }), item({ id: "b" })];
+
+  it("ticks and unticks one item", () => {
+    const doneAt = "2026-01-15T15:00:00Z";
+    const ticked = applyItemChange(items, { itemId: "b", doneAt });
+    expect(ticked.map((i) => i.doneAt)).toEqual([null, doneAt]);
+    expect(applyItemChange(ticked, { itemId: "b", doneAt: null })[1].doneAt).toBeNull();
+    expect(items[1].doneAt).toBeNull();
+  });
+
+  it("confirms a suggestion, or takes a dismissed one away", () => {
+    expect(applyItemChange(items, { itemId: "a", status: "confirmed" })[0].suggested).toBe(false);
+    expect(applyItemChange(items, { itemId: "a", status: "dismissed" }).map((i) => i.id)).toEqual(["b"]);
+  });
+});
+
+describe("an edit shown before the items are read again", () => {
+  it("changes what was saved and confirms a suggestion", () => {
+    const items = [item({ id: "a", suggested: true, doneAt: "2026-01-14T10:00:00Z" }), item({ id: "b" })];
+    const [edited, other] = applyItemChange(items, { itemId: "a", edit: { title: "New", dueDate: "2026-02-01" } });
+    expect(edited).toEqual({ ...items[0], title: "New", dueDate: "2026-02-01", suggested: false });
+    expect(other).toBe(items[1]);
+  });
+});
+
+describe("a proposed date answered before it is saved", () => {
+  const proposal = { dueDate: "2026-01-30", dueTime: null, quote: null, source: { recordingId: "r2", title: "Week 2" } };
+  const items = [item({ id: "a", suggested: true, dueDate: "2026-01-23", dueTime: "09:00", proposal })];
+  const answer = (accept: boolean) => applyItemChange(items, { itemId: "a", accept })[0];
+
+  it("takes the new date, keeping a time the proposal doesn't give", () => {
+    expect(answer(true)).toMatchObject({ dueDate: "2026-01-30", dueTime: "09:00", proposal: null, suggested: false });
+  });
+
+  it("keeps the old date", () => {
+    expect(answer(false)).toMatchObject({ dueDate: "2026-01-23", proposal: null, suggested: false });
+  });
+});
 
 describe("the course filter", () => {
   it("includes subfolders", () => {

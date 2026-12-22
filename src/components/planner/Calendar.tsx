@@ -11,7 +11,6 @@ interface CalendarProps extends ItemRowActions {
   courseOf: (item: PlannerItem) => string | null;
   hintCountOf: (item: PlannerItem) => number;
   today: string;
-  disabled: boolean;
 }
 
 /** The items on a month grid, with the chosen day's under it and the undated ones beside it. */

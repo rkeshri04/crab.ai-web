@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { login, say, stubScanAi } from "./support/app";
 import { arrange, heading, main, sidebarOf } from "./support/arrange";
 import { ids } from "./support/data";
@@ -77,7 +77,8 @@ test("a saved recording produces suggestions, which are reviewed", async ({ page
   await main(page).getByRole("button", { name: `Dismiss ${second}` }).click();
   await expect(itemButton(page, second)).toHaveCount(0);
   await expect(heading(page, "Planner")).toBeFocused();
-  expect([(await stored(first))?.status, (await stored(second))?.status]).toEqual(["confirmed", "dismissed"]);
+  // The page is ahead of the save.
+  await expect.poll(async () => [(await stored(first))?.status, (await stored(second))?.status]).toEqual(["confirmed", "dismissed"]);
 });
 
 test("an item is added, edited, done and deleted with the keyboard", async ({ page }) => {
@@ -108,7 +109,7 @@ test("an item is added, edited, done and deleted with the keyboard", async ({ pa
   await doneBox(page, title).press("Space");
   await main(page).getByText(/^Done \(\d+\)$/).press("Enter");
   await expect(group(page, "Done").getByRole("button", { name: title, exact: true })).toBeVisible();
-  expect((await stored(title))?.done_at).not.toBeNull();
+  await expect.poll(async () => (await stored(title))?.done_at).not.toBeNull();
 
   await itemButton(page, title).press("Enter");
   await panel.getByRole("button", { name: "Delete", exact: true }).click();
@@ -116,6 +117,131 @@ test("an item is added, edited, done and deleted with the keyboard", async ({ pa
   await expect(panel).toHaveCount(0);
   await expect(itemButton(page, title)).toHaveCount(0);
   expect(await stored(title)).toBeNull();
+});
+
+test("a tick shows before it is saved, and is undone if the save fails", async ({ page }) => {
+  const data = await arrangePia();
+  const title = data.named("Lab report");
+  await addItem({ title, due_date: "2026-01-16" });
+  await login(page, "pia");
+  await openPlanner(page);
+  await main(page).getByRole("list", { name: "This week" }).waitFor();
+
+  // Server Actions are the page's only POSTs with this header: each one waits here.
+  const held: Route[] = [];
+  let offline = false;
+  await page.route("**/planner*", async (route) => {
+    if (!route.request().headers()["next-action"]) await route.fallback();
+    else if (offline) await route.abort();
+    else held.push(route);
+  });
+
+  await doneBox(page, title).click();
+  // Moved while the save is still on its way.
+  await expect(itemButton(page, title)).toBeHidden();
+  await main(page).getByText(/^Done \(\d+\)$/).click();
+  await expect(group(page, "Done").getByRole("button", { name: title, exact: true })).toBeVisible();
+  await expect(doneBox(page, title)).toBeChecked();
+  await expect(doneBox(page, title)).toBeEnabled();
+  expect((await stored(title))?.done_at).toBeNull();
+
+  // The panel still opens, and shows the tick.
+  await itemButton(page, title).click();
+  const panel = page.getByRole("dialog", { name: title });
+  await expect(panel.getByRole("checkbox", { name: "Done" })).toBeChecked();
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  await panel.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(itemButton(page, title)).toHaveCount(0);
+  await expect(heading(page, "Planner")).toBeFocused();
+
+  // One is sent at a time, also after the address has changed: fail it and the rest.
+  await expect.poll(() => held.length).toBe(1);
+  offline = true;
+  await held[0].abort();
+  await expect(main(page).getByText("Couldn't reach the server. Check your connection.")).toBeVisible();
+  await expect(group(page, "This week").getByRole("button", { name: title, exact: true })).toBeVisible();
+  await expect(doneBox(page, title)).not.toBeChecked();
+  await expect(doneBox(page, title)).toHaveCSS("cursor", "pointer");
+});
+
+test("the panel's done box is saved with Save and dropped with Cancel", async ({ page }) => {
+  const data = await arrangePia();
+  const title = data.named("Worksheet");
+  await addItem({ title, due_date: "2026-01-16" });
+  await login(page, "pia");
+  await openPlanner(page);
+
+  await itemButton(page, title).click();
+  const panel = page.getByRole("dialog", { name: title });
+  const box = panel.getByRole("checkbox", { name: "Done" });
+  const saveButton = panel.getByRole("button", { name: "Save" });
+  await expect(box).toHaveCSS("cursor", "pointer");
+  await expect(saveButton).toBeDisabled();
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(saveButton).toBeEnabled();
+  // Ticked back, there is nothing to save.
+  await box.click();
+  await expect(saveButton).toBeDisabled();
+
+  await box.click();
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(doneBox(page, title)).not.toBeChecked();
+  expect((await stored(title))?.done_at).toBeNull();
+
+  await itemButton(page, title).click();
+  await expect(box).not.toBeChecked();
+  await box.press("Space");
+  await saveButton.press("Enter");
+  await expect(panel).toHaveCount(0);
+  expect((await stored(title))?.done_at).not.toBeNull();
+  await main(page).getByText(/^Done \(\d+\)$/).click();
+  await expect(group(page, "Done").getByRole("button", { name: title, exact: true })).toBeVisible();
+
+  // Another edit leaves when it was done alone.
+  const doneAt = (await stored(title))?.done_at;
+  await itemButton(page, title).click();
+  await panel.getByLabel("Notes").fill("Page 4");
+  await saveButton.click();
+  await expect(panel).toHaveCount(0);
+  expect(await stored(title)).toMatchObject({ done_at: doneAt, notes: "Page 4" });
+});
+
+test("saves made while panels open and close reach the database in order", async ({ page }) => {
+  const data = await arrangePia();
+  const title = data.named("Reading");
+  await addItem({ title, due_date: "2026-01-16" });
+  await login(page, "pia");
+  await openPlanner(page);
+  await main(page).getByRole("list", { name: "This week" }).waitFor();
+
+  const held: Route[] = [];
+  let holding = true;
+  await page.route("**/planner*", async (route) => {
+    if (holding && route.request().headers()["next-action"]) held.push(route);
+    else await route.fallback();
+  });
+
+  await doneBox(page, title).click();
+  await main(page).getByText(/^Done \(\d+\)$/).click();
+  await itemButton(page, title).click();
+  const panel = page.getByRole("dialog", { name: title });
+  await panel.getByRole("checkbox", { name: "Done" }).click();
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(panel.getByRole("button", { name: "Saving…" })).toBeVisible();
+
+  // The row's tick, then the panel's untick: the second only goes once the first is answered.
+  await expect.poll(() => held.length).toBe(1);
+  holding = false;
+  await held[0].continue();
+  await expect(main(page).getByRole("status").filter({ hasText: "Marked as done" })).toHaveCount(1);
+  await expect(panel).toHaveCount(0);
+  await expect(doneBox(page, title)).not.toBeChecked();
+  expect((await stored(title))?.done_at).toBeNull();
+  await page.reload();
+  await expect(doneBox(page, title)).not.toBeChecked();
 });
 
 test("checking older lectures finds an exam, its hint and a moved date", async ({ page }) => {

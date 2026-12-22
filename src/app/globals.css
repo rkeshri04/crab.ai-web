@@ -7,6 +7,12 @@
 @tailwind utilities;
 
 @layer base {
+  /* The reset gives buttons a pointer, but the browser leaves boxes and their labels with an arrow. */
+  :is(input[type="checkbox"], input[type="radio"]):enabled,
+  label:has(input[type="checkbox"]:enabled, input[type="radio"]:enabled) {
+    cursor: pointer;
+  }
+
   /* `.light` is for a light patch on a dark page, as the theme previews are. */
   :root,
   .light {

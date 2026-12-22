@@ -68,7 +68,7 @@ async function findLecture(supabase: Awaited<ReturnType<typeof createClient>>, u
 export async function editPlannerItem(input: unknown): Promise<ActionResult<null>> {
   const auth = await authorize(editPlannerItemSchema, input);
   if (auth.error !== undefined) return { error: auth.error };
-  const { itemId, type, title, dueDate, dueTime, notes, folderId } = auth.input;
+  const { itemId, type, title, dueDate, dueTime, notes, folderId, done } = auth.input;
 
   const supabase = await createClient();
   const failed = "Couldn't save your changes. Try again.";
@@ -85,6 +85,7 @@ export async function editPlannerItem(input: unknown): Promise<ActionResult<null
       notes,
       // A found item's course is its lecture's folder.
       ...(item.recordingId ? {} : { folder_id: folderId }),
+      ...(done === undefined ? {} : { done_at: done ? new Date().toISOString() : null }),
     })
     .eq("id", itemId)
     .eq("user_id", auth.user.id)

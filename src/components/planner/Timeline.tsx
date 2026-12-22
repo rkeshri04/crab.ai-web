@@ -7,7 +7,6 @@ interface TimelineProps extends ItemRowActions {
   courseOf: (item: PlannerItem) => string | null;
   hintCountOf: (item: PlannerItem) => number;
   today: string;
-  disabled: boolean;
 }
 
 /** The items by when they are due, with what is done folded away at the end. */

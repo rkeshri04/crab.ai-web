@@ -9,13 +9,16 @@ import { describeDue, TYPE_LABELS, type LectureLink, type PlannerHint, type Plan
 import { recordingHref } from "@/lib/routes";
 import type { NewPlannerItemInput } from "@/lib/validation";
 
-/** Each resolves with the error to show, or null. */
+/** What the form saves. `done` only if it was changed. */
+export type ItemEdit = NewPlannerItemInput & { done?: boolean };
+
 export interface ItemDetailsActions {
-  onSave: (input: NewPlannerItemInput) => Promise<string | null>;
-  onReview: (status: "confirmed" | "dismissed") => Promise<string | null>;
-  onDone: (done: boolean) => Promise<string | null>;
-  onProposal: (accept: boolean) => Promise<string | null>;
-  onDelete: () => Promise<string | null>;
+  /** Resolves with the error to show, or null. */
+  onSave: (input: ItemEdit) => Promise<string | null>;
+  /** These three show at once and are saved behind; `failure` says if one wasn't. */
+  onReview: (status: "confirmed" | "dismissed") => void;
+  onProposal: (accept: boolean) => void;
+  onDelete: () => void;
 }
 
 interface ItemDetailsProps extends ItemDetailsActions {
@@ -24,8 +27,8 @@ interface ItemDetailsProps extends ItemDetailsActions {
   /** Of an exam. */
   hints: readonly PlannerHint[];
   tree: FolderTree;
-  /** The page is being read again after a change. */
-  disabled: boolean;
+  /** Why the last one-click change to this item wasn't saved. */
+  failure: string | null;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }
@@ -46,11 +49,10 @@ function Details({
   item,
   hints,
   tree,
-  disabled,
+  failure,
   onClose,
   onSave,
   onReview,
-  onDone,
   onProposal,
   onDelete,
 }: Omit<ItemDetailsProps, "open" | "onCloseAutoFocus">) {
@@ -68,36 +70,29 @@ function Details({
     folderId: item.folderId,
     ...changes,
   };
-  const busy = disabled || isSubmitting;
-  // Which button was pressed: only that one spins, the rest are just disabled.
-  const [pressed, setPressed] = useState<string | null>(null);
-  const spins = (name: string) => isSubmitting && pressed === name;
+  const isDone = item.doneAt !== null;
+  // Undefined unless it differs from the item, so ticking back leaves nothing to save.
+  const [doneChange, setDoneChange] = useState<boolean>();
+  const unchanged = Object.keys(changes).length === 0 && doneChange === undefined;
 
-  /** Runs one change, and closes the panel after one that leaves nothing to look at. */
-  const run = async (name: string, task: () => Promise<string | null>, close = false) => {
-    setPressed(name);
-    if ((await submit(task)) && close) onClose();
+  const answerProposal = (accept: boolean) => {
+    onProposal(accept);
+    // An accepted date replaces one typed but not saved. The keys have to go:
+    // set to undefined, they would still override the item's.
+    if (accept) {
+      setChanges((previous) => {
+        const rest = { ...previous };
+        delete rest.dueDate;
+        delete rest.dueTime;
+        return rest;
+      });
+    }
   };
 
-  const answerProposal = (accept: boolean) =>
-    run(accept ? "accept" : "keep", async () => {
-      const failure = await onProposal(accept);
-      // An accepted date replaces one typed but not saved. The keys have to go:
-      // set to undefined, they would still override the item's.
-      if (accept && failure === null) {
-        setChanges((previous) => {
-          const rest = { ...previous };
-          delete rest.dueDate;
-          delete rest.dueTime;
-          return rest;
-        });
-      }
-      return failure;
-    });
-
-  const save = (event: FormEvent) => {
+  /** Saves the form, and closes the panel once that has worked. */
+  const save = async (event: FormEvent) => {
     event.preventDefault();
-    run("save", () => onSave(toItemInput(draft)), true);
+    if (await submit(() => onSave({ ...toItemInput(draft), done: doneChange }))) onClose();
   };
 
   return (
@@ -114,10 +109,17 @@ function Details({
         {item.suggested && (
           <Box title="Found in a lecture. Is it right?">
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} busy={spins("confirm")} busyLabel="Confirming…" onClick={() => run("confirm", () => onReview("confirmed"))}>
+              <Button size="sm" onClick={() => onReview("confirmed")}>
                 Confirm
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} busy={spins("dismiss")} busyLabel="Dismissing…" onClick={() => run("dismiss", () => onReview("dismissed"), true)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onReview("dismissed");
+                  onClose();
+                }}
+              >
                 Dismiss
               </Button>
             </div>
@@ -128,10 +130,10 @@ function Details({
           <Box title={`New date proposed: ${describeDue(item.proposal.dueDate, item.proposal.dueTime ?? item.dueTime)}`}>
             {item.proposal.quote && <Quote text={item.proposal.quote} source={item.proposal.source} />}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} busy={spins("accept")} busyLabel="Accepting…" onClick={() => answerProposal(true)}>
+              <Button size="sm" onClick={() => answerProposal(true)}>
                 Accept
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} busy={spins("keep")} busyLabel="Saving…" onClick={() => answerProposal(false)}>
+              <Button size="sm" variant="outline" onClick={() => answerProposal(false)}>
                 Keep mine
               </Button>
             </div>
@@ -149,25 +151,21 @@ function Details({
             <input
               type="checkbox"
               className="h-5 w-5 accent-primary"
-              checked={item.doneAt !== null}
-              disabled={busy}
-              onChange={(event) => {
-                const done = event.target.checked;
-                run("done", () => onDone(done));
-              }}
+              checked={doneChange ?? isDone}
+              onChange={(event) => setDoneChange(event.target.checked === isDone ? undefined : event.target.checked)}
             />
             Done
           </label>
-          {error !== null && (
+          {(error ?? failure) !== null && (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {error ?? failure}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" busy={spins("save")} busyLabel="Saving…" disabled={busy || !draft.title.trim() || Object.keys(changes).length === 0}>
+            <Button type="submit" busy={isSubmitting} busyLabel="Saving…" disabled={isSubmitting || !draft.title.trim() || unchanged}>
               Save
             </Button>
           </div>
@@ -198,7 +196,15 @@ function Details({
           {confirmingDelete ? (
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm">Delete this item?</p>
-              <Button size="sm" variant="destructive" autoFocus disabled={busy} busy={spins("delete")} busyLabel="Deleting…" onClick={() => run("delete", onDelete, true)}>
+              <Button
+                size="sm"
+                variant="destructive"
+                autoFocus
+                onClick={() => {
+                  onDelete();
+                  onClose();
+                }}
+              >
                 Yes, delete
               </Button>
               <Button size="sm" variant="outline" onClick={() => setConfirmingDelete(false)}>

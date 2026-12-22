@@ -7,7 +7,7 @@ import { PageFrame } from "@/components/layout/PageFrame";
 import { AddItemDialog } from "@/components/planner/AddItemDialog";
 import { Calendar } from "@/components/planner/Calendar";
 import { CourseFilter } from "@/components/planner/CourseFilter";
-import { ItemDetails } from "@/components/planner/ItemDetails";
+import { ItemDetails, type ItemEdit } from "@/components/planner/ItemDetails";
 import { PlannerHeader } from "@/components/planner/PlannerHeader";
 import { PlannerStatus } from "@/components/planner/PlannerStatus";
 import { Timeline } from "@/components/planner/Timeline";
@@ -16,10 +16,16 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
 import { useIsClient } from "@/hooks/use-is-client";
-import { useSubmit } from "@/hooks/use-submit";
 import { checkLectures } from "@/lib/planner/check";
 import { localDate } from "@/lib/planner/dates";
-import { hintsByExam, itemsInCourse, needsReview, toTimeline, type PlannerData, type PlannerItem } from "@/lib/planner/view";
+import {
+  hintsByExam,
+  itemsInCourse,
+  needsReview,
+  toTimeline,
+  type PlannerData,
+  type PlannerItem,
+} from "@/lib/planner/view";
 import { setPlannerView, usePlannerView } from "@/lib/planner/view-preference";
 import { PLANNER_HREF, plannerItemHref } from "@/lib/routes";
 import type { NewPlannerItemInput } from "@/lib/validation";
@@ -32,7 +38,7 @@ import {
   reviewPlannerItem,
   setPlannerItemDone,
 } from "@/server/actions/planner";
-import type { ActionResult } from "@/server/actions/result";
+import { useItemChanges } from "./use-item-changes";
 
 /** How often the page looks again while a lecture is being checked. */
 const POLL_MS = 5_000;
@@ -49,8 +55,10 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
   const { folderTree } = useUserData();
   // What is overdue, and which day a lecture was, depend on the viewer's clock.
   const isClient = useIsClient();
-  const rowAction = useSubmit();
   const [isReading, startReading] = useTransition();
+  const reread = () => startReading(() => router.refresh());
+  // One-click changes show at once.
+  const { items: allItems, failure, save, saveThenShow } = useItemChanges(data, reread);
   const [notice, setNotice] = useState("");
   const [chosenCourse, setCourse] = useState<string | null>(null);
   const view = usePlannerView();
@@ -73,9 +81,10 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
   const course = chosenCourse && folderTree.byId.has(chosenCourse) ? chosenCourse : null;
   const timeZone = isClient ? Intl.DateTimeFormat().resolvedOptions().timeZone : null;
   const today = timeZone ? localDate(new Date().toISOString(), timeZone) : null;
-  const items = itemsInCourse(data?.items ?? [], folderTree, course);
-  const hints = timeZone && data ? hintsByExam(data.items, data.hints, folderTree, timeZone) : new Map<string, PlannerData["hints"]>();
-  const shown = data?.items.find((item) => item.id === shownId);
+  const items = itemsInCourse(allItems, folderTree, course);
+  const hints = timeZone && data ? hintsByExam(allItems, data.hints, folderTree, timeZone) : new Map<string, PlannerData["hints"]>();
+  // One just dismissed or deleted is still there to close its panel on.
+  const shown = allItems.find((item) => item.id === shownId) ?? data?.items.find((item) => item.id === shownId);
   // Until a day is chosen: that of the item a link opened, so that its row is there to go back to.
   const day = chosenDay ?? shown?.dueDate ?? today;
 
@@ -91,9 +100,9 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
     // An open panel keeps the focus; closing it looks for the row again.
     if (!openId) focusItem(focusNext.current);
     focusNext.current = null;
-    // Only a new read moves a row.
+    // Only a change to the items moves a row.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }, [allItems]);
 
   useEffect(() => {
     left.current = false;
@@ -110,29 +119,23 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
     return () => clearInterval(timer);
   }, [checking, router]);
 
-  /** Runs a change and reads the page again, also after a failure: often it was made somewhere else. */
-  const change = async (action: () => Promise<ActionResult<unknown>>) => {
-    const result = await action();
-    startReading(() => router.refresh());
-    return result.error ?? null;
-  };
-
-  /** `movesTo` is the new date of a change that gives one, which the calendar follows. */
-  const fromPanel = async (itemId: string, action: () => Promise<ActionResult<unknown>>, movesTo?: string | null) => {
-    focusNext.current = itemId;
-    const failure = await change(action);
-    if (failure === null && movesTo) setDay(movesTo);
+  /** Saves the panel's form. The calendar follows the item to its date. */
+  const edit = async (itemId: string, { done, ...fields }: ItemEdit) => {
+    const doneAt = done === undefined ? {} : { doneAt: done ? new Date().toISOString() : null };
+    const failure = await saveThenShow({ itemId, edit: { ...fields, ...doneAt } }, () => editPlannerItem({ ...fields, done, itemId }));
+    if (failure === null && fields.dueDate) setDay(fields.dueDate);
     return failure;
   };
 
-  const fromRow = async (item: PlannerItem, said: string, action: () => Promise<ActionResult<unknown>>) => {
+  const setDone = (itemId: string, isDone: boolean) =>
+    save({ itemId, doneAt: isDone ? new Date().toISOString() : null }, () => setPlannerItemDone({ itemId, done: isDone }));
+  const review = (itemId: string, status: "confirmed" | "dismissed") =>
+    save({ itemId, status }, () => reviewPlannerItem({ itemId, status }));
+
+  const fromRow = async (item: PlannerItem, said: string, saving: () => Promise<string | null>) => {
     setNotice("");
-    await rowAction.submit(async () => {
-      focusNext.current = item.id;
-      const failure = await change(action);
-      if (failure === null) setNotice(`${said} “${item.title}”.`);
-      return failure;
-    });
+    focusNext.current = item.id;
+    if ((await saving()) === null) setNotice(`${said} “${item.title}”.`);
   };
 
   const check = async () => {
@@ -161,24 +164,22 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
   const add = async (input: NewPlannerItemInput) => {
     const result = await addPlannerItem(input);
     if (result.error !== undefined) return result.error;
-    startReading(() => router.refresh());
+    reread();
     if (input.dueDate) setDay(input.dueDate);
     return null;
   };
 
-  const busy = rowAction.isSubmitting || isReading;
   const { groups, done } = today ? toTimeline(items, today) : { groups: [], done: [] };
-  const error = loadError ?? rowAction.error ?? checkError;
+  const error = loadError ?? failure?.message ?? checkError;
   /** What the timeline and the calendar both need for their rows. */
   const rows = {
-    disabled: busy,
     courseOf: (item: PlannerItem) => (item.folderId ? (folderTree.byId.get(item.folderId)?.name ?? null) : null),
     hintCountOf: (item: PlannerItem) => hints.get(item.id)?.length ?? 0,
     onOpen: (item: PlannerItem) => show(plannerItemHref(item.id)),
     onReview: (item: PlannerItem, status: "confirmed" | "dismissed") =>
-      fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => reviewPlannerItem({ itemId: item.id, status })),
+      fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => review(item.id, status)),
     onDone: (item: PlannerItem, isDone: boolean) =>
-      fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setPlannerItemDone({ itemId: item.id, done: isDone })),
+      fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setDone(item.id, isDone)),
   };
 
   return (
@@ -251,19 +252,26 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
           item={shown}
           hints={hints.get(shown.id) ?? []}
           tree={folderTree}
-          disabled={isReading}
+          failure={failure?.itemId === shown.id ? failure.message : null}
           onClose={() => show(PLANNER_HREF)}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             focusItem(shown.id);
           }}
-          onSave={(input) => fromPanel(shown.id, () => editPlannerItem({ ...input, itemId: shown.id }), input.dueDate)}
-          onReview={(status) => fromPanel(shown.id, () => reviewPlannerItem({ itemId: shown.id, status }))}
-          onDone={(isDone) => fromPanel(shown.id, () => setPlannerItemDone({ itemId: shown.id, done: isDone }))}
-          onProposal={(accept) =>
-            fromPanel(shown.id, () => resolvePlannerProposal({ itemId: shown.id, accept }), accept ? shown.proposal?.dueDate : null)
-          }
-          onDelete={() => fromPanel(shown.id, () => deletePlannerItem({ itemId: shown.id }))}
+          onSave={(input) => edit(shown.id, input)}
+          onReview={(status) => {
+            focusNext.current = shown.id;
+            void review(shown.id, status);
+          }}
+          onProposal={(accept) => {
+            focusNext.current = shown.id;
+            if (accept && shown.proposal) setDay(shown.proposal.dueDate);
+            void save({ itemId: shown.id, accept }, () => resolvePlannerProposal({ itemId: shown.id, accept }));
+          }}
+          onDelete={() => {
+            focusNext.current = shown.id;
+            void save({ itemId: shown.id, status: "dismissed" }, () => deletePlannerItem({ itemId: shown.id }));
+          }}
         />
       )}
 

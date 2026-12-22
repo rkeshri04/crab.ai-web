@@ -348,7 +348,10 @@ const timeHasDate = (item: { dueDate: string | null; dueTime: string | null }) =
 const TIME_NEEDS_DATE = "Choose a date for that time.";
 
 export const newPlannerItemSchema = plannerFields.refine(timeHasDate, TIME_NEEDS_DATE);
-export const editPlannerItemSchema = plannerFields.extend({ itemId: idSchema }).refine(timeHasDate, TIME_NEEDS_DATE);
+export const editPlannerItemSchema = plannerFields
+  /** `done` is left out when it wasn't changed, so that the time an item was done stays. */
+  .extend({ itemId: idSchema, done: z.boolean().optional() })
+  .refine(timeHasDate, TIME_NEEDS_DATE);
 /** What the user says about a suggestion. */
 export const reviewPlannerItemSchema = z.object({ itemId: idSchema, status: z.enum(["confirmed", "dismissed"]) });
 export const scanRecordingSchema = z.object({ recordingId: idSchema, timeZone: timeZoneSchema });

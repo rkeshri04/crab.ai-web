@@ -250,6 +250,33 @@ function endOfWeek(date: string, weeksLater = 0): string {
   return new Date(time + (toSunday + 7 * weeksLater) * DAY_MS).toISOString().slice(0, 10);
 }
 
+/** A change the page shows before it has read the items again. */
+export type ItemChange = { itemId: string } & (
+  | { doneAt: string | null }
+  /** "dismissed" also stands for deleting: either way the item is gone. */
+  | { status: "confirmed" | "dismissed" }
+  /** The answer to a proposed date. */
+  | { accept: boolean }
+  /** What the form saved. */
+  | { edit: Partial<Pick<PlannerItem, "type" | "title" | "dueDate" | "dueTime" | "notes" | "folderId" | "doneAt">> }
+);
+
+/** The items as they are once the change is saved. */
+export function applyItemChange(items: readonly PlannerItem[], change: ItemChange): PlannerItem[] {
+  return items.flatMap((item) => {
+    if (item.id !== change.itemId) return [item];
+    if ("doneAt" in change) return [{ ...item, doneAt: change.doneAt }];
+    if ("status" in change) return change.status === "dismissed" ? [] : [{ ...item, suggested: false }];
+    // The database confirms a suggestion that is edited.
+    if ("edit" in change) return [{ ...item, ...change.edit, suggested: false }];
+    const { proposal } = item;
+    if (!proposal) return [item];
+    const due = change.accept ? { dueDate: proposal.dueDate, dueTime: proposal.dueTime ?? item.dueTime } : {};
+    // As resolve_planner_proposal does: either answer also confirms a suggestion.
+    return [{ ...item, ...due, suggested: false, proposal: null }];
+  });
+}
+
 /** Soonest first; on one day, the timed ones before those without a time. */
 export const byDue = (a: PlannerItem, b: PlannerItem) =>
   (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || (a.dueTime ?? "99").localeCompare(b.dueTime ?? "99") || a.title.localeCompare(b.title);

@@ -106,6 +106,15 @@ describe("Planner actions", () => {
     expect(query.update).toHaveBeenCalledExactlyOnceWith(stored);
   });
 
+  it("save done with the other fields, and only if it was changed", async () => {
+    for (const done of [true, false, undefined]) {
+      finds("r1");
+      await actions.editPlannerItem({ ...fields, itemId: id, done });
+    }
+    expect(query.update.mock.calls).toEqual([[{ ...stored, done_at: expect.any(String) }], [{ ...stored, done_at: null }], [stored]]);
+    expect(query.update.mock.calls[2][0]).not.toHaveProperty("done_at");
+  });
+
   it("confirm or dismiss only a suggestion", async () => {
     await actions.reviewPlannerItem({ itemId: id, status: "dismissed" });
     expect(query.update).toHaveBeenCalledExactlyOnceWith({ status: "dismissed" });

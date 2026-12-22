@@ -20,11 +20,9 @@ export interface ItemRowProps extends ItemRowActions {
   today: string;
   /** Where the list the row is in already says which day, or that there is none. */
   hideDate?: boolean;
-  /** Holds back the buttons while a change is being made. */
-  disabled: boolean;
 }
 
-export function ItemRow({ item, course, hintCount, today, hideDate, disabled, onOpen, onReview, onDone }: ItemRowProps) {
+export function ItemRow({ item, course, hintCount, today, hideDate, onOpen, onReview, onDone }: ItemRowProps) {
   const date = item.dueDate ? dayLabel(item.dueDate, today) : null;
   const details = [
     TYPE_LABELS[item.type],
@@ -69,10 +67,10 @@ export function ItemRow({ item, course, hintCount, today, hideDate, disabled, on
         </div>
         {item.suggested ? (
           <div className="flex shrink-0 gap-1">
-            <Button variant="outline" size="icon" disabled={disabled} aria-label={`Confirm ${item.title}`} onClick={() => onReview(item, "confirmed")}>
+            <Button variant="outline" size="icon" aria-label={`Confirm ${item.title}`} onClick={() => onReview(item, "confirmed")}>
               <Check aria-hidden />
             </Button>
-            <Button variant="ghost" size="icon" disabled={disabled} aria-label={`Dismiss ${item.title}`} onClick={() => onReview(item, "dismissed")}>
+            <Button variant="ghost" size="icon" aria-label={`Dismiss ${item.title}`} onClick={() => onReview(item, "dismissed")}>
               <X aria-hidden />
             </Button>
           </div>
@@ -84,7 +82,6 @@ export function ItemRow({ item, course, hintCount, today, hideDate, disabled, on
               className="h-5 w-5 accent-primary"
               aria-label={`Done: ${item.title}`}
               checked={item.doneAt !== null}
-              disabled={disabled}
               onChange={(event) => onDone(item, event.target.checked)}
             />
           </label>
