@@ -313,7 +313,7 @@ export async function shot(page: Page, name: string, { mask = [] as ReturnType<P
     : await page.addStyleTag({
         // The sidebar's own height is dropped too, so that it stretches with the page.
         content:
-          "[data-app-shell] { height: auto !important; min-height: 100vh; overflow: visible !important; } [data-app-shell] > aside { height: auto !important; }",
+          "[data-app-shell] { height: auto !important; min-height: 100vh; overflow: visible !important; } [data-app-shell] > [data-sidebar-dock] { height: auto !important; } [data-sidebar-dock] > aside { height: auto !important; }",
       });
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, mask });
   await unlocked?.evaluate((style) => (style as Element).remove());

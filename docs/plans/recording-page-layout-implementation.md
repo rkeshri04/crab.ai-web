@@ -1,8 +1,8 @@
 # Plan: recording page layout
 
-Status: **phases 1 and 2 done** (still to be checked on real devices: the
-on-screen keyboard on phones, and resizing by touch on a tablet); phase 3 not
-started. The direction and the decisions below are
+Status: **all three phases done** (still to be checked on real devices: the
+on-screen keyboard on phones, and resizing the panel and the sidebar by touch on
+a tablet). The direction and the decisions below are
 agreed: tabs on phones, an AI panel beside the transcript on wider screens, and a
 main sidebar that can be resized and collapsed.
 
@@ -223,7 +223,7 @@ start with the defaults: the AI panel closed and the sidebar open.
 
 - How much independent loading helps. The reads haven't been timed; the gain
   should be largest for transcripts over 1,000 chunks, which take several requests.
-- Resizing by touch on a real tablet.
+- Resizing the panel and the sidebar by touch on a real tablet.
 
 ## Out of scope
 

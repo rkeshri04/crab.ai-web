@@ -1,13 +1,16 @@
-import { CalendarCheck, Home, ChevronDown, Trash2 } from "lucide-react";
+import { CalendarCheck, Home, ChevronDown, Menu, PanelLeft, Trash2 } from "lucide-react";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { AppLink, pendingPulse } from "@/components/layout/AppLink";
 import { Brand } from "@/components/layout/Brand";
 import { SidebarChats } from "@/components/layout/SidebarChats";
 import { SidebarFolders, useFolderExpansion } from "@/components/layout/SidebarFolders";
+import { SidebarRail } from "@/components/layout/SidebarRail";
+import { SidebarToggle } from "@/components/layout/SidebarToggle";
 import { sectionClass, sectionListClass } from "@/components/layout/sidebar-rows";
 import { Button } from "@/components/ui/button";
 import { cn, getUserName, getUserInitials, getUserAvatar } from "@/lib/utils";
 import { useState, useMemo } from "react";
+import { useSidebarPeek } from "@/components/layout/use-sidebar-peek";
 import { useChatList } from "@/context/ChatListContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserData } from "@/context/UserDataContext";
@@ -24,10 +27,16 @@ export interface SidebarProps {
   onUsage: (focusAfter: HTMLElement | null) => void;
   /** Called when something is chosen from a menu that opens a dialog. */
   onItemAction?: () => void;
+  id?: string;
+  /** A strip of icons instead of the whole sidebar. */
+  collapsed?: boolean;
+  /** Where the sidebar can be collapsed; without it, as in the phone menu, it is only itself. */
+  onCollapsedChange?: (collapsed: boolean) => void;
   className?: string;
 }
 
-export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemAction, className }: SidebarProps) {
+/** What is open or closed in it is held here, so it survives collapsing to the strip and back. */
+export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemAction, id, collapsed, onCollapsedChange, className }: SidebarProps) {
   const [chatsExpanded, setChatsExpanded] = useState(true);
   const [recordingsExpanded, setRecordingsExpanded] = useState(true);
   const { user, signOut } = useAuth();
@@ -38,15 +47,59 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
   // Held here, not in the tree, so it survives collapsing the whole section.
   const expansion = useFolderExpansion(folderTree, recordings, activeFolderId, activeRecordingId);
 
+  const dockable = onCollapsedChange !== undefined;
+  const { peek, ref: asideRef, show: showPeek } = useSidebarPeek(dockable && !!collapsed);
+
   const userName = useMemo(() => getUserName(user, profile), [user, profile]);
   const userInitials = useMemo(() => getUserInitials(user, profile), [user, profile]);
   const userAvatar = useMemo(() => getUserAvatar(user, profile), [user, profile]);
 
-  return (
-    <aside className={cn("w-72 h-full bg-sidebar border-r border-sidebar-border flex flex-col", className)}>
-      <div className="p-6">
-        <Brand />
-      </div>
+  const accountMenu = (compact: boolean) => (
+    <AccountMenu
+      name={userName}
+      initials={userInitials}
+      avatar={userAvatar}
+      compact={compact}
+      settingsActive={activeView === "settings"}
+      onNavigate={onNavigate}
+      onUsage={(focusAfter) => {
+        onItemAction?.();
+        onUsage(focusAfter);
+      }}
+      onSignOut={signOut}
+    />
+  );
+
+  // Away, it waits off the left edge, so that it can slide in.
+  const shown = !collapsed || peek === "shown";
+
+  const sidebar = (
+    <aside
+      ref={asideRef}
+      id={id}
+      className={cn(
+        "w-72 h-full bg-sidebar border-r border-sidebar-border flex flex-col",
+        dockable && "absolute inset-y-0 left-0 w-[var(--sidebar-width)] duration-200 motion-reduce:transition-none",
+        // Visibility transitions only on the way out: on the way in, the button that takes the focus must be there at once.
+        dockable && (shown ? "visible transition-transform" : "invisible -translate-x-full transition-[transform,visibility]"),
+        dockable && collapsed && "shadow-xl",
+        className,
+      )}
+    >
+      {peek ? (
+        // The button lies where the strip's does, under the pointer that brought the sidebar out.
+        <div className="flex items-center gap-2 py-6 pl-2 pr-4">
+          <SidebarToggle label="Lock sidebar open" icon={Menu} align="left" onClick={() => onCollapsedChange?.(false)} />
+          <Brand />
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 p-6 pr-4">
+          <Brand />
+          {dockable && (
+            <SidebarToggle data-sidebar-collapse label="Close sidebar" icon={PanelLeft} align="right" onClick={() => onCollapsedChange(true)} />
+          )}
+        </div>
+      )}
 
       <nav className="flex flex-1 min-h-0 flex-col overflow-y-auto px-4 pb-2">
         <div className="shrink-0 space-y-1">
@@ -113,19 +166,36 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
             </AppLink>
           </Button>
         </div>
-        <AccountMenu
-          name={userName}
-          initials={userInitials}
-          avatar={userAvatar}
-          settingsActive={activeView === "settings"}
-          onNavigate={onNavigate}
-          onUsage={(focusAfter) => {
-            onItemAction?.();
-            onUsage(focusAfter);
-          }}
-          onSignOut={signOut}
-        />
+        {accountMenu(false)}
       </div>
     </aside>
+  );
+
+  if (!dockable) return sidebar;
+
+  return (
+    // The room the sidebar takes beside the page. Its width slides between the two, except while it is dragged.
+    <div
+      data-sidebar-dock
+      className={cn(
+        "relative z-30 hidden shrink-0 transition-[width] duration-200 group-data-[resizing]/shell:transition-none motion-reduce:transition-none md:flex",
+        collapsed ? "w-14" : "w-[var(--sidebar-width)]",
+      )}
+    >
+      <SidebarRail
+        activeView={activeView}
+        account={accountMenu(true)}
+        onPeek={showPeek}
+        onExpand={() => onCollapsedChange(false)}
+        // Folders have no page of their own, so the way to them is the open sidebar.
+        onOpenRecordings={() => {
+          setRecordingsExpanded(true);
+          onCollapsedChange(false);
+        }}
+        // It stays until the closing sidebar has uncovered it, and while the opening one covers it.
+        className={collapsed ? "visible" : "invisible transition-[visibility] duration-200 motion-reduce:transition-none"}
+      />
+      {sidebar}
+    </div>
   );
 }

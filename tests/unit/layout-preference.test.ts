@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { clampWidth, DEFAULT_LAYOUT, LAYOUT_COOKIE, layoutCookie, panelLimits, parseLayout, serializeLayout } from "@/lib/layout-preference";
+import { clampWidth, DEFAULT_LAYOUT, LAYOUT_COOKIE, layoutCookie, panelLimits, parseLayout, serializeLayout, SIDEBAR_LIMITS } from "@/lib/layout-preference";
 
 describe("parseLayout", () => {
   it("reads back what was written", () => {
-    const layout = { panelOpen: true, panelWidth: 512 };
+    const layout = { panelOpen: true, panelWidth: 512, sidebarWidth: 344, sidebarCollapsed: true };
     expect(parseLayout(serializeLayout(layout))).toEqual(layout);
   });
 
@@ -12,11 +12,23 @@ describe("parseLayout", () => {
   });
 
   it.each(["319", "10001", "-400", "400.5", "wide", ""])("replaces the width %j and keeps the rest", (width) => {
-    expect(parseLayout(`panelOpen=1&panelWidth=${width}`)).toEqual({ panelOpen: true, panelWidth: DEFAULT_LAYOUT.panelWidth });
+    expect(parseLayout(`panelOpen=1&panelWidth=${width}`)).toEqual({ ...DEFAULT_LAYOUT, panelOpen: true });
+  });
+
+  it.each(["219", "401", "-288", "300.5", "wide", ""])("replaces the sidebar width %j and keeps the rest", (width) => {
+    expect(parseLayout(`sidebarCollapsed=1&sidebarWidth=${width}`)).toEqual({ ...DEFAULT_LAYOUT, sidebarCollapsed: true });
+  });
+
+  it.each([SIDEBAR_LIMITS.min, SIDEBAR_LIMITS.max])("keeps a sidebar at its limit of %d", (sidebarWidth) => {
+    expect(parseLayout(`sidebarWidth=${sidebarWidth}`)).toEqual({ ...DEFAULT_LAYOUT, sidebarWidth });
+  });
+
+  it("starts the sidebar open for a cookie from before it was remembered", () => {
+    expect(parseLayout("panelOpen=1&panelWidth=400")).toEqual({ ...DEFAULT_LAYOUT, panelOpen: true, panelWidth: 400 });
   });
 
   it("is closed unless it says open", () => {
-    expect(parseLayout("panelOpen=yes&panelWidth=400")).toEqual({ panelOpen: false, panelWidth: 400 });
+    expect(parseLayout("panelOpen=yes&panelWidth=400")).toEqual({ ...DEFAULT_LAYOUT, panelWidth: 400 });
   });
 });
 
@@ -40,8 +52,8 @@ describe("panel widths", () => {
 
 describe("layoutCookie", () => {
   it("is a long-lived cookie for the whole app that holds only the layout", () => {
-    expect(layoutCookie({ panelOpen: false, panelWidth: 380 })).toBe(
-      `${LAYOUT_COOKIE}=panelOpen=0&panelWidth=380; Path=/; Max-Age=31536000; SameSite=Lax`,
+    expect(layoutCookie(DEFAULT_LAYOUT)).toBe(
+      `${LAYOUT_COOKIE}=panelOpen=0&panelWidth=380&sidebarWidth=288&sidebarCollapsed=0; Path=/; Max-Age=31536000; SameSite=Lax`,
     );
   });
 });
