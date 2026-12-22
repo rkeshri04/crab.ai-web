@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense, use, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { assistantPlaceholder, RecordingDetailView, transcriptPlaceholder } from "@/components/recordings/PastRecording/RecordingDetailView";
 import type { RecordingTab } from "@/components/recordings/PastRecording/RecordingTabs";
 import { TranscriptContent } from "@/components/recordings/PastRecording/TranscriptContent";
+import { useLayoutPreference } from "@/context/LayoutPreferenceContext";
 import { useUserData } from "@/context/UserDataContext";
 import { useIsClient } from "@/hooks/use-is-client";
 import { formatRecordingDate } from "@/lib/dashboard";
@@ -24,15 +25,26 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
   const [unread, setUnread] = useState(false);
   const assistant = useRef<HTMLDivElement>(null);
 
-  const changeTab = (next: RecordingTab) => {
-    setTab(next);
-    if (next === "assistant") setUnread(false);
+  const { panelOpen } = useLayoutPreference().layout;
+
+  // Asked of the page itself: what shows the assistant depends on the room there is.
+  const hidden = () => !!assistant.current && getComputedStyle(assistant.current).visibility === "hidden";
+  const onAnswer = () => {
+    if (hidden()) setUnread(true);
   };
 
-  // Asked of the page itself: side by side the assistant is in view whichever tab is chosen.
-  const onAnswer = () => {
-    if (assistant.current && getComputedStyle(assistant.current).visibility === "hidden") setUnread(true);
-  };
+  // The answer is seen once the assistant is: by its tab, by opening the panel,
+  // or by a wider window. The observer reports at once, and again when the
+  // assistant changes size, as it does between tabs and panel.
+  useEffect(() => {
+    const element = assistant.current;
+    if (!unread || !element) return;
+    const observer = new ResizeObserver(() => {
+      if (getComputedStyle(element).visibility !== "hidden") setUnread(false);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [unread, tab, panelOpen]);
 
   return (
     <>
@@ -41,7 +53,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
       <RecordingDetailView
         recording={{ ...recording, ...formatRecordingDate(recording.createdAt, isClient) }}
         tab={tab}
-        onTabChange={changeTab}
+        onTabChange={setTab}
         unread={unread}
         assistantRef={assistant}
         transcript={

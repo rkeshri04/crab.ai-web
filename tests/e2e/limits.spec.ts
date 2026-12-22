@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { accountButton, chooseFromAccountMenu, login, openFolder } from "./support/app";
 import { ids } from "./support/data";
 import { AI_STUB_PORT } from "./support/env";
+import { openAssistant } from "./support/layout";
 import { adminClient } from "./support/recording";
 
 /** What a user with the day's limits used up sees. The database tests cover the limits themselves. */
@@ -62,6 +63,7 @@ test("a used-up limit is explained and nothing reaches the AI", async ({ page })
   await login(page, "lena");
 
   await page.goto(`/r/${ids.lena.recording}`);
+  await openAssistant(page);
   await page.getByRole("button", { name: "Summarize" }).click();
   await expect(page.getByText(/You've used all of today's summaries\. The limit resets in \d+ /)).toBeVisible();
 

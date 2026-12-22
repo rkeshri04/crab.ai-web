@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { login } from "./support/app";
 import { arrange, main } from "./support/arrange";
 import { ids } from "./support/data";
+import { openAssistant } from "./support/layout";
 import { adminClient } from "./support/recording";
 
 /** A narrow page shows the transcript and the assistant as two tabs. */
@@ -83,8 +84,8 @@ test("an answer finishing behind the transcript puts a dot on the Assistant tab"
   await expect(page.locator("[data-unread]")).toHaveCount(0);
 
   release();
-  await expect(page.locator("[data-unread]")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "New answer in the Assistant tab" })).toHaveCount(1);
+  await expect(tab(page, /Assistant/).locator("[data-unread]")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "New answer from the assistant" })).toHaveCount(1);
 
   await tab(page, /Assistant.*new answer/).click();
   await expect(main(page).getByText("The stubbed answer.")).toBeVisible();
@@ -113,5 +114,6 @@ test("side by side there are no tabs, and resizing keeps the draft", async ({ pa
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(main(page).getByRole("tab")).toHaveCount(0);
   await expect(transcript(page)).toBeVisible();
+  await openAssistant(page);
   await expect(textBox(page)).toHaveValue("Kept across widths");
 });

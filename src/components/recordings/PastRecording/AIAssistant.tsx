@@ -68,18 +68,7 @@ export function AIAssistant({
   };
 
   return (
-    // In a tab it fills the space left; beside the transcript card it is as tall as that (see RecordingDetailView).
-    <div className="bg-card rounded-xl flex flex-col h-full min-h-0 wide-page:border wide-page:border-border wide-page:shadow-sm wide-page:min-h-[calc(90vh-2.25rem)] wide-page:max-h-[calc(90vh-2.25rem)]">
-      {/* The tab already says what this is. */}
-      <div className="hidden p-6 border-b border-border wide-page:block">
-        <h2 className="text-xl font-semibold text-foreground mb-2 flex items-center gap-2">
-          AI Assistant
-        </h2>
-        <div className="text-muted-foreground text-sm mb-2">
-          Ask about this transcript or use quick actions below.
-        </div>
-      </div>
-
+    <div className="flex h-full min-h-0 flex-col rounded-xl bg-card wide-page:rounded-none">
       <div
         ref={scroller}
         data-assistant-scroll

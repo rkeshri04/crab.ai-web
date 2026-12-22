@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { chooseFromAccountMenu, login, openFolder, prepare, say, shot } from "./support/app";
 import { ids, transcripts } from "./support/data";
+import { openAssistant } from "./support/layout";
 
 /**
  * Visual regression tests. Every screen is compared against the committed
@@ -73,11 +74,13 @@ test.describe("logged in", () => {
     await login(page, "alice");
     await page.getByRole("main").getByText("Intro to Biology").click();
     await expect(page.getByText("For next week, read chapter two")).toBeVisible();
-    // A phone shows one part at a time, filling the screen: this capture is of the conversation.
+    // A phone shows one part at a time and a wide screen a panel: this capture is of the conversation.
     const narrow = page.viewportSize()!.width < 768;
     if (narrow) await page.getByRole("tab", { name: "Assistant" }).click();
+    else await openAssistant(page);
     await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
-    await shot(page, "recording-detail-chat", { asShown: narrow });
+    await page.mouse.move(0, 0); // off the panel that is now where the button was
+    await shot(page, "recording-detail-chat", { asShown: true });
   });
 
   test("recording detail without chat", async ({ page }) => {
@@ -85,10 +88,9 @@ test.describe("logged in", () => {
     await page.getByRole("main").getByText("Cell Structure").click();
     // Wait for the transcript too: "No conversation yet" also shows while it loads.
     await expect(page.getByText(transcripts.cells[0])).toBeVisible();
-    // On a phone this is the transcript tab, with the assistant behind its own.
-    const narrow = page.viewportSize()!.width < 768;
-    await expect(page.getByText("No conversation yet. Ask a question!")).toBeVisible({ visible: !narrow });
-    await shot(page, "recording-detail-empty-chat", { asShown: narrow });
+    // The transcript alone: the assistant is behind its tab or its button.
+    await expect(page.getByText("No conversation yet. Ask a question!")).toBeHidden();
+    await shot(page, "recording-detail-empty-chat", { asShown: true });
   });
 
   test("chat: a new question, with the recent chats", async ({ page }) => {

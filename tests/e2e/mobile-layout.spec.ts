@@ -327,7 +327,7 @@ test.describe("recording detail layout on tablet widths", () => {
   for (const [width, height, expectedLayout] of [
     [768, 1024, "tabs"],
     [820, 1180, "tabs"],
-    [1024, 768, "tabs"],
+    [1024, 768, "side-by-side"],
     [1120, 800, "side-by-side"],
   ] as const) {
     test(`renders ${expectedLayout} at ${width}x${height}`, async ({ page }) => {
@@ -337,6 +337,7 @@ test.describe("recording detail layout on tablet widths", () => {
       const main = page.getByRole("main");
       const title = main.getByRole("heading", { name: "Intro to Biology" });
       const assistant = main.getByRole("heading", { name: "AI Assistant" });
+      const openButton = main.getByRole("button", { name: "Open AI assistant" });
       await expect(title).toBeVisible();
       await expect(page.getByRole("complementary")).toBeVisible();
       const transcript = main.locator(".whitespace-pre-line");
@@ -353,28 +354,25 @@ test.describe("recording detail layout on tablet widths", () => {
         return;
       }
 
-      await expect(assistant).toBeVisible();
       await expect(main.getByText(/Transcript generated on .+/)).toBeVisible();
       await expect(main.getByRole("tab")).toHaveCount(0);
+      await openButton.click();
+      await expect(assistant).toBeVisible();
+      await expect(main.getByRole("textbox", { name: "Ask about this transcript" })).toBeInViewport({ ratio: 1 });
 
-      const titleBox = (await title.boundingBox())!;
-      const assistantBox = (await assistant.boundingBox())!;
-      const cardHeights = await Promise.all(
-        [title, assistant].map((el) => el.evaluate((node) => node.closest(".bg-card")!.getBoundingClientRect().height)),
-      );
-      expect(assistantBox.x).toBeGreaterThan(titleBox.x);
-      expect(Math.abs(assistantBox.y - titleBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(cardHeights[0] - cardHeights[1])).toBeLessThanOrEqual(1);
+      // Polled: the panel slides in.
+      const card = main.getByText("Duration:").locator("xpath=ancestor::div[contains(@class, 'bg-card')]");
+      await expect
+        .poll(async () => {
+          const [left, right] = [(await card.boundingBox())!, (await page.locator("#recording-panel-assistant").boundingBox())!];
+          return right.x - (left.x + left.width);
+        })
+        .toBeGreaterThanOrEqual(0);
 
       // Neither <main> nor the recording metadata card should overflow horizontally.
       expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      const metaOverflow = await main.getByText("Duration:").evaluate((el) => {
-        const card = el.closest(".bg-card");
-        if (!card) throw new Error("Expected transcript card ancestor");
-        return card.scrollWidth - card.clientWidth;
-      });
-      expect(metaOverflow).toBe(0);
+      expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     });
   }
 });

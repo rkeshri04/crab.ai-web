@@ -19,7 +19,7 @@ export function RecordingMeta({ title, language, date, time, duration }: Recordi
           {language}
         </Badge>
       </div>
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground max-w-full wide-page:gap-x-6 wide-page:text-sm md:flex-shrink-0">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground min-w-0 max-w-full wide-page:gap-x-6 wide-page:text-sm">
         <div className="flex items-center gap-2">
           <FileText aria-hidden className="hidden w-4 h-4 wide-page:block" />
           <span>

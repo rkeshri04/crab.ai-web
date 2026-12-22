@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { failAi, login, stubAi } from "./support/app";
 import { ids, transcripts } from "./support/data";
+import { openAssistant } from "./support/layout";
 
 // The AI stub is one shared server process, so these run one at a time.
 test.describe.configure({ mode: "serial" });
@@ -8,12 +9,14 @@ test.describe.configure({ mode: "serial" });
 /**
  * Opens ava's recording and waits for the real page. The loading state in
  * between (r/[id]/loading.tsx) shows the same layout with inert AI buttons;
- * only the real page has the full transcript.
+ * only the real page has the full transcript. The assistant's panel is opened if
+ * it isn't already, as it is once it has been.
  */
 async function openRecording(page: Page) {
   await page.getByRole("main").getByText("Cell Energy").click();
   // The transcript panel itself (the dashboard card shows the same text as a preview).
   await expect(page.locator(".whitespace-pre-line")).toContainText(transcripts.ava[0]);
+  if (await page.getByRole("textbox", { name: "Ask about this transcript" }).isHidden()) await openAssistant(page);
 }
 
 test("AI assistant: quick actions, free text, markdown replies, history persists", async ({ page }) => {

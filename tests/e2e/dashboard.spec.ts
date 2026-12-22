@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { RECORDING_RELEASED_EVENT } from "../../src/lib/recording/recordingLock";
 import { chooseFromAccountMenu, login, openFolder } from "./support/app";
 import { deepFolderName, ids, transcripts } from "./support/data";
+import { openAssistant } from "./support/layout";
 import { adminClient } from "./support/recording";
 
 const main = (page: Page) => page.getByRole("main");
@@ -314,6 +315,7 @@ test("no Content-Security-Policy violations on the signed-in screens", async ({ 
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await main(page).getByText("Intro to Biology").click();
+  await openAssistant(page);
   await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
   await page.reload(); // a full server render of the detail page (streamed)
   await expect(main(page).getByText(transcripts.biology[2])).toBeVisible();

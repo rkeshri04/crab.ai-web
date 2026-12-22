@@ -1,51 +1,54 @@
 # Plan: recording page layout
 
-Status: **phase 1 done** (the on-screen keyboard is still to be checked on real
-phones); phases 2 and 3 not started. The overall direction (tabs on phones, a floating chat
-on wider screens, a setting to go back) is agreed, and so are the decisions
-below.
+Status: **phases 1 and 2 done** (still to be checked on real devices: the
+on-screen keyboard on phones, and resizing by touch on a tablet); phase 3 not
+started. The direction and the decisions below are
+agreed: tabs on phones, an AI panel beside the transcript on wider screens, and a
+main sidebar that can be resized and collapsed.
 
 Goal: on `/r/[id]`, give the transcript the room it needs and keep the assistant
-one tap away. Today the two compete for space on a computer and are stacked on a
-phone, where a long transcript hides the assistant.
+one click away, without ever covering the transcript.
 
-Three phases:
+Three phases, each of which can ship alone:
 
 1. **Tabs on phones, and each part loading by itself** ([phase 1](#phase-1-phone-tabs-and-independent-loading)).
-2. **A floating chat on wider screens** ([phase 2](#phase-2-floating-chat)).
-3. **A setting to choose the layout** ([phase 3](#phase-3-the-setting)).
+2. **An AI panel on wider screens** ([phase 2](#phase-2-ai-panel)).
+3. **A main sidebar that resizes and collapses** ([phase 3](#phase-3-main-sidebar)).
 
-Phase 1 can ship alone. Phases 2 and 3 ship together, so that nobody loses the
-side-by-side layout without a way back to it.
+Nothing here changes Supabase: no migration, no column, no setting.
 
 ## Today
 
 | Piece | Now | Code |
 | --- | --- | --- |
-| Wide page | Transcript card, with a 350 px assistant beside it. | `RecordingFrame` in `RecordingDetailView.tsx` |
-| Narrow page (phones, and tablets beside the sidebar) | The same two cards stacked, each up to about 90% of the screen's height. The page, the transcript and the conversation all scroll separately. | `RecordingFrame`, `TranscriptContent.tsx`, `AIAssistant.tsx` |
-| Loading | The recording, transcript and conversation are read in parallel, but the page waits for all three. One `loading` flag covers both parts. | `getRecordingDetail()` in `queries.ts`, `page.tsx`, `loading.tsx` |
-| Chat state | Messages, draft and the answer being written are kept in the screen and start from the loaded messages. | `RecordingDetailScreen.tsx` |
-| Layout setting | None. The default language shows the pattern for one kept in the account. | `RecordingSection.tsx`, `actions/profile.ts` |
+| Wide page | Transcript card, with a 350 px assistant always beside it. Both are about 90% of the screen's height, and the page scrolls as well. | `RecordingFrame` in `RecordingDetailView.tsx` |
+| Narrow page (under 48rem inside the page's padding) | Two tabs that fill the screen. | `RecordingFrame`, `RecordingTabs.tsx` |
+| Chat state | Messages, draft and the answer being written are kept above the layout. | `RecordingChat.tsx` |
+| Main sidebar | Always 288 px from 768 px up; a menu below that. | `AppLayout.tsx`, `Sidebar.tsx` |
+| Remembered layout | None. | |
 
 ## Decisions
 
 | # | Question | Decision |
 | --- | --- | --- |
-| 1 | Phones (below 768 px, where the sidebar becomes a menu) | Two tabs, **Transcript** and **Assistant**. Always, whatever the setting. |
-| 2 | Wider screens | The transcript takes the whole page, with a chat bubble floating over it. This is the default, also for existing users. |
-| 3 | The other choice | **Side by side**, as today. Where the page is too narrow for it (less than 48rem), it uses the tabs instead of stacking. |
-| 4 | Where the choice is kept | In the account (`profiles.assistant_layout`), so it is the same on every device. |
-| 5 | Moving the bubble | It can be dragged anywhere on the page area and stays where it is dropped. Its place is kept per browser, since screens differ. |
-| 6 | Moving it without dragging | A **Move to next corner** button in the chat window, for keyboards and anyone who can't drag. |
-| 7 | The chat window | The bubble starts at the bottom right and the window opens above it. Where there isn't room, it opens on whichever side has it. It moves with the bubble. The transcript stays readable and scrollable behind it. |
-| 8 | On opening a recording | Always the Transcript tab, or the bubble closed. |
-| 9 | An answer that finishes out of sight | A dot on the bubble or the Assistant tab until it is opened, announced to screen readers. The tab's dot is part of phase 1. |
-| 10 | Line length | The transcript card fills the page, but its text stops at about 75 characters a line and is centred. Longer lines are hard to read. Applies wherever the transcript has the whole page (floating chat and tabs), from phase 2. Side by side stays as it is. |
-| 12 | Above the tabs | Title and language, then date and duration in one short muted line. |
-| 13 | The Assistant tab | No heading or description. **Summarize**, **Action Items** and **Clean Text** stay with the text box. |
-| 14 | Bubble over the transcript | Blank space is always left under its end, so the last lines can be scrolled clear. |
-| 11 | Dependencies | None new. Dragging uses pointer events. |
+| 1 | Phones (below 768 px, where the sidebar becomes a menu) | Two tabs, **Transcript** and **Assistant**, as built in phase 1. |
+| 2 | Wider screens | The transcript, with a round chat button at the bottom right of the page area. It opens the assistant as a panel on the right, and the transcript gets narrower to make room. |
+| 3 | The panel | Attached to the right edge, as tall as the page area, in the app's own style. Not modal. |
+| 4 | The chat button | Fixed in its corner, not draggable. Hidden while the panel is open. |
+| 5 | Panel width | 380 px at first, at least 320 px, and never so wide that the transcript's side gets less than 400 px. |
+| 6 | Too narrow for both (a page area under 45rem: 400 px + 320 px) | The tabs, whether or not the panel was left open. Collapsing the main sidebar can make enough room. |
+| 7 | On opening a recording | The panel is as it was last left; closed the first time. With tabs, always Transcript. |
+| 8 | Main sidebar width | 288 px at first, from 220 px to 400 px. |
+| 9 | Main sidebar collapsed | A strip of icons, not hidden, so that every page stays one click away. |
+| 10 | What is remembered | Both widths, and whether each is open. Per browser, never in the account. |
+| 11 | Where it is remembered | One cookie, not `localStorage`: the server can read it, so the first paint is already right and nothing jumps. |
+| 12 | A setting for the assistant's look | None. Opening the panel is the side-by-side layout, closing it is the full transcript, and the browser remembers which. |
+| 13 | An answer that finishes out of sight | A dot on the chat button or the Assistant tab until it is opened, announced to screen readers. |
+| 14 | Line length | The transcript's text stops at about 75 characters a line and is centred in its card. Longer lines are hard to read. |
+| 15 | Above the tabs | Title and language, then date and duration in one short muted line. |
+| 16 | The Assistant tab | No heading or description. **Summarize**, **Action Items** and **Clean Text** stay with the text box. |
+| 17 | Under the transcript | Blank space is left under its end while the chat button is shown, so the last lines can be scrolled clear of it. |
+| 18 | Dependencies | None new. Resizing uses pointer events. |
 
 ## Phase 1: phone tabs and independent loading
 
@@ -94,106 +97,136 @@ saved conversation opens at its end; no sideways scrolling; keyboard use.
 - The wide layout looks as it did.
 - Full verification and the affected e2e specs pass.
 
-## Phase 2: floating chat
+## Phase 2: AI panel
 
 ```text
-┌─────────┬──────────────────────────────────┐
-│ sidebar │ Cell Division                    │
-│         │ transcript, full page  ┌───────┐ │
-│         │                        │ chat  │ │
-│         │                        │       │ │
-│         │                        └───────┘ │
-│         │                              (●) │  drag anywhere
-└─────────┴──────────────────────────────────┘
+closed                                    open
+┌─────────┬────────────────────────┐      ┌─────────┬──────────────┬─────────┐
+│ sidebar │ Cell Division          │      │ sidebar │ Cell Division│ AI    ✕ │
+│         │                        │      │         │              │         │
+│         │ transcript, full page  │      │         │ transcript   ┃ chat    │
+│         │                        │      │         │              │         │
+│         │                    (●) │      │         │              │ [Ask ↑] │
+└─────────┴────────────────────────┘      └─────────┴──────────────┴─────────┘
+                                                                   ┃ drag to resize
 ```
 
 | Area | Change |
 | --- | --- |
-| `src/lib/recording-chat-position.ts` (new) | Pure helpers: keep the bubble inside the page area, choose the side the window opens on, find the next corner. The place is stored as a share of the area, so it survives a resize. Read and written like `planner/view-preference.ts`, and works where storage is blocked. |
-| `PastRecording/FloatingAssistant.tsx` (new) | The bubble and its window, around the existing `AIAssistant`. |
-| `RecordingDetailView.tsx` | Chooses tabs, floating or side by side. The side-by-side code stays for phase 3. |
-| `loading.tsx`, `RecordingSkeleton` | The full-width transcript, with the bubble in place but disabled. |
+| `src/lib/layout-preference.ts` (new) | Pure helpers: read the cookie (missing, damaged or out-of-range values give the defaults), write it, and keep a width within its limits. |
+| `(app)/layout.tsx`, a small provider and context (new) | The server reads the cookie and seeds the provider. The provider holds the current state, since this layout is not rendered again when moving between pages. Changes are saved from the browser. |
+| `src/components/ui/resize-handle.tsx` (new) | The edge that is dragged, shared with phase 3. |
+| `r/[id]/layout.tsx` | The page area becomes the size container, and the 45rem of decision 6 replaces today's 48rem. The breadcrumbs stay with the transcript. |
+| `RecordingDetailView.tsx` | The panel and chat button in `RecordingFrame`, replacing the two cards. The transcript card fills the height, so only it scrolls. |
+| `AIAssistant.tsx`, `TranscriptContent.tsx`, `RecordingMeta.tsx` | Lose the `90vh` heights. The panel's header holds the title and the close button. The details wrap when the transcript's side is narrow. |
+| `loading.tsx`, `RecordingSkeleton` | The same frame, with the panel open or closed as remembered. The chat button and the panel's controls are disabled. |
 
-- A press that moves less than a few pixels is a click; more is a drag and
-  doesn't open the chat. Dragging must not select transcript text or scroll.
-- The route's layout is a size container, and in some browsers that makes `fixed`
-  elements position against it instead of the screen. The bubble must be drawn
-  outside it.
-- The chat state stays above the layouts, so resizing across 768 px or closing the
-  window loses neither the draft nor an answer being written.
-- The window isn't modal. Opening it focuses the text box; Escape or closing it
-  returns focus to the bubble. The bubble says whether it is open and whether a
-  new answer is waiting. Dialogs and menus open above both.
-- The saved place exists only in the browser, so the bubble is drawn after
-  hydration.
-- With reduced motion, the window appears without animation.
+- One tree serves the tabs and the panel, as in phase 1, so opening, closing and
+  resizing across the limit keep the draft, the scroll positions and an answer
+  being written.
+- The width shown is the remembered one, cut to what fits. A smaller window
+  doesn't overwrite what was chosen on a larger one.
+- Opening the panel with the button focuses the text box. A panel that is already
+  open when the page loads doesn't take the focus. The close button, or Escape
+  from inside the panel, returns the focus to the chat button.
+- The chat button says when a new answer is waiting. Dialogs and menus open above
+  both it and the panel.
+- The resize handle is a `separator` with its current, smallest and largest width.
+  Left and Right move it, Home and End go to the limits. Dragging selects no text,
+  and its touch area is wider than the line that is seen.
+- The width is saved when a drag ends, not while it moves. The transcript follows
+  the drag without the conversation being rendered again at each step.
+- The cookie holds only widths and open or closed. It isn't tied to the user, and
+  being blocked only means that nothing is remembered.
+- With reduced motion, the panel opens without animation.
 
-**Tests:** unit tests for the position helpers (edges, small areas, resizing, bad
-stored values). E2E: open, ask, close and reopen; drag, reload and find it in the
-same place; a drag doesn't open it; shrink the window and it stays on screen;
-move and use it by keyboard only; the new-answer dot. Specs that expect the
-assistant to be visible at once (`ai.spec.ts`, `limits.spec.ts`,
-`loading.prod.ts`, `mobile-layout.spec.ts`, `visual.spec.ts`) open it first; what
-they check stays the same.
+**Tests:** unit tests for the helpers (limits, small areas, damaged cookies). E2E:
+open, ask, close and reopen with the draft kept; the open panel overlaps no part of
+the transcript's card; resize by mouse and by keyboard, reload and find the same
+width; open and closed are both remembered across recordings and a reload, with the
+server's HTML already right; the new-answer dot; shrinking the window gives tabs,
+and growing it brings the panel back; focus and Escape. Specs that expect the
+assistant to be visible at once (`ai.spec.ts`, `limits.spec.ts`, `loading.prod.ts`,
+`mobile-layout.spec.ts`, `recording-tabs.spec.ts`, `visual.spec.ts`) open it first;
+what they check stays the same. The recording baselines change.
 
 **Success criteria**
 
-- The bubble and its window can never end up off screen or out of reach.
-- The transcript can be read, scrolled and selected with the chat open.
+- The panel never covers the transcript, at any width.
 - Everything works by mouse, touch and keyboard, and with a screen reader.
-- Phones still get the tabs.
+- A reload shows the same layout at once, without a jump.
+- Phones look and work as after phase 1.
 - Full verification and the affected e2e specs pass.
 
-## Phase 3: the setting
+## Phase 3: main sidebar
 
-### Storage
-
-One new migration, `supabase/migrations/<timestamp>_assistant_layout.sql`:
-
-- `profiles.assistant_layout text not null default 'floating'`, checked against
-  `'floating'` and `'side'`.
-
-Users can already read and update their own profile row, so no new policy. The
-default gives existing users the floating chat too.
-
-### App
+```text
+open                              collapsed
+┌──────────────────┬────────      ┌────┬──────────────
+│ Crab.ai       [«]│              │ »  │
+│ Dashboard        │              │ ⌂  │
+│ Planner          │ page         │ ▦  │ page
+│ CHAT             ┃              │ ✎  │
+│ RECORDINGS       │              │ ▤  │
+│ Trash            │              │ 🗑 │
+│ (A) Alice        │              │(A) │
+└──────────────────┴────────      └────┴──────────────
+                   ┃ drag to resize
+```
 
 | Area | Change |
 | --- | --- |
-| `src/lib/validation.ts`, `src/server/actions/profile.ts` | A schema for the two values, and `setAssistantLayout`. |
-| `loadProfile()`, `ProfileSettings`, `UserDataProvider`, `UserDataContext` | The profile carries `assistantLayout`. A failed read falls back to floating. |
-| `RecordingSettings.tsx`, `RecordingSection.tsx` | A row in the Recording section: **AI assistant**, "How it appears beside a transcript. Phones always use tabs.", with **Floating chat** and **Side by side**. It saves on choosing and says so, like the default language. |
-| `RecordingDetailView.tsx`, `loading.tsx`, `RecordingSkeleton` | Follow the setting. It comes with the page, so the wrong layout never flashes. |
+| `layout-preference.ts` and its provider | Also the sidebar's width and whether it is collapsed. |
+| `AppLayout.tsx` | The sidebar's width, its resize handle and the shortcut. |
+| `Sidebar.tsx`, `SidebarRail.tsx` (new) | A collapse button beside the logo. Collapsed, a strip of about 56 px: expand, Dashboard, Planner, Chat, Recordings, Trash and the account. |
+| `AccountMenu.tsx` | A picture-only form for the strip. Its menu is no longer as narrow as its button. |
 
-**Tests:** the action (signed out, unknown value, database error); the profile
-read and its fallback; another user can't read or change the setting, and the
-check refuses other values; e2e: choose Side by side, reload, and the recording
-page shows it; choose Floating chat again; a failed save puts the old choice
-back; at 390 px the tabs show with either choice. Also `supabase/schema.sql`,
-`database.types.ts` and `rls_isolation.test.sql` (raise `plan()`).
+- In the strip, Dashboard, Planner, Chat and Trash are links to their pages.
+  Recordings expands the sidebar with its section open, since the folders have no
+  page of their own.
+- Every icon has a name for screen readers and a `title` on hover. The active page
+  is marked as in the full sidebar; an open folder or recording marks Recordings.
+- Cmd+B or Ctrl+B switches between the two. It does nothing below 768 px, on the
+  recording session screen or while a dialog is open.
+- Collapsing keeps the width for the next time, and which folders are expanded.
+  The focus moves to the button that undoes it.
+- Dragging stops at the smallest width; it doesn't collapse the sidebar.
+- Resizing it with the AI panel open leaves the panel its limits, and falls back to
+  the tabs when both no longer fit.
+- The phone menu ignores all of this and stays as it is.
+
+**Tests:** unit tests for the added cookie values. E2E: collapse and expand by
+button and shortcut; every icon leads where it should; resize, reload and find the
+same width, with the server's HTML already right; folders stay expanded; collapsing
+it on a window of tabs makes room for the AI panel; the phone menu is unchanged at
+390 px; keyboard use. `navigation.spec.ts` and `scrolling.spec.ts` are run again.
+The collapse button changes most signed-in desktop baselines, so those are
+re-captured and the differences reviewed.
 
 **Success criteria**
 
-- The choice is the same after a reload and on another device.
-- Side by side looks and works as it did before this plan.
-- Full verification, the database tests and the affected e2e specs pass.
+- Every page in the sidebar is one click away while it is collapsed.
+- The state is the same after a reload, at once and without a jump.
+- Long names still shorten properly at the smallest width.
+- Full verification and the affected e2e specs pass.
 
 ## Finish
 
 Each phase updates the `docs/agents/` files it affects (`ui.md`, `recording.md`
-and `ai.md`; `database.md` in phase 3; the source map in `index.md` when files are
-added) and this plan's status line.
+and `ai.md`; the source map in `index.md` when files are added) and this plan's
+status line. Only the affected e2e specs are run, not the whole suite.
 
-**Rollout:** push phase 3's migration **before** deploying the app. `loadProfile()`
-reads all settings in one query, so without the new column it would fail and also
-fall back on the user's name and default language.
+**Rollout:** nothing special. There is no migration to push, and existing users
+start with the defaults: the AI panel closed and the sidebar open.
 
 ## To verify
 
 - How much independent loading helps. The reads haven't been timed; the gain
   should be largest for transcripts over 1,000 chunks, which take several requests.
+- Resizing by touch on a real tablet.
 
 ## Out of scope
 
-Resizing the chat window, a floating chat on other pages, changes to what the
-assistant answers, and links from an answer to a place in the transcript.
+Keeping the layout in the account, an AI panel on other pages, a floating or
+draggable chat, changes to what the assistant answers, and links from an answer to
+a place in the transcript.

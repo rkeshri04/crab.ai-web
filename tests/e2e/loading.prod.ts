@@ -111,7 +111,9 @@ test("a recording keeps its place, with the assistant held back", async ({ page 
   await expect(summarize).toBeDisabled();
   await expect(page.getByText("No conversation yet")).toHaveCount(0);
   if (narrow) await expect(main(page).getByRole("tab", { name: "Assistant" })).toBeDisabled();
-  const second = narrow ? main(page).getByRole("tab", { name: "Assistant" }) : main(page).getByRole("heading", { name: "AI Assistant" });
+  // Where there is room, the panel is closed until it is opened.
+  const second = narrow ? main(page).getByRole("tab", { name: "Assistant" }) : main(page).getByRole("button", { name: "Open AI assistant" });
+  if (!narrow) await expect(second).toBeDisabled();
   const before = [await top(heading(page, title)), await top(second)];
 
   await arrive(page, release);
