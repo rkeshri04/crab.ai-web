@@ -18,50 +18,54 @@
   .light {
     color-scheme: light;
 
-    --background: 220 20% 97%;
-    --foreground: 222 47% 11%;
+    /* Off-white and dark slate rather than white and black, which is tiring over a long transcript.
+       The sidebar is the darker side, and cards are lighter than the page. */
+    --background: 220 25% 95.3%;
+    --foreground: 223.8 23.2% 22%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card: 210 33.3% 98.8%;
+    --card-foreground: 223.8 23.2% 22%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 223.8 23.2% 22%;
 
     --primary: 225 73% 57%;
     --primary-foreground: 0 0% 100%;
+    --primary-text: 226.4 61.6% 51%;
 
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 222 25% 92.2%;
+    --secondary-foreground: 223.8 23.2% 22%;
 
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
+    --muted: 222 25% 92.2%;
+    --muted-foreground: 222.9 13.7% 40%;
 
     --accent: 225 73% 57%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 64.8% 52.2%;
     --destructive-foreground: 0 0% 100%;
+    --destructive-text: 0 63% 44%;
 
-    --success: 142 71% 45%;
+    --success: 143.7 59.5% 30%;
     --success-foreground: 0 0% 100%;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
+    --border: 220 20.5% 85.7%;
+    --input: 219 20% 80.4%;
     --ring: 225 73% 57%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 220 9% 46%;
+    --sidebar-background: 220 24.3% 92.7%;
+    --sidebar-foreground: 222.9 13.7% 40%;
     --sidebar-primary: 225 73% 57%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 225 73% 97%;
-    --sidebar-accent-foreground: 225 73% 57%;
-    --sidebar-border: 220 13% 91%;
+    --sidebar-accent: 222.5 44.4% 89.4%;
+    --sidebar-accent-foreground: 226.3 60.7% 46.9%;
+    --sidebar-border: 220 20.5% 85.7%;
     --sidebar-ring: 225 73% 57%;
 
     /* Custom tokens */
-    --dot-color: 220 9% 80%;
+    --dot-color: 218.8 16.2% 79.4%;
     --recording-red: 0 84% 60%;
   }
 
@@ -70,46 +74,51 @@
     color-scheme: dark;
 
     /* Greys with a little of the accent's blue, stacked as in light: the page at the back,
-       the sidebar and cards on it, menus and dialogs above those. */
-    --background: 220 8% 9%;
-    --foreground: 220 10% 91%;
+       the sidebar and cards on it, menus and dialogs above those. The page is #101215. */
+    --background: 216 13.5% 7.25%;
+    --foreground: 216 12% 91%;
 
-    --card: 220 7% 14%;
-    --card-foreground: 220 10% 91%;
+    --card: 216 12% 9.75%;
+    --card-foreground: 216 12% 91%;
 
-    --popover: 220 7% 16%;
-    --popover-foreground: 220 10% 91%;
+    --popover: 216 11% 11.5%;
+    --popover-foreground: 216 12% 91%;
 
-    --primary: 225 73% 60%;
+    --primary: 225 73% 58%;
     --primary-foreground: 0 0% 100%;
+    /* The fill has to be dark enough for white text, which makes it too dark to be text itself. */
+    --primary-text: 225 90% 74%;
 
-    --secondary: 220 6% 19%;
-    --secondary-foreground: 220 10% 91%;
+    --secondary: 216 9% 16%;
+    --secondary-foreground: 216 12% 91%;
 
-    --muted: 220 6% 19%;
-    --muted-foreground: 220 6% 64%;
+    --muted: 216 9% 16%;
+    --muted-foreground: 216 8% 65%;
 
-    --accent: 225 73% 60%;
+    --accent: 225 73% 58%;
     --accent-foreground: 0 0% 100%;
 
-    /* Light enough to read as text on the dark background. */
-    --destructive: 0 72% 60%;
+    --destructive: 0 65% 52%;
     --destructive-foreground: 0 0% 100%;
+    --destructive-text: 0 84% 70%;
 
-    --border: 220 6% 22%;
-    --input: 220 6% 25%;
+    --success: 142 71% 45%;
+    --success-foreground: 0 0% 100%;
+
+    --border: 216 9% 19%;
+    --input: 216 9% 24%;
     --ring: 225 73% 60%;
 
-    --sidebar-background: 220 7% 14%;
-    --sidebar-foreground: 220 6% 64%;
-    --sidebar-primary: 225 73% 60%;
+    --sidebar-background: 216 12% 9.75%;
+    --sidebar-foreground: 216 8% 65%;
+    --sidebar-primary: 225 73% 58%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 6% 19%;
+    --sidebar-accent: 216 9% 16%;
     --sidebar-accent-foreground: 225 90% 74%;
-    --sidebar-border: 220 6% 20%;
+    --sidebar-border: 216 9% 19%;
     --sidebar-ring: 225 73% 60%;
 
-    --dot-color: 220 6% 18%;
+    --dot-color: 216 9% 16.5%;
     --recording-red: 0 84% 60%;
   }
 }

@@ -58,10 +58,20 @@ test("an email confirmation leads to sign-in without signing in", async ({ page 
   expect((await page.context().cookies()).filter((cookie) => cookie.name.includes("auth-token"))).toEqual([]);
 });
 
-test("sign out returns to the landing page", async ({ page }) => {
+test("sign out returns to the landing page, in the default theme", async ({ page }) => {
   await login(page, "otto");
+  const html = page.locator("html");
+  await page.goto("/settings");
+  await page.getByText("Rosé Pine", { exact: true }).click();
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(html).toHaveAttribute("data-theme", "rose-pine");
+
   await chooseFromAccountMenu(page, "Sign out");
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
+  // The browser prefers light, so neither choice is left.
+  await expect(html).not.toHaveAttribute("data-theme");
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("theme")))).toEqual([]);
 });
 
 for (const path of [`/f/${ids.alice.lectures}`, `/r/${ids.alice.biology}`, "/settings", "/recording"]) {

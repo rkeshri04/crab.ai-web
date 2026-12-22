@@ -1,0 +1,203 @@
+/*
+ * The themes a signed-in user can choose besides Crab, whose colours are in globals.css.
+ *
+ * `data-theme` names the theme and the `dark` class picks its dark half, so every theme follows
+ * light, dark or system. Based on the official palettes of Catppuccin (Latte and Mocha), Rosé Pine
+ * (Dawn and main) and Tokyo Night (Day and Night). Some shades are moved so that text stays readable
+ * where this app puts it, which tests/unit/theme-colors.test.ts checks.
+ */
+
+/* What follows from a theme's own colours. */
+[data-theme] {
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+
+  --accent: var(--primary);
+  --accent-foreground: var(--primary-foreground);
+  --ring: var(--primary);
+  --success-foreground: var(--primary-foreground);
+
+  --sidebar-foreground: var(--muted-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent-foreground: var(--primary-text);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+[data-theme="catppuccin"] {
+  --background: 220 23.1% 94.9%;
+  --foreground: 233.8 16% 35.5%;
+
+  --card: 220 42.9% 98.6%;
+  --popover: 0 0% 100%;
+
+  --muted: 220 22% 92%;
+  --muted-foreground: 233.3 12.8% 41.4%;
+
+  --border: 222.9 15.9% 82.7%;
+  --input: 225 13.6% 76.9%;
+  --dot-color: 225 13.6% 76.9%;
+
+  --primary: 266 85% 58%;
+  --primary-foreground: 0 0% 100%;
+  --primary-text: 265.8 78.6% 54.1%;
+
+  --destructive: 347.1 86.7% 44.1%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-text: 347.2 87.3% 40%;
+
+  --success: 109.8 62.7% 29.4%;
+  --recording-red: 347.1 86.7% 44.1%;
+
+  --sidebar-background: 220 22% 92%;
+  --sidebar-accent: 220 20.7% 88.6%;
+}
+
+.dark[data-theme="catppuccin"] {
+  --background: 240 21.1% 14.9%;
+  --foreground: 226.2 63.9% 88%;
+
+  --card: 240 19.6% 18%;
+  --popover: 236.8 18.4% 20.2%;
+
+  --muted: 236.8 16.2% 22.9%;
+  --muted-foreground: 227.6 23.6% 71.8%;
+
+  --border: 234.3 15.1% 27.3%;
+  --input: 234.3 13.2% 31.2%;
+  --dot-color: 236.8 16.2% 22.9%;
+
+  --primary: 267.4 83.5% 81%;
+  --primary-foreground: 240 22.7% 8.6%;
+  --primary-text: 267.4 83.5% 81%;
+
+  --destructive: 343.3 81.2% 74.9%;
+  --destructive-foreground: 240 22.7% 8.6%;
+  --destructive-text: 343.3 81.2% 74.9%;
+
+  --success: 115.5 54.1% 76.1%;
+  --recording-red: 343.3 81.2% 74.9%;
+
+  --sidebar-background: 240 21.3% 12%;
+  --sidebar-accent: 236.8 16.2% 22.9%;
+}
+
+[data-theme="rose-pine"] {
+  --background: 32.3 56.5% 95.5%;
+  --foreground: 247.7 19% 32%;
+
+  --card: 35 100% 97.6%;
+  --popover: 34.3 100% 98.6%;
+
+  --muted: 28.2 39.5% 91.6%;
+  --muted-foreground: 249.4 13.8% 45.5%;
+
+  --border: 10 8.6% 86.3%;
+  --input: 315 3.9% 80%;
+  --dot-color: 315 3.9% 80%;
+
+  --primary: 267.7 20.5% 49.8%;
+  --primary-foreground: 0 0% 100%;
+  --primary-text: 267.2 22.6% 46.1%;
+
+  --destructive: 342.6 34.4% 49%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-text: 342.6 36.8% 45.9%;
+
+  --success: 142.4 31.9% 36.3%;
+  --recording-red: 343 35.1% 54.7%;
+
+  --sidebar-background: 35 100% 97.6%;
+  --sidebar-accent: 28.2 39.5% 91.6%;
+}
+
+.dark[data-theme="rose-pine"] {
+  --background: 249.2 22% 11.6%;
+  --foreground: 245.5 50% 91.4%;
+
+  --card: 247.1 22.7% 14.7%;
+  --popover: 247.8 24.7% 18.2%;
+
+  --muted: 247.5 22.2% 21.2%;
+  --muted-foreground: 248 17.9% 67.1%;
+
+  --border: 248.3 21.5% 26.5%;
+  --input: 247.2 16.1% 30.4%;
+  --dot-color: 247.5 22.2% 21.2%;
+
+  --primary: 267.2 57.1% 78%;
+  --primary-foreground: 249.2 22% 11.6%;
+  --primary-text: 267.2 57.1% 78%;
+
+  --destructive: 343.1 75.6% 67.8%;
+  --destructive-foreground: 249.2 22% 11.6%;
+  --destructive-text: 343 79% 72%;
+
+  --success: 138.5 32.5% 68.6%;
+  --recording-red: 343.1 75.6% 67.8%;
+
+  --sidebar-background: 247.1 22.7% 14.7%;
+  --sidebar-accent: 247.5 22.2% 21.2%;
+}
+
+[data-theme="tokyo-night"] {
+  --background: 230 11.1% 89.4%;
+  --foreground: 228.3 25.7% 27.5%;
+
+  --card: 228 18.5% 94.7%;
+  --popover: 240 23.1% 97.5%;
+
+  --muted: 226.2 20% 87.3%;
+  --muted-foreground: 229.1 22.2% 38.8%;
+
+  --border: 229.1 22.9% 81.2%;
+  --input: 229.7 25.2% 72.7%;
+  --dot-color: 228.9 22% 75.9%;
+
+  --primary: 215.3 72.7% 44.5%;
+  --primary-foreground: 0 0% 100%;
+  --primary-text: 215.8 72.9% 40.6%;
+
+  --destructive: 0 52.3% 47.6%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-text: 0 54.1% 42.7%;
+
+  --success: 89.4 38.1% 27.3%;
+  --recording-red: 0 53.5% 52%;
+
+  --sidebar-background: 228 18.5% 94.7%;
+  --sidebar-accent: 226.2 20% 87.3%;
+}
+
+.dark[data-theme="tokyo-night"] {
+  --background: 235 18.8% 12.5%;
+  --foreground: 228.7 72.6% 85.7%;
+
+  --card: 232.5 20.5% 15.3%;
+  --popover: 229.6 24.2% 18.6%;
+
+  --muted: 228 23.4% 21%;
+  --muted-foreground: 229.3 31% 71.6%;
+
+  --border: 228 23.4% 25.1%;
+  --input: 228.9 24.4% 30.6%;
+  --dot-color: 228 23.4% 21%;
+
+  --primary: 220.8 88.7% 72.4%;
+  --primary-foreground: 233.3 17.6% 10%;
+  --primary-text: 220.8 88.7% 72.4%;
+
+  --destructive: 348.8 89% 71.6%;
+  --destructive-foreground: 233.3 17.6% 10%;
+  --destructive-text: 348.8 89% 71.6%;
+
+  --success: 88.8 50.5% 61.2%;
+  --recording-red: 348.8 89% 71.6%;
+
+  --sidebar-background: 240 15.4% 10.2%;
+  --sidebar-accent: 228 23.4% 21%;
+}

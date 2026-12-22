@@ -4,9 +4,11 @@ import { headers } from "next/headers";
 import favicon from "@/assets/icons/crab-logo/logo.svg";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { ThemeSync } from "@/components/theme/ThemeSync";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { SIGNED_IN_ATTRIBUTE, THEME_SCRIPT } from "@/lib/theme";
 import { getCurrentUser } from "@/server/auth";
 import "./globals.css";
+// After globals.css, whose colours it replaces.
+import "./themes.css";
 
 // DM Sans (variable optical size and weight, with italics), self-hosted by next/font: no request to Google at runtime,
 // which also keeps the Content-Security-Policy strict.
@@ -33,14 +35,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await getCurrentUser();
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    // The theme script changes the class before React reads it.
-    <html lang="en" className={dmSans.variable} suppressHydrationWarning>
+    // The theme script changes the class before React reads it, and only looks up a choice for a signed-in user.
+    <html lang="en" className={dmSans.variable} {...{ [SIGNED_IN_ATTRIBUTE]: user ? "" : undefined }} suppressHydrationWarning>
       <head>
         {/* Browsers hide a nonce once read, which would look like a mismatch. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <ThemeSync />
+        <ThemeSync signedIn={user !== null} />
         <AuthProvider initialUser={user}>{children}</AuthProvider>
       </body>
     </html>

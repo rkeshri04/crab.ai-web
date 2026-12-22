@@ -214,8 +214,8 @@ export function LandingPage() {
                     </div>
                   )}
                   {/* Both stay in the page, or screen readers can miss what appears in them. */}
-                  <p role="alert" className={error ? "text-xs text-red-500" : "sr-only"}>{error}</p>
-                  <p role="status" className={message ? "text-xs text-green-600" : "sr-only"}>{message}</p>
+                  <p role="alert" className={error ? "text-xs text-destructive" : "sr-only"}>{error}</p>
+                  <p role="status" className={message ? "text-xs text-success" : "sr-only"}>{message}</p>
                   <Button type="submit" className="w-full h-10 text-sm font-medium" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
                     {SUBMIT_LABELS[mode]}
                   </Button>

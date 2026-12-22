@@ -70,6 +70,16 @@ export default {
           red: "hsl(var(--recording-red))",
         },
       },
+      // text-primary and text-destructive have their own shades: in dark mode a colour can't be both
+      // a fill under white text and readable as text.
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--primary-text))",
+        },
+        destructive: {
+          DEFAULT: "hsl(var(--destructive-text))",
+        },
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
