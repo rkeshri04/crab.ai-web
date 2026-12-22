@@ -19,7 +19,11 @@ export function TranscriptSkeleton() {
 
 export function TranscriptContent({ transcript, loading }: TranscriptContentProps) {
   return (
-    <div className="p-6 max-h-[calc(80vh-2px)] overflow-y-auto flex-1">
+    <div
+      // The card around it is as tall as a full one while this is here.
+      data-transcript-loading={loading || undefined}
+      className="min-h-0 flex-1 overflow-y-auto p-3 wide-page:max-h-[calc(80vh-2px)] wide-page:p-6"
+    >
       {loading ? (
         <>
           <LoadingStatus>Loading transcript...</LoadingStatus>

@@ -51,17 +51,9 @@ test("the dashboard and a recording fit the screen", async ({ page }) => {
   const transcript = page.getByRole("main").locator(".whitespace-pre-line");
   await expect(transcript).toContainText("Welcome to introduction to biology");
   // The two rows that are the widest on this page.
-  for (const text of [page.getByText("Duration:"), page.getByRole("button", { name: "Clean Text" })]) {
-    await text.scrollIntoViewIfNeeded();
-    await expect(text).toBeInViewport({ ratio: 1 });
-  }
-  // Short transcripts hug their text instead of reserving a full screen of empty space.
-  const textBox = (await transcript.boundingBox())!;
-  const cardBox = await transcript.evaluate((el) => {
-    const rect = el.closest(".bg-card")!.getBoundingClientRect();
-    return { y: rect.y, height: rect.height };
-  });
-  expect(cardBox.y + cardBox.height - (textBox.y + textBox.height)).toBeLessThanOrEqual(32);
+  await expect(page.getByText("Duration:")).toBeInViewport({ ratio: 1 });
+  await page.getByRole("tab", { name: "Assistant" }).click();
+  await expect(page.getByRole("button", { name: "Clean Text" })).toBeInViewport({ ratio: 1 });
 });
 
 test("a deeply nested folder fits the screen, and the menu leads to it", async ({ page }) => {
@@ -333,9 +325,9 @@ test.describe("on a touch screen", () => {
 
 test.describe("recording detail layout on tablet widths", () => {
   for (const [width, height, expectedLayout] of [
-    [768, 1024, "stacked"],
-    [820, 1180, "stacked"],
-    [1024, 768, "stacked"],
+    [768, 1024, "tabs"],
+    [820, 1180, "tabs"],
+    [1024, 768, "tabs"],
     [1120, 800, "side-by-side"],
   ] as const) {
     test(`renders ${expectedLayout} at ${width}x${height}`, async ({ page }) => {
@@ -346,31 +338,33 @@ test.describe("recording detail layout on tablet widths", () => {
       const title = main.getByRole("heading", { name: "Intro to Biology" });
       const assistant = main.getByRole("heading", { name: "AI Assistant" });
       await expect(title).toBeVisible();
+      await expect(page.getByRole("complementary")).toBeVisible();
+      const transcript = main.locator(".whitespace-pre-line");
+      await expect(transcript).toContainText("Welcome to introduction to biology");
+
+      if (expectedLayout === "tabs") {
+        await expect(main.getByRole("tab", { name: "Transcript" })).toBeInViewport({ ratio: 1 });
+        await expect(assistant).toBeHidden();
+        await main.getByRole("tab", { name: "Assistant" }).click();
+        await expect(main.getByRole("textbox", { name: "Ask about this transcript" })).toBeInViewport({ ratio: 1 });
+        await expect(transcript).toBeHidden();
+        expect(await main.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        return;
+      }
+
       await expect(assistant).toBeVisible();
       await expect(main.getByText(/Transcript generated on .+/)).toBeVisible();
-      await expect(page.getByRole("complementary")).toBeVisible();
+      await expect(main.getByRole("tab")).toHaveCount(0);
 
       const titleBox = (await title.boundingBox())!;
       const assistantBox = (await assistant.boundingBox())!;
       const cardHeights = await Promise.all(
         [title, assistant].map((el) => el.evaluate((node) => node.closest(".bg-card")!.getBoundingClientRect().height)),
       );
-      if (expectedLayout === "stacked") {
-        expect(assistantBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
-        expect(Math.abs(assistantBox.x - titleBox.x)).toBeLessThanOrEqual(2);
-        const transcript = main.locator(".whitespace-pre-line");
-        await expect(transcript).toContainText("Welcome to introduction to biology");
-        const textBox = (await transcript.boundingBox())!;
-        const transcriptCard = await transcript.evaluate((el) => {
-          const rect = el.closest(".bg-card")!.getBoundingClientRect();
-          return { y: rect.y, height: rect.height };
-        });
-        expect(transcriptCard.y + transcriptCard.height - (textBox.y + textBox.height)).toBeLessThanOrEqual(32);
-      } else {
-        expect(assistantBox.x).toBeGreaterThan(titleBox.x);
-        expect(Math.abs(assistantBox.y - titleBox.y)).toBeLessThanOrEqual(2);
-        expect(Math.abs(cardHeights[0] - cardHeights[1])).toBeLessThanOrEqual(1);
-      }
+      expect(assistantBox.x).toBeGreaterThan(titleBox.x);
+      expect(Math.abs(assistantBox.y - titleBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(cardHeights[0] - cardHeights[1])).toBeLessThanOrEqual(1);
 
       // Neither <main> nor the recording metadata card should overflow horizontally.
       expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

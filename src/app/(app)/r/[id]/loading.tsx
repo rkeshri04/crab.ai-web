@@ -2,10 +2,8 @@
 
 import { useParams } from "next/navigation";
 import { RecordingSkeleton } from "@/components/loading/RecordingSkeleton";
-import { RecordingDetailView } from "@/components/recordings/PastRecording/RecordingDetailView";
+import { assistantPlaceholder, RecordingDetailView, transcriptPlaceholder } from "@/components/recordings/PastRecording/RecordingDetailView";
 import { useUserData } from "@/context/UserDataContext";
-
-const noop = () => {};
 
 /**
  * Shown while the server reads a recording: the title and details the dashboard
@@ -18,17 +16,5 @@ export default function RecordingLoading() {
   const recording = recordings.find((r) => r.id === id);
   if (!recording) return <RecordingSkeleton />;
 
-  return (
-    <RecordingDetailView
-      recording={recording}
-      transcript=""
-      loading
-      chatHistory={[]}
-      aiLoading={false}
-      aiError={null}
-      chatInput=""
-      setChatInput={noop}
-      handleSend={noop}
-    />
-  );
+  return <RecordingDetailView recording={recording} tab="transcript" transcript={transcriptPlaceholder} assistant={assistantPlaceholder} />;
 }

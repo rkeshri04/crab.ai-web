@@ -17,7 +17,8 @@ export default function RecordingLayout({ children }: { children: ReactNode }) {
   const known = recordings.some((r) => r.id === id);
 
   return (
-    <div className="p-4 md:p-8 max-w-6xl mx-auto [container-type:inline-size]">
+    // At least as tall as the space for it, so that a narrow page's tabs can fill the rest.
+    <div className="flex min-h-full flex-col p-4 md:p-8 max-w-6xl mx-auto [container-type:inline-size]">
       {known && <RecordingBreadcrumbs recordingId={id} />}
       {children}
     </div>

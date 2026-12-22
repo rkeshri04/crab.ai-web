@@ -68,9 +68,10 @@ export function AIAssistant({
   };
 
   return (
-    // As tall as the transcript card beside it (see RecordingDetailView).
-    <div className="bg-card rounded-xl border border-border shadow-sm flex flex-col min-h-[calc(90vh-2.25rem)] h-full max-h-[calc(90vh-2.25rem)]">
-      <div className="p-6 border-b border-border">
+    // In a tab it fills the space left; beside the transcript card it is as tall as that (see RecordingDetailView).
+    <div className="bg-card rounded-xl flex flex-col h-full min-h-0 wide-page:border wide-page:border-border wide-page:shadow-sm wide-page:min-h-[calc(90vh-2.25rem)] wide-page:max-h-[calc(90vh-2.25rem)]">
+      {/* The tab already says what this is. */}
+      <div className="hidden p-6 border-b border-border wide-page:block">
         <h2 className="text-xl font-semibold text-foreground mb-2 flex items-center gap-2">
           AI Assistant
         </h2>
@@ -82,7 +83,7 @@ export function AIAssistant({
       <div
         ref={scroller}
         data-assistant-scroll
-        className="flex-1 px-6 pt-6 pb-2 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
+        className="min-h-0 flex-1 px-3 pt-3 pb-2 wide-page:px-6 wide-page:pt-6 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
         onScroll={(event) => {
           const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
           // Only scrolling up lets go: on the way down, a glide is still short of the bottom.

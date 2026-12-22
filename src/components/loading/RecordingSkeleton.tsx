@@ -1,10 +1,7 @@
 import { LoadingStatus } from "@/components/loading/LoadingStatus";
-import { AIAssistant } from "@/components/recordings/PastRecording/AIAssistant";
-import { RecordingFrame } from "@/components/recordings/PastRecording/RecordingDetailView";
+import { assistantPlaceholder, RecordingFrame } from "@/components/recordings/PastRecording/RecordingDetailView";
 import { TranscriptSkeleton } from "@/components/recordings/PastRecording/TranscriptContent";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const noop = () => {};
 
 /** A recording the dashboard data doesn't have yet, so not even its title is known. */
 export function RecordingSkeleton() {
@@ -12,18 +9,21 @@ export function RecordingSkeleton() {
     <>
       <Skeleton className="mb-4 h-5 w-40" />
       <RecordingFrame
-        loading
-        assistant={<AIAssistant loading chatHistory={[]} aiLoading={false} aiError={null} chatInput="" setChatInput={noop} handleSend={noop} />}
-      >
-        <LoadingStatus>Loading recording…</LoadingStatus>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border p-6">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-5 w-64 max-w-full" />
-        </div>
-        <div className="flex-1 p-6">
-          <TranscriptSkeleton />
-        </div>
-      </RecordingFrame>
+        tab="transcript"
+        assistant={assistantPlaceholder}
+        meta={
+          <div className="flex flex-col gap-1 pb-3 wide-page:flex-row wide-page:flex-wrap wide-page:items-center wide-page:justify-between wide-page:gap-4 wide-page:border-b wide-page:border-border wide-page:p-6">
+            <Skeleton className="h-7 w-48 wide-page:h-8" />
+            <Skeleton className="h-4 w-64 max-w-full wide-page:h-5" />
+          </div>
+        }
+        transcript={
+          <div data-transcript-loading className="flex-1 p-3 wide-page:p-6">
+            <LoadingStatus>Loading recording…</LoadingStatus>
+            <TranscriptSkeleton />
+          </div>
+        }
+      />
     </>
   );
 }

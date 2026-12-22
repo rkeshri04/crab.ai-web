@@ -104,15 +104,19 @@ test("a recording keeps its place, with the assistant held back", async ({ page 
 
   const release = await openHeld(page, `/r/${id}`);
   await expectLoading(page, "Loading transcript...");
-  await expect(main(page).getByRole("textbox", { name: "Ask about this transcript" })).toBeDisabled();
-  await expect(main(page).getByRole("button", { name: "Summarize" })).toBeDisabled();
+  // On a phone the assistant is behind its tab, which can't be chosen yet.
+  const narrow = page.viewportSize()!.width < 768;
+  const summarize = main(page).getByRole("button", { name: "Summarize", includeHidden: true });
+  await expect(main(page).getByRole("textbox", { name: "Ask about this transcript", includeHidden: true })).toBeDisabled();
+  await expect(summarize).toBeDisabled();
   await expect(page.getByText("No conversation yet")).toHaveCount(0);
-  const assistant = main(page).getByRole("heading", { name: "AI Assistant" });
-  const before = [await top(heading(page, title)), await top(assistant)];
+  if (narrow) await expect(main(page).getByRole("tab", { name: "Assistant" })).toBeDisabled();
+  const second = narrow ? main(page).getByRole("tab", { name: "Assistant" }) : main(page).getByRole("heading", { name: "AI Assistant" });
+  const before = [await top(heading(page, title)), await top(second)];
 
   await arrive(page, release);
-  await expect(main(page).getByRole("button", { name: "Summarize" })).toBeEnabled();
-  expect([await top(heading(page, title)), await top(assistant)]).toEqual(before);
+  await expect(summarize).toBeEnabled();
+  expect([await top(heading(page, title)), await top(second)]).toEqual(before);
 });
 
 /** Screenshots show the seeded lecture: an arranged one is named differently on every run. */
@@ -132,7 +136,7 @@ test("a recording the browser doesn't have gets a whole skeleton", async ({ page
 
   const release = await openHeld(page, `/r/${id}`);
   await expectLoading(page, "Loading recording…");
-  await expect(main(page).getByRole("button", { name: "Summarize" })).toBeDisabled();
+  await expect(main(page).getByRole("button", { name: "Summarize", includeHidden: true })).toBeDisabled();
   release();
   await expect(heading(page, title)).toBeVisible();
 });

@@ -138,40 +138,58 @@ export async function findFolderId(folderId: string): Promise<string | null> {
 
 export interface RecordingDetail {
   recording: { id: string; title: string; createdAt: string; duration: string; language: string };
-  transcript: string;
-  messages: ChatMessage[];
+  /** Still being read when the page is sent; neither promise rejects. */
+  transcript: Promise<string>;
+  messages: Promise<ChatMessage[]>;
 }
 
 /**
  * One recording with its full transcript (all chunks, in order) and its AI
  * conversation, or null when it doesn't exist, isn't the caller's or is in Trash.
+ * Only the recording row is waited for, as it decides between the page and the
+ * 404; the other two are handed on so that each part of the page shows by itself.
  */
 export async function getRecordingDetail(recordingId: string): Promise<RecordingDetail | null> {
   const user = await getCurrentUser();
   if (!user) return null;
   const supabase = await createClient();
 
-  const [recording, chunks, conversation] = await Promise.all([
-    supabase
-      .from("recordings")
-      .select("id, title, created_at, duration, language")
-      .eq("id", recordingId)
-      .eq("user_id", user.id)
-      .is("deleted_at", null)
-      .maybeSingle(),
-    loadChunks(supabase, recordingId),
+  // A chunk or conversation failure degrades to the placeholder text or an
+  // empty chat instead of failing the whole page, so nothing here may reject.
+  const failed = (what: string, error: unknown) => console.error(`Failed to load ${what}`, recordingId, error);
+
+  const transcript = loadChunks(supabase, recordingId)
+    .then(({ data, error }) => {
+      if (error) failed("transcript chunks", error);
+      return joinTranscript(data ?? []) || NO_TRANSCRIPT;
+    })
+    .catch((error: unknown) => {
+      failed("transcript chunks", error);
+      return NO_TRANSCRIPT;
+    });
+
+  const messages = Promise.resolve(
     supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
-  ]);
+  )
+    .then(({ data, error }) => {
+      if (error) failed("AI conversation", error);
+      return parseChatMessages(data?.messages);
+    })
+    .catch((error: unknown) => {
+      failed("AI conversation", error);
+      return [];
+    });
+
+  const recording = await supabase
+    .from("recordings")
+    .select("id, title, created_at, duration, language")
+    .eq("id", recordingId)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .maybeSingle();
 
   if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
   if (!recording.data) return null;
-
-  // A chunk or conversation failure degrades to the placeholder text or an
-  // empty chat instead of failing the whole page.
-  if (chunks.error) console.error("Failed to load transcript chunks", recordingId, chunks.error);
-  if (conversation.error) console.error("Failed to load AI conversation", recordingId, conversation.error);
-
-  const transcript = joinTranscript(chunks.data ?? []);
 
   const rec = recording.data;
   return {
@@ -182,8 +200,8 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
       duration: formatDuration(rec.duration ?? 0),
       language: languageBadge(rec.language),
     },
-    transcript: transcript || NO_TRANSCRIPT,
-    messages: parseChatMessages(conversation.data?.messages),
+    transcript,
+    messages,
   };
 }
 

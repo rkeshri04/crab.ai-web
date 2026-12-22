@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
@@ -90,5 +91,9 @@ export default {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    tailwindcssAnimate,
+    // A recording's page has room for two columns: its container, not the window, decides (the sidebar takes part of that).
+    plugin(({ addVariant }) => addVariant("wide-page", "@container (min-width: 48rem)")),
+  ],
 } satisfies Config;
