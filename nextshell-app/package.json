@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@nextshell/native": "file:../../../../nextshell/dist/nextshell-native-0.1.0.tgz",
+    "@nextshell/native": "file:../vendor/nextshell-native-0.4.0.tgz",
     "expo": "~58.1.5",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",

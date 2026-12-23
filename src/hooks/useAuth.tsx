@@ -12,6 +12,7 @@ export type AuthUser = Pick<User, "id" | "email" | "user_metadata" | "app_metada
 
 export interface AuthContextType {
   user: AuthUser | null;
+  /** Someone has just signed in, and their pages are on the way. */
   loading: boolean;
   signInWithGoogle: () => Promise<void>;
   /** Throws an Error with a user-facing message when sign-in fails. */

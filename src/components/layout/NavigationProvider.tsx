@@ -23,8 +23,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       startTransition(() => {
         setPendingHref(href);
         if (options?.replace) router.replace(href);
-        else if (options?.samePage) router.push(href);
-        else nativeRouter.push(href);
+        else nativeRouter.push(href, { samePage: options?.samePage });
       });
     },
     [router, nativeRouter, setPendingHref],

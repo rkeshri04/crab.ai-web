@@ -25,15 +25,17 @@ const sent = (page: Page, type: string) =>
 const deliver = (page: Page, message: object) =>
   page.evaluate((detail) => void window.dispatchEvent(new CustomEvent("nextshell:message", { detail })), message);
 
-test("the app hears who is there and which page needs the whole screen, and the top bar is gone", async ({ page }) => {
+test("the app hears who is there and the theme's colours, and the top bar is gone", async ({ page }) => {
   await login(page, "alice");
   await expect(page.locator("html")).toHaveAttribute("data-native", "");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
-  await expect.poll(async () => (await sent(page, "broadcast")).findLast(({ name }) => name === "app-state")?.data).toMatchObject({ signedIn: true, fullScreen: false });
+  await expect.poll(async () => (await sent(page, "session")).at(-1)).toMatchObject({ signedIn: true });
+  await expect.poll(async () => (await sent(page, "theme")).at(-1)).toMatchObject({ isDark: false, colors: { background: "#f0f2f6" } });
 });
 
 test("signed out, the form fits the first screen and asks for a saved password", async ({ page }) => {
   await page.goto("/");
+  await expect.poll(async () => (await sent(page, "session")).at(-1)).toMatchObject({ signedIn: false });
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport({ ratio: 1 });
@@ -48,13 +50,14 @@ test("a card asks the app for a new screen and leaves this page where it is", as
   await expect(page).toHaveURL("/");
 });
 
-test("a recording starts in the page that was handed it", async ({ page }) => {
+test("a recording starts in the page that was handed it, on the whole screen", async ({ page }) => {
   await login(page, "riley");
   await page.goto(`/f/${ids.riley.folder}`);
   await startRecording(page, "In the app");
   await expect(page).toHaveURL("/recording");
   await say(page, "still the same page");
   await expect(page.getByText("still the same page")).toBeVisible();
+  expect((await sent(page, "fullScreen")).at(-1)).toMatchObject({ isFullScreen: true });
   expect((await sent(page, "navigate")).map(({ path }) => path)).not.toContain("/recording");
 });
 
@@ -70,7 +73,10 @@ test("a new chat shows its answer in the page that asked, with a way back", asyn
   // The app's other screens are told, so that their lists show it.
   expect((await sent(page, "broadcast")).map(({ name }) => name)).toContain("chats");
 
-  await main(page).getByRole("button", { name: "Back", exact: true }).click();
+  const back = main(page).getByRole("button", { name: "Back", exact: true });
+  await expect(back).toHaveCount(0);
+  await deliver(page, { type: "screen", canGoBack: true });
+  await back.click();
   await expect.poll(async () => (await sent(page, "back")).length).toBe(1);
 });
 

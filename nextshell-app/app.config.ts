@@ -18,7 +18,7 @@ export default {
     bundleIdentifier: id,
     infoPlist: {
       // The status bar follows the site's theme, which the user can set apart from the phone's.
-      UIViewControllerBasedStatusBarAppearance: false,
+      UIViewControllerBasedStatusBarAppearance: true,
       // iOS ends an app that asks for either without a reason.
       NSMicrophoneUsageDescription: "Records your lectures.",
       NSSpeechRecognitionUsageDescription: "Turns your lectures into text.",

@@ -13,9 +13,11 @@ export default defineShell({
     { title: "Chat", path: "/chat", icon: "message" },
     { title: "Settings", path: "/settings", icon: "gearshape" },
   ],
+  // The site has its own titles and back buttons. Only a sheet needs a header, to close it.
+  header: false,
   rules: [
-    { path: "/terms", open: "sheet" },
-    { path: "/privacy", open: "sheet" },
+    { path: "/terms", open: "sheet", header: true },
+    { path: "/privacy", open: "sheet", header: true },
   ],
   // The page colours of the Crab theme, from the site's globals.css.
   background: { light: "#f0f2f6", dark: "#101215" },

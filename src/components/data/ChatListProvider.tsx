@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { broadcast, useBroadcast } from "@nextshell/web";
 import { ChatListContext, type ChatListContextValue } from "@/context/ChatListContext";
-import { tellOtherPages, useToldByOtherPage } from "@/hooks/use-other-pages";
 import { useAuth } from "@/hooks/useAuth";
 import { CHAT_PAGE_SIZE, readChats, type ChatPage } from "@/lib/chat/chats";
 import { createClient } from "@/lib/supabase/client";
@@ -53,11 +53,11 @@ export function ChatListProvider({
   }, [supabase, userId]);
 
   const refresh = useCallback(async () => {
-    tellOtherPages("chats");
+    broadcast("chats", undefined, { skipSelf: true });
     await read();
   }, [read]);
 
-  useToldByOtherPage("chats", () => void read());
+  useBroadcast("chats", () => void read());
 
   const showMore = useCallback(() => {
     wanted.current += CHAT_PAGE_SIZE;

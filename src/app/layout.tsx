@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
 import { headers } from "next/headers";
-import { NativeProvider, NativeScript } from "@nextshell/web";
+import { NativeProvider, NativeScript, NativeSession, NativeTheme } from "@nextshell/web";
 import favicon from "@/assets/icons/crab-logo/logo.svg";
 import { AuthProvider } from "@/components/auth/AuthProvider";
-import { NativeAppState } from "@/components/layout/NativeAppState";
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { SIGNED_IN_ATTRIBUTE, THEME_SCRIPT } from "@/lib/theme";
 import { getCurrentUser } from "@/server/auth";
@@ -42,12 +41,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Browsers hide a nonce once read, which would look like a mismatch. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        <NativeScript />
+        <NativeScript nonce={nonce} />
       </head>
       <body>
         <ThemeSync signedIn={user !== null} />
         <NativeProvider>
-          <NativeAppState signedIn={user !== null} />
+          <NativeSession signedIn={user !== null} />
+          <NativeTheme background="hsl(var(--background))" text="hsl(var(--foreground))" tint="hsl(var(--primary-text))" />
           <AuthProvider initialUser={user}>{children}</AuthProvider>
         </NativeProvider>
       </body>

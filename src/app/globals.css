@@ -13,6 +13,19 @@
     cursor: pointer;
   }
 
+  /* iOS gives these a width of their own, which can be wider than their form. */
+  @supports (-webkit-touch-callout: none) {
+    :is(input[type="date"], input[type="time"]) {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+    }
+
+    ::-webkit-date-and-time-value {
+      text-align: start;
+    }
+  }
+
   /* In the iOS app, a page whose parts scroll by themselves must not move as a whole: the webview would
      take over a drag that starts at the edge of a part, which then seems stuck. */
   html[data-native]:has([data-scrolls-inside]) {

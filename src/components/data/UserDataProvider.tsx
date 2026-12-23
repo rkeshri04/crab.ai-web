@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { broadcast, useBroadcast } from "@nextshell/web";
 import { UserDataContext, type UserDataContextValue } from "@/context/UserDataContext";
-import { tellOtherPages, useToldByOtherPage } from "@/hooks/use-other-pages";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardDataSchema, type DashboardData, type ProfileSettings, profileFromUser, toRecordingItem } from "@/lib/dashboard";
@@ -73,11 +73,11 @@ export function UserDataProvider({
   }, [supabase]);
 
   const refreshDashboard = useCallback(async () => {
-    tellOtherPages("dashboard");
+    broadcast("dashboard", undefined, { skipSelf: true });
     await readDashboard();
   }, [readDashboard]);
 
-  useToldByOtherPage("dashboard", () => {
+  useBroadcast("dashboard", () => {
     void readDashboard();
     // Trash and the Planner are read on the server.
     router.refresh();
