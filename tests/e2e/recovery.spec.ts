@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { adminClient, interceptActions, startRecording, stopAndSave, stored } from "./support/recording";
 import { login, say } from "./support/app";
-import { arrange, main, remove, sidebarOf } from "./support/arrange";
+import { arrange, main, recordingCard, remove, sidebarOf } from "./support/arrange";
 import { ids } from "./support/data";
 
 /** A recording that wasn't saved can be recovered, resumed or finished. */
@@ -114,6 +114,9 @@ test("a deleted unfinished recording isn't offered, and is again once restored",
   await data.recording(title, ids.remy.folder, { status: "recording", updated_at: "2026-01-01T00:00:00Z" });
   await login(page, "remy");
   await expect(entry(page, title)).toBeVisible();
+  const card = recordingCard(page, title);
+  await expect(card).toContainText("Not saved");
+  await expect(card).not.toContainText("Duration:");
 
   await remove(main(page), title);
   // At once, without leaving the dashboard.

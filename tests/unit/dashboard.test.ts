@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashboardDataSchema, formatDuration, formatRecordingDate, languageBadge, profileFromUser, toRecordingItem, type DashboardRecording } from "@/lib/dashboard";
+import { dashboardDataSchema, formatDuration, formatRecordingDate, formatShortDuration, languageBadge, profileFromUser, toRecordingItem, type DashboardRecording } from "@/lib/dashboard";
 import { getUserInitials, LANGUAGES } from "@/lib/utils";
 
 const row: DashboardRecording = {
@@ -20,6 +20,18 @@ describe("formatDuration", () => {
     [754, "12:34"],
     [3600, "60:00"],
   ])("%i s → %s", (seconds, expected) => expect(formatDuration(seconds)).toBe(expected));
+});
+
+describe("formatShortDuration", () => {
+  it.each([
+    [0, "0 sec"],
+    [39, "39 sec"],
+    [60, "1 min"],
+    [2152, "36 min"],
+    [3599, "1 hr"],
+    [3600, "1 hr"],
+    [4320, "1 hr 12 min"],
+  ])("%i s → %s", (seconds, expected) => expect(formatShortDuration(seconds)).toBe(expected));
 });
 
 describe("formatRecordingDate", () => {

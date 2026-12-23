@@ -31,7 +31,7 @@ export function DashboardSkeleton() {
       <Skeleton className="mb-3 h-7 w-32" />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((card) => (
-          <Skeleton key={card} className="h-56 rounded-lg" />
+          <Skeleton key={card} className="h-48 rounded-lg" />
         ))}
       </div>
     </PageFrame>

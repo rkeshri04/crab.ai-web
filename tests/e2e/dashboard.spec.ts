@@ -156,13 +156,13 @@ test("a recording in no folder is listed at the top level and below the sidebar 
   await expect(breadcrumbs(page).getByRole("button")).toHaveText(["Home"]);
 });
 
-test("recording card shows preview, date, duration and status", async ({ page }) => {
+test("recording card shows preview, date and duration", async ({ page }) => {
   await login(page, "alice");
   const card = main(page).locator(".cursor-pointer", { hasText: "Intro to Biology" });
   await expect(card).toContainText(transcripts.biology[0].slice(0, 60));
   await expect(card).toContainText("01/12/2026");
-  await expect(card).toContainText("12:34"); // 754 s
-  await expect(card).toContainText("ready");
+  await expect(card).toContainText("13 min"); // 754 s
+  await expect(card).not.toContainText("Not saved");
 });
 
 test("no folders: New Recording is disabled and an alert explains why", async ({ page }) => {

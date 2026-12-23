@@ -41,10 +41,10 @@ test("live recording is transcribed, saved and viewable", async ({ page }) => {
   await page.getByRole("button", { name: "Stop & Save" }).click();
   await dialog.getByRole("button", { name: "Stop & Save" }).click();
 
-  // Back in its folder, with a ready recording
+  // Back in its folder, with a saved recording
   await expect(page).toHaveURL(`/f/${ids.riley.folder}`);
   const card = page.getByRole("main").locator(".cursor-pointer", { hasText: "Live Flow Test" });
-  await expect(card).toContainText("ready");
+  await expect(card).toContainText("Duration:");
   await expect(card).toContainText("hello world from the lecture hall");
 
   // Both chunks (before and after the language switch) are saved, in order
@@ -85,7 +85,7 @@ test("a recording made from the top level goes into the folder chosen for it", a
   await stopAndSave(page, ids.riley.physics);
   const main = page.getByRole("main");
   const card = main.locator(".cursor-pointer", { hasText: title });
-  await expect(card).toContainText("ready");
+  await expect(card).toContainText("Duration:");
 
   // The recording shows the way back to its folder.
   await card.click();

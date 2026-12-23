@@ -61,6 +61,16 @@ export function formatDuration(totalSeconds: number) {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/** 2152 → "36 min": with units, as "35:52" next to a date reads as a time of day. */
+export function formatShortDuration(totalSeconds: number) {
+  if (totalSeconds < 60) return `${totalSeconds} sec`;
+  const totalMinutes = Math.round(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
+}
+
 /** The language's name on cards and the recording page; an unsupported code shows as it is. */
 export const languageBadge = (code: string) => getLanguageLabel(code);
 
