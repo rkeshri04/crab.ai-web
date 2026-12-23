@@ -44,6 +44,7 @@ export default function RecordingPage() {
       recordingId={session.recordingId}
       resume={session.resume}
       onUpload={recordingApi.append}
+      onUploadMarks={recordingApi.addMarks}
       onHeartbeat={recordingApi.heartbeat}
       onSave={recordingApi.finalize}
       onSaved={() => leaveFor(folderHref(folderOfRecording(folderTree, recordings, session.recordingId)))}

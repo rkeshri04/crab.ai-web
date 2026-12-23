@@ -43,7 +43,7 @@ flowchart LR
 | Pages | `src/app/` | Server Components read data and render. |
 | Server Actions | `src/server/actions/` | Changes to folders, recordings, chats and the Planner. |
 | UI | `src/components/` | The interface. |
-| Recording engine | `src/lib/recording/` | Speech recognition, local queue, upload and recovery. |
+| Recording engine | `src/lib/recording/` | Speech recognition, local queues, upload and recovery. |
 | Database | `supabase/` | Auth, tables, Row Level Security and SQL functions. |
 | AI worker | `workers/ai/` | Calls the model. Only the Next.js server can call it. |
 
@@ -185,7 +185,8 @@ and the app, not the model, works out the date.
 
 ```
 users ─┬─< folders ──────< recordings ─┬─< transcript chunks
-       │   (nested)                    ├── AI conversation
+       │   (nested)                    ├─< marked moments
+       │                               ├── AI conversation
        │                               ├── filtered transcript + summary
        │                               └── search index (passage embeddings)
        ├─< chats ─< chat messages

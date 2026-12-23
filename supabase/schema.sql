@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261222000100_ai_conversations_key.sql
+-- Last synced with: 20261222000200_recording_marks.sql
 -- =============================================================================
 
 
@@ -339,6 +339,42 @@ CREATE POLICY "Users can delete chunks of their recordings"
 ON public.chunks FOR DELETE TO authenticated
 USING (EXISTS (SELECT 1 FROM public.recordings r
                WHERE r.id = chunks.recording_id AND r.user_id = (SELECT auth.uid())));
+
+
+-- -----------------------------------------------------------------------------
+-- recording_marks: moments the user marked, to find again. Apart from chunks,
+-- whose text goes to the AI, the word filter and the search index.
+-- -----------------------------------------------------------------------------
+create table public.recording_marks (
+  recording_id uuid not null references public.recordings(id) on delete cascade,
+  at_seconds integer not null,
+  created_at timestamptz not null default now(),
+  -- Sending a mark again changes nothing, and two in one second are one.
+  primary key (recording_id, at_seconds),
+  -- A recording lasts at most 24 hours, as for recordings.duration.
+  constraint recording_marks_at_seconds check (at_seconds between 0 and 86400)
+);
+
+alter table public.recording_marks enable row level security;
+revoke all on public.recording_marks from public, anon, authenticated;
+-- No update: a mark is added or removed.
+grant select, delete on public.recording_marks to authenticated;
+grant insert (recording_id, at_seconds) on public.recording_marks to authenticated;
+
+create policy "Users can view marks of their recordings"
+on public.recording_marks for select to authenticated
+using (exists (select 1 from public.recordings r
+               where r.id = recording_marks.recording_id and r.user_id = (select auth.uid())));
+
+create policy "Users can mark their recordings"
+on public.recording_marks for insert to authenticated
+with check (exists (select 1 from public.recordings r
+                    where r.id = recording_marks.recording_id and r.user_id = (select auth.uid())));
+
+create policy "Users can remove marks of their recordings"
+on public.recording_marks for delete to authenticated
+using (exists (select 1 from public.recordings r
+               where r.id = recording_marks.recording_id and r.user_id = (select auth.uid())));
 
 
 -- -----------------------------------------------------------------------------

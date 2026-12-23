@@ -1,15 +1,17 @@
-// IndexedDB storage for a recording's transcript chunks. It is the upload queue:
-// each chunk stays here until Stop & Save succeeds.
+// IndexedDB storage for what a recording still has to upload. A transcript chunk
+// stays here until Stop & Save succeeds, a mark until the server has it.
 
 import type { FinalChunk } from "@/lib/validation";
 import type { ChunkStore } from "./chunkSync";
 import type { TranscriptSegment } from "./transcriptBuffer";
 
 const DB_NAME = "crab_lecture_db";
-// Version 2 added CHUNKS_STORE. The version 1 stores ("recordings", "chunks")
-// are keyed by a local id that can't be matched to a recording; they're left alone.
-const DB_VERSION = 2;
+// Version 2 added CHUNKS_STORE, version 3 MARKS_STORE. The version 1 stores
+// ("recordings", "chunks") are keyed by a local id that can't be matched to a
+// recording; they're left alone.
+const DB_VERSION = 3;
 const CHUNKS_STORE = "transcript_chunks";
+const MARKS_STORE = "marks";
 
 interface StoredChunk {
   /** The recording's id in Supabase. */
@@ -31,8 +33,12 @@ function openDatabase(): Promise<IDBDatabase> {
     let abandoned = false;
 
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(CHUNKS_STORE)) {
+      const { objectStoreNames } = request.result;
+      if (!objectStoreNames.contains(CHUNKS_STORE)) {
         request.result.createObjectStore(CHUNKS_STORE, { keyPath: ["recordingId", "chunkIndex"] });
+      }
+      if (!objectStoreNames.contains(MARKS_STORE)) {
+        request.result.createObjectStore(MARKS_STORE, { keyPath: ["recordingId", "atSeconds"] });
       }
     };
     request.onsuccess = () => {
@@ -61,14 +67,14 @@ function openDatabase(): Promise<IDBDatabase> {
  * Runs `body` in one transaction and resolves with its result once the
  * transaction has committed.
  */
-async function transact<T>(mode: IDBTransactionMode, body: (store: IDBObjectStore, done: (result: T) => void) => void): Promise<T> {
+async function transact<T>(storeName: string, mode: IDBTransactionMode, body: (store: IDBObjectStore, done: (result: T) => void) => void): Promise<T> {
   const db = await openDatabase();
   return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(CHUNKS_STORE, mode);
+    const tx = db.transaction(storeName, mode);
     let result: T;
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(tx.error ?? new Error("Local storage transaction aborted."));
-    body(tx.objectStore(CHUNKS_STORE), (value) => {
+    body(tx.objectStore(storeName), (value) => {
       result = value;
     });
   });
@@ -86,12 +92,17 @@ export interface LocalChunkStore extends ChunkStore {
   clear(): Promise<void>;
 }
 
-/** Ids of the recordings that have chunks stored in this browser. */
-export function localRecordingIds(): Promise<string[]> {
-  return transact<string[]>("readonly", (store, done) => {
-    const keys = store.getAllKeys();
-    keys.onsuccess = () => done([...new Set((keys.result as [string, number][]).map(([recordingId]) => recordingId))]);
-  });
+/** Ids of the recordings that have chunks or marks stored in this browser. */
+export async function localRecordingIds(): Promise<string[]> {
+  const keys = await Promise.all(
+    [CHUNKS_STORE, MARKS_STORE].map((storeName) =>
+      transact<[string, number][]>(storeName, "readonly", (store, done) => {
+        const all = store.getAllKeys();
+        all.onsuccess = () => done(all.result as [string, number][]);
+      }),
+    ),
+  );
+  return [...new Set(keys.flat().map(([recordingId]) => recordingId))];
 }
 
 const toStored = (recordingId: string, chunkIndex: number, { text, startTime, endTime }: TranscriptSegment): StoredChunk => ({
@@ -106,7 +117,7 @@ const toStored = (recordingId: string, chunkIndex: number, { text, startTime, en
 export function localChunkStore(recordingId: string): LocalChunkStore {
   return {
     append(segment, minIndex = 0) {
-      return transact<number>("readwrite", (store, done) => {
+      return transact<number>(CHUNKS_STORE, "readwrite", (store, done) => {
         // The next index is read in the same transaction as the write, so two
         // writers can't claim the same one.
         const last = store.openKeyCursor(keysOf(recordingId), "prev");
@@ -120,13 +131,13 @@ export function localChunkStore(recordingId: string): LocalChunkStore {
     },
 
     put({ chunk_index, transcript, start_time, end_time }) {
-      return transact<void>("readwrite", (store) => {
+      return transact<void>(CHUNKS_STORE, "readwrite", (store) => {
         store.put(toStored(recordingId, chunk_index, { text: transcript, startTime: start_time, endTime: end_time }));
       });
     },
 
     pending() {
-      return transact<FinalChunk[]>("readonly", (store, done) => {
+      return transact<FinalChunk[]>(CHUNKS_STORE, "readonly", (store, done) => {
         // Keys sort by chunk index within a recording.
         const all = store.getAll(keysOf(recordingId));
         all.onsuccess = () =>
@@ -139,7 +150,7 @@ export function localChunkStore(recordingId: string): LocalChunkStore {
     },
 
     markSynced(chunks) {
-      return transact<void>("readwrite", (store) => {
+      return transact<void>(CHUNKS_STORE, "readwrite", (store) => {
         for (const { chunk_index } of chunks) {
           const found = store.get([recordingId, chunk_index]);
           found.onsuccess = () => {
@@ -150,7 +161,44 @@ export function localChunkStore(recordingId: string): LocalChunkStore {
     },
 
     clear() {
-      return transact<void>("readwrite", (store) => {
+      return transact<void>(CHUNKS_STORE, "readwrite", (store) => {
+        store.delete(keysOf(recordingId));
+      });
+    },
+  };
+}
+
+/** A recording's marks that the server doesn't have yet, as seconds into it. */
+export interface LocalMarkStore {
+  add(atSeconds: number): Promise<void>;
+  pending(): Promise<number[]>;
+  remove(marks: number[]): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export function localMarkStore(recordingId: string): LocalMarkStore {
+  return {
+    add(atSeconds) {
+      return transact<void>(MARKS_STORE, "readwrite", (store) => {
+        store.put({ recordingId, atSeconds });
+      });
+    },
+
+    pending() {
+      return transact<number[]>(MARKS_STORE, "readonly", (store, done) => {
+        const keys = store.getAllKeys(keysOf(recordingId));
+        keys.onsuccess = () => done((keys.result as [string, number][]).map(([, atSeconds]) => atSeconds));
+      });
+    },
+
+    remove(marks) {
+      return transact<void>(MARKS_STORE, "readwrite", (store) => {
+        for (const atSeconds of marks) store.delete([recordingId, atSeconds]);
+      });
+    },
+
+    clear() {
+      return transact<void>(MARKS_STORE, "readwrite", (store) => {
         store.delete(keysOf(recordingId));
       });
     },

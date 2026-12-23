@@ -1,12 +1,13 @@
-// A live recording: speech recognition and the watch for it hanging, the local
-// queue, the upload to the server, and keeping the computer awake.
+// A live recording: speech recognition and the watch for it hanging, marked
+// moments, the local queues, the upload to the server, and keeping the computer awake.
 
 import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
 import { toGap, type GapCause, type RecordingGap } from "./gap";
 import { handleLiveTranscribe, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
-import { localChunkStore } from "./indexedDb";
+import { localChunkStore, localMarkStore } from "./indexedDb";
+import { createMarkQueue, type UploadMarks } from "./markQueue";
 import { createMicLevelMeter } from "./micLevel";
 import { holdRecordingLock } from "./recordingLock";
 import { createRecordingStore } from "./recordingStore";
@@ -32,6 +33,7 @@ export interface RecorderOptions {
   language: LiveLanguage;
   resume?: ResumePoint;
   upload: UploadChunks;
+  uploadMarks: UploadMarks;
   /** Marks the recording as active on the server and resolves with the time it stored. */
   heartbeat: () => Promise<string>;
   /** The transcript so far: final text in paragraphs, and the words that may still change. */
@@ -56,7 +58,9 @@ export interface Recorder {
   setMuted(muted: boolean): void;
   /** Tries to listen again after a speech problem. */
   retryListening(): void;
-  /** Stops listening and lets go of the recording. Text not yet on the server stays queued locally. */
+  /** Marks this moment and returns it, in seconds into the recording. */
+  mark(): number;
+  /** Stops listening and lets go of the recording. Text and marks not yet on the server stay queued locally. */
   stop(): Promise<void>;
   /**
    * Stop & Save: stops listening, then hands `finalize` whatever the server
@@ -69,12 +73,14 @@ export interface Recorder {
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
 export function startRecorder(options: RecorderOptions): Recorder | null {
-  const { recordingId, language, resume, upload, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
+  const { recordingId, language, resume, upload, uploadMarks, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
   const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
   const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
   const syncInBackground = () =>
     sync().catch((error: unknown) => console.warn("Couldn't upload the transcript yet; will retry.", error));
+  const marks = createMarkQueue(localMarkStore(recordingId), uploadMarks);
+  const syncMarksInBackground = () => marks.sync().catch((error: unknown) => console.warn("Couldn't upload marks yet; will retry.", error));
 
   const reportGap = (cause: GapCause, fromMs: number, toMs: number) => onGap(toGap(cause, startMs, fromMs, toMs));
   const meter = createMicLevelMeter((speech) => transcription?.micSample(speech), onMicLevel);
@@ -85,7 +91,10 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     earlier: resume,
     saveSegment: store.append,
     // Runs after every periodic flush, so a failed upload is retried then.
-    onFlush: () => void syncInBackground(),
+    onFlush: () => {
+      void syncInBackground();
+      void syncMarksInBackground();
+    },
     onTextUpdate,
     onProblem: onSpeechProblem,
     // Opened only now, so the meter never asks for the microphone a second time.
@@ -128,6 +137,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   const reconnected = () => {
     transcription.reconnected();
     void syncInBackground();
+    void syncMarksInBackground();
   };
   const disconnected = () => transcription.disconnected();
   document.addEventListener("visibilitychange", flushIfHidden);
@@ -161,6 +171,11 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   return {
     changeLanguage: transcription.changeLanguage,
     retryListening: transcription.retry,
+    mark() {
+      const atSeconds = stoppedSeconds ?? elapsedSeconds(startMs, Date.now());
+      marks.add(atSeconds);
+      return atSeconds;
+    },
     setMuted(next) {
       muted = next;
       if (muted) meter.pause(); // the recognizer's next audio opens it again
@@ -170,10 +185,13 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
       if (released) return;
       await stopListening();
       // Recovery may take over once the last upload and heartbeat have settled.
-      void Promise.all([syncInBackground(), beating]).then(release);
+      void Promise.all([syncInBackground(), syncMarksInBackground(), beating]).then(release);
     },
     async save(finalize) {
       await stopListening();
+      // Alongside the text, so neither waits for the other to succeed. Marks that
+      // don't get through stay queued for recovery, and never fail the save.
+      const marksSent = syncMarksInBackground();
       // Upload in batches first, so little is left to send with `finalize`.
       // If this fails, `finalize` sends whatever is still pending.
       await sync().catch((error: unknown) => console.warn("Couldn't upload the transcript before saving.", error));
@@ -181,6 +199,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
       // The recording is saved; leftover local data must not turn that into a failure.
       await store.clear().catch((error: unknown) => console.warn("Couldn't clear the local transcript.", error));
       activityLog.remove(recordingId);
+      await marksSent; // recovery may take over once this lets go
       release();
     },
   };

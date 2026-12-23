@@ -1,7 +1,7 @@
 // The recording Server Actions as the recorder and recovery use them: failures throw.
 
 import type { FinalChunk, FinalizeRecordingInput } from "@/lib/validation";
-import { appendChunks, finalizeRecording } from "@/server/actions/recordings";
+import { addMarks, appendChunks, finalizeRecording } from "@/server/actions/recordings";
 import type { ActionResult } from "@/server/actions/result";
 import { claimRecording, heartbeatRecording, listRecoverableRecordings } from "@/server/actions/recovery";
 import { ActionError } from "./actionError";
@@ -14,6 +14,7 @@ async function unwrap<T>(pending: Promise<ActionResult<T>>): Promise<T> {
 
 export const recordingApi = {
   append: async (recordingId: string, chunks: FinalChunk[]) => void (await unwrap(appendChunks({ recordingId, chunks }))),
+  addMarks: async (recordingId: string, marks: number[]) => void (await unwrap(addMarks({ recordingId, marks }))),
   finalize: async (input: FinalizeRecordingInput) => {
     // The Planner counts "by Friday" on this clock.
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();

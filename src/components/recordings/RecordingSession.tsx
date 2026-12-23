@@ -28,6 +28,8 @@ interface RecordingSessionProps {
   onExit: () => void;
   /** Stores chunks during the recording (the appendChunks Server Action). Must be a stable function. */
   onUpload: (recordingId: string, chunks: FinalChunk[]) => Promise<void>;
+  /** Stores marked moments (the addMarks Server Action). Must be a stable function. */
+  onUploadMarks: (recordingId: string, marks: number[]) => Promise<void>;
   /** Marks the recording as active (the heartbeatRecording Server Action). Must be a stable function. */
   onHeartbeat: (recordingId: string) => Promise<string>;
   /**
@@ -40,7 +42,7 @@ interface RecordingSessionProps {
 /** Where Stop & Save stands. */
 type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error: string };
 
-export function RecordingSession({ title, language, recordingId, resume, onSaved, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
+export function RecordingSession({ title, language, recordingId, resume, onSaved, onExit, onUpload, onUploadMarks, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
   const [transcript, setTranscript] = useState({ final: resume?.transcript ?? "", interim: "" });
   const [saving, setSaving] = useState<Saving>({ phase: "no" });
@@ -82,6 +84,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         language: language as LiveLanguage,
         resume,
         upload: (chunks) => onUpload(recordingId, chunks),
+        uploadMarks: (marks) => onUploadMarks(recordingId, marks),
         heartbeat: () => onHeartbeat(recordingId),
         onTextUpdate: (final, interim) => setTranscript({ final, interim }),
         onScreenAwake: setScreenAwake,
@@ -101,7 +104,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         void recorder?.stop();
       }, 0);
     };
-  }, [recordingId, language, resume, onUpload, onHeartbeat, levels]);
+  }, [recordingId, language, resume, onUpload, onUploadMarks, onHeartbeat, levels]);
 
   async function save() {
     const recorder = recorderRef.current;

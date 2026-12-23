@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useUserData } from "@/context/UserDataContext";
 import { useSubmit } from "@/hooks/use-submit";
 import { activityLog } from "@/lib/recording/activity";
-import { localChunkStore } from "@/lib/recording/indexedDb";
+import { localChunkStore, localMarkStore } from "@/lib/recording/indexedDb";
 import { discardLocalCopies } from "@/lib/recording/recovery";
 import { describeRestore, type TrashEntry } from "@/lib/trash";
 import { TRASH_DAYS } from "@/lib/validation";
@@ -68,7 +68,7 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
     reread();
     if (result.error !== undefined) return result.error;
     returnFocus.current = null;
-    await discardLocalCopies(result.data.recordingIds, { localStore: localChunkStore, activity: activityLog });
+    await discardLocalCopies(result.data.recordingIds, { localStore: localChunkStore, localMarks: localMarkStore, activity: activityLog });
     return null;
   };
 

@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner, lecture routing index and settings (also account deletion) tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner, lecture routing index, marked moments and settings (also account deletion) tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(457);
+select plan(477);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -1608,6 +1608,10 @@ insert into public.recording_ai (recording_id, clean_transcript) values
 insert into public.recording_passages (recording_id, user_id, seq, start, embedding) values
   ('4b200000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', 0, 0, pg_temp.vec(1)),
   ('4c200000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', 0, 0, pg_temp.vec(1));
+insert into public.recording_marks (recording_id, at_seconds) values
+  ('4b200000-0000-0000-0000-000000000001', 1),
+  ('4b200000-0000-0000-0000-000000000002', 2),
+  ('4c200000-0000-0000-0000-000000000001', 3);
 insert into public.ai_conversations (recording_id, user_id, messages) values
   ('4b200000-0000-0000-0000-000000000001', '4b4b4b4b-0000-0000-0000-000000000101', '[]'),
   ('4c200000-0000-0000-0000-000000000001', '4c4c4c4c-0000-0000-0000-000000000102', '[]');
@@ -1644,6 +1648,7 @@ create function pg_temp.owned(p_user uuid, p_prefix text) returns jsonb language
     'folders', (select count(*) from public.folders where user_id = p_user),
     'recordings', (select count(*) from public.recordings where user_id = p_user),
     'chunks', (select count(*) from public.chunks where recording_id::text like p_prefix || '%'),
+    'recording_marks', (select count(*) from public.recording_marks where recording_id::text like p_prefix || '%'),
     'recording_ai', (select count(*) from public.recording_ai where recording_id::text like p_prefix || '%'),
     'recording_passages', (select count(*) from public.recording_passages where user_id = p_user),
     'ai_conversations', (select count(*) from public.ai_conversations where user_id = p_user),
@@ -1690,6 +1695,71 @@ select is(public.delete_my_account(), '{}'::uuid[], 'a token that outlived the a
 select throws_ok($$ insert into public.recordings (user_id, title) values ('4b4b4b4b-0000-0000-0000-000000000101', 'late') $$, '23503', null,
                  'and can write nothing');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- marked moments
+-- M and N are two more users. M has a saved recording and one in Trash.
+-- ---------------------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into auth.users (id, email) values
+  ('4d4d4d4d-0000-0000-0000-000000000103', 'm@x.test'),
+  ('4e4e4e4e-0000-0000-0000-000000000104', 'n@x.test');
+insert into public.recordings (id, user_id, title, status) values
+  ('4d200000-0000-0000-0000-000000000001', '4d4d4d4d-0000-0000-0000-000000000103', 'M lecture', 'ready'),
+  ('4d200000-0000-0000-0000-000000000002', '4d4d4d4d-0000-0000-0000-000000000103', 'M binned', 'ready');
+update public.recordings set deleted_at = now(), deleted_with = id where id = '4d200000-0000-0000-0000-000000000002';
+
+select ok((select relrowsecurity from pg_class where oid = 'public.recording_marks'::regclass),
+          'recording_marks has row level security');
+select col_is_pk('public', 'recording_marks', array['recording_id', 'at_seconds'], 'a recording has one mark per second');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"4d4d4d4d-0000-0000-0000-000000000103","role":"authenticated"}', true);
+select lives_ok($$ insert into public.recording_marks (recording_id, at_seconds) values
+                   ('4d200000-0000-0000-0000-000000000001', 0), ('4d200000-0000-0000-0000-000000000001', 86400) $$,
+                'the owner can mark a recording, from its start to 24 hours');
+select lives_ok($$ insert into public.recording_marks (recording_id, at_seconds) values
+                   ('4d200000-0000-0000-0000-000000000001', 0), ('4d200000-0000-0000-0000-000000000001', 0)
+                   on conflict (recording_id, at_seconds) do nothing $$,
+                'sending a mark again changes nothing');
+select is((select count(*)::int from public.recording_marks), 2, 'and adds none');
+select throws_ok($$ insert into public.recording_marks (recording_id, at_seconds) values ('4d200000-0000-0000-0000-000000000001', -1) $$,
+                 '23514', null, 'a time before the start is rejected');
+select throws_ok($$ insert into public.recording_marks (recording_id, at_seconds) values ('4d200000-0000-0000-0000-000000000001', 86401) $$,
+                 '23514', null, 'so is one past 24 hours');
+select lives_ok($$ insert into public.recording_marks (recording_id, at_seconds) values ('4d200000-0000-0000-0000-000000000002', 5) $$,
+                'a recording in Trash takes late marks');
+select throws_ok($$ update public.recording_marks set at_seconds = 1 $$, '42501', null, 'marks cannot be changed');
+select throws_ok($$ insert into public.recording_marks (recording_id, at_seconds, created_at)
+                    values ('4d200000-0000-0000-0000-000000000001', 9, '2000-01-01') $$,
+                 '42501', null, 'nor given a creation time');
+
+-- another user
+select set_config('request.jwt.claims', '{"sub":"4e4e4e4e-0000-0000-0000-000000000104","role":"authenticated"}', true);
+select is_empty($$ select 1 from public.recording_marks $$, 'N sees none of M''s marks');
+select throws_ok($$ insert into public.recording_marks (recording_id, at_seconds) values ('4d200000-0000-0000-0000-000000000001', 7) $$,
+                 '42501', null, 'N cannot mark M''s recording');
+select lives_ok($$ delete from public.recording_marks $$, 'N''s delete of marks is filtered');
+
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select throws_ok($$ select 1 from public.recording_marks $$, '42501', null, 'anon cannot read marks');
+select throws_ok($$ insert into public.recording_marks (recording_id, at_seconds) values ('4d200000-0000-0000-0000-000000000001', 7) $$,
+                 '42501', null, 'anon cannot add them');
+select throws_ok($$ delete from public.recording_marks $$, '42501', null, 'anon cannot remove them');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"4d4d4d4d-0000-0000-0000-000000000103","role":"authenticated"}', true);
+select is((select count(*)::int from public.recording_marks), 3, 'N''s delete removed nothing');
+select lives_ok($$ delete from public.recording_marks where recording_id = '4d200000-0000-0000-0000-000000000001' and at_seconds = 0 $$,
+                'the owner can remove a mark');
+select is((select count(*)::int from public.recording_marks where recording_id = '4d200000-0000-0000-0000-000000000001'), 1,
+          'only that one goes');
+select public.delete_forever('4d200000-0000-0000-0000-000000000002');
+reset role;
+select is_empty($$ select 1 from public.recording_marks where recording_id = '4d200000-0000-0000-0000-000000000002' $$,
+                'deleting a recording for good removes its marks');
 
 select * from finish();
 rollback;

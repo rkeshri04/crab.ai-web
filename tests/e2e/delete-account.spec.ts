@@ -42,18 +42,19 @@ const dialog = (page: Page) => page.getByRole("dialog", { name: "Delete account"
 const confirmation = (page: Page) => dialog(page).getByRole("textbox", { name: /to confirm$/ });
 const submit = (page: Page) => dialog(page).getByRole("button", { name: "Delete account" });
 
-/** Puts a transcript chunk of each recording where the recorder keeps them. */
+/** Puts a transcript chunk and a mark of each recording where the recorder keeps them. */
 function keepLocally(page: Page, recordingIds: string[]) {
   return page.evaluate(async (ids) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("crab_lecture_db", 2);
-      request.onupgradeneeded = () => request.result.createObjectStore("transcript_chunks", { keyPath: ["recordingId", "chunkIndex"] });
+      // The app has made both stores by now.
+      const request = indexedDB.open("crab_lecture_db");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("transcript_chunks", "readwrite");
+      const tx = db.transaction(["transcript_chunks", "marks"], "readwrite");
       for (const recordingId of ids) {
+        tx.objectStore("marks").put({ recordingId, atSeconds: 1 });
         tx.objectStore("transcript_chunks").put({ recordingId, chunkIndex: 0, text: "words", startTime: 0, endTime: 1, status: "synced" });
       }
       tx.oncomplete = () => resolve();
@@ -63,21 +64,22 @@ function keepLocally(page: Page, recordingIds: string[]) {
   }, recordingIds);
 }
 
-/** The recordings this browser still has text of. */
-function localIds(page: Page) {
+/** The recordings this browser still has something of in `store`. */
+function localIds(page: Page, store: "transcript_chunks" | "marks") {
   return page.evaluate(
-    () =>
+    (name) =>
       new Promise<string[]>((resolve, reject) => {
         const request = indexedDB.open("crab_lecture_db");
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
-          const keys = request.result.transaction("transcript_chunks").objectStore("transcript_chunks").getAllKeys();
+          const keys = request.result.transaction(name).objectStore(name).getAllKeys();
           keys.onsuccess = () => {
             resolve((keys.result as [string, number][]).map(([id]) => id));
             request.result.close();
           };
         };
       }),
+    store,
   );
 }
 
@@ -104,7 +106,8 @@ test("deleting the account removes it, with this browser's copies, and signs out
   expect(await accountExists(account.id)).toBe(false);
   const { count } = await adminClient().from("recordings").select("id", { count: "exact", head: true }).eq("user_id", account.id).throwOnError();
   expect(count).toBe(0);
-  expect(await localIds(page)).toEqual([someoneElses]);
+  expect(await localIds(page, "transcript_chunks")).toEqual([someoneElses]);
+  expect(await localIds(page, "marks")).toEqual([someoneElses]);
   // The session is gone, not only the page.
   await page.goto("/settings");
   await expect(page).toHaveURL("/");

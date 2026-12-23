@@ -34,29 +34,34 @@ export function toBatches(chunks: FinalChunk[]): FinalChunk[][] {
 }
 
 /**
- * Returns `sync()`, which uploads everything pending. Runs never overlap; calls
- * made while one is waiting to start share it. A run that fails rejects and
- * leaves the rest pending, so the next call retries.
+ * Wraps `task` so that its runs never overlap; calls made while one is waiting
+ * to start share it.
  */
-export function createChunkSync(store: ChunkStore, upload: UploadChunks) {
+export function oneAtATime(task: () => Promise<void>) {
   let previous: Promise<unknown> = Promise.resolve();
   let waiting: Promise<void> | null = null;
 
-  async function uploadPending() {
-    for (const batch of toBatches(await store.pending())) {
-      await upload(batch);
-      await store.markSynced(batch);
-    }
-  }
-
-  return function sync(): Promise<void> {
+  return function run(): Promise<void> {
     if (!waiting) {
       waiting = previous.then(() => {
         waiting = null;
-        return uploadPending();
+        return task();
       });
       previous = waiting.catch(() => {});
     }
     return waiting;
   };
+}
+
+/**
+ * Returns `sync()`, which uploads everything pending, one run at a time. A run
+ * that fails rejects and leaves the rest pending, so the next call retries.
+ */
+export function createChunkSync(store: ChunkStore, upload: UploadChunks) {
+  return oneAtATime(async () => {
+    for (const batch of toBatches(await store.pending())) {
+      await upload(batch);
+      await store.markSynced(batch);
+    }
+  });
 }

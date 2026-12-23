@@ -7,7 +7,7 @@ import { RecoveryContext, type RecoveryContextValue } from "@/context/RecoveryCo
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
 import { activityLog } from "@/lib/recording/activity";
-import { localChunkStore, localRecordingIds } from "@/lib/recording/indexedDb";
+import { localChunkStore, localMarkStore, localRecordingIds } from "@/lib/recording/indexedDb";
 import { RECORDING_RELEASED_EVENT, withRecordingLock } from "@/lib/recording/recordingLock";
 import { recoverRecordings, takeOver, type RecoveryDeps, type UnfinishedRecording } from "@/lib/recording/recovery";
 import { recordingApi } from "@/lib/recording/serverApi";
@@ -20,8 +20,10 @@ const BUSY_RECHECK_MS = 15_000;
 const deps = {
   localRecordingIds: async () => (await localRecordingIds()).slice(0, MAX_LOCAL_RECORDINGS),
   localStore: localChunkStore,
+  localMarks: localMarkStore,
   list: recordingApi.list,
   append: recordingApi.append,
+  addMarks: recordingApi.addMarks,
   finalize: (recordingId, seconds, chunks) => recordingApi.finalize({ recordingId, seconds, chunks }),
   claim: recordingApi.claim,
   withLock: withRecordingLock,
@@ -30,7 +32,7 @@ const deps = {
 
 /**
  * Recovers unsaved recordings: on page load, on returning to the dashboard and
- * on reconnecting, it uploads text left in this browser and lists what can be
+ * on reconnecting, it uploads text and marks left in this browser and lists what can be
  * resumed or finished. It stays out of the way during a live session.
  */
 export function RecoveryProvider({ children }: { children: ReactNode }) {

@@ -17,13 +17,22 @@ const recording = (id: string, overrides: Partial<RecoverableRecording> = {}): R
 });
 
 /** In-memory browser storage and server. `local` maps a recording id to its pending chunks. */
-function setup(rows: RecoverableRecording[], local: Record<string, FinalChunk[]> = {}) {
+function setup(rows: RecoverableRecording[], local: Record<string, FinalChunk[]> = {}, localMarks: Record<string, number[]> = {}) {
   const queues = new Map(Object.entries(local).map(([id, chunks]) => [id, [...chunks]]));
   const activity = new Map<string, string>();
   const locked = new Set<string>();
   const cleared: string[] = [];
+  const marks = new Map(Object.entries(localMarks));
+  const clearedMarks: string[] = [];
   const deps = {
-    localRecordingIds: vi.fn(async () => [...queues.keys()]),
+    localRecordingIds: vi.fn(async () => [...new Set([...queues.keys(), ...marks.keys()])]),
+    localMarks: (id: string) => ({
+      add: async (at: number) => void marks.set(id, [...(marks.get(id) ?? []), at]),
+      pending: async () => [...(marks.get(id) ?? [])],
+      remove: async (sent: number[]) => void marks.set(id, (marks.get(id) ?? []).filter((at) => !sent.includes(at))),
+      clear: async () => void clearedMarks.push(id),
+    }),
+    addMarks: vi.fn<RecoveryDeps["addMarks"]>(async () => {}),
     localStore: (id: string) => ({
       pending: async () => [...(queues.get(id) ?? [])],
       markSynced: async (chunks: FinalChunk[]) => {
@@ -46,7 +55,7 @@ function setup(rows: RecoverableRecording[], local: Record<string, FinalChunk[]>
       remove: (id: string) => void activity.delete(id),
     },
   };
-  return { deps, queues, activity, locked, cleared };
+  return { deps, queues, marks, activity, locked, cleared, clearedMarks };
 }
 
 describe("recoverRecordings", () => {
@@ -126,6 +135,57 @@ describe("recoverRecordings", () => {
   });
 });
 
+describe("recovering marks", () => {
+  it.each([
+    ["in progress", recording("a")],
+    ["saved", recording("a", { status: "ready" })],
+    ["in Trash", recording("a", { status: "ready", trashed: true })],
+  ])("uploads the marks of a recording %s that has nothing else here", async (_, row) => {
+    const { deps, marks } = setup([row], {}, { a: [12, 40] });
+    await recoverRecordings(deps);
+    expect(deps.addMarks).toHaveBeenCalledWith("a", [12, 40]);
+    expect(marks.get("a")).toEqual([]);
+    expect(deps.append).not.toHaveBeenCalled();
+    expect(deps.finalize).not.toHaveBeenCalled();
+  });
+
+  it("uploads the text though the marks fail, and keeps them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps, queues, marks } = setup([recording("a")], { a: [chunk(0)] }, { a: [12] });
+    deps.addMarks.mockRejectedValue(new Error("offline"));
+    await recoverRecordings(deps);
+    expect(queues.get("a")).toEqual([]);
+    expect(marks.get("a")).toEqual([12]);
+    vi.restoreAllMocks();
+  });
+
+  it("uploads the marks though the text fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps, marks } = setup([recording("a")], { a: [chunk(0)] }, { a: [12] });
+    deps.append.mockRejectedValue(new Error("offline"));
+    await recoverRecordings(deps);
+    expect(marks.get("a")).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("leaves the marks of a recording open in another tab to that tab", async () => {
+    const { deps, locked } = setup([recording("a")], {}, { a: [12] });
+    locked.add("a");
+    await recoverRecordings(deps);
+    expect(deps.addMarks).not.toHaveBeenCalled();
+  });
+
+  it("takes a recording over even if its marks can't be uploaded yet", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps, marks } = setup([], {}, { a: [12] });
+    deps.addMarks.mockRejectedValue(new Error("offline"));
+    await takeOver("a", deps, async () => {});
+    expect(deps.claim).toHaveBeenCalled();
+    expect(marks.get("a")).toEqual([12]);
+    vi.restoreAllMocks();
+  });
+});
+
 describe("takeOver", () => {
   it("uploads leftovers before claiming, and remembers the claim", async () => {
     const { deps, activity } = setup([], { a: [chunk(0)] });
@@ -155,20 +215,23 @@ describe("takeOver", () => {
 
 describe("discardLocalCopies", () => {
   it("drops what this browser holds of each recording", async () => {
-    const { deps, activity, cleared } = setup([]);
+    const { deps, activity, cleared, clearedMarks } = setup([]);
     activity.set("a", "time");
     await discardLocalCopies(["a", "b"], deps);
     expect(cleared).toEqual(["a", "b"]);
+    expect(clearedMarks).toEqual(["a", "b"]);
     expect(activity.size).toBe(0);
   });
 
   it("carries on when a copy can't be cleared", async () => {
-    const { deps, cleared } = setup([]);
+    const { deps, cleared, clearedMarks } = setup([]);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = deps.localStore;
     deps.localStore = (id) => ({ ...store(id), ...(id === "a" && { clear: async () => Promise.reject(new Error("blocked")) }) });
     await expect(discardLocalCopies(["a", "b"], deps)).resolves.toBeUndefined();
     expect(cleared).toEqual(["b"]);
+    // A transcript that can't be cleared doesn't keep its recording's marks.
+    expect([...clearedMarks].sort()).toEqual(["a", "b"]);
     vi.restoreAllMocks();
   });
 });

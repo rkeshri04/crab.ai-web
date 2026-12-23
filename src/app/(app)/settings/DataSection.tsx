@@ -5,7 +5,7 @@ import { DeleteAccountDialog } from "@/components/settings/DeleteAccountDialog";
 import { DataSettings } from "@/components/settings/DataSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { activityLog } from "@/lib/recording/activity";
-import { localChunkStore } from "@/lib/recording/indexedDb";
+import { localChunkStore, localMarkStore } from "@/lib/recording/indexedDb";
 import { discardLocalCopies } from "@/lib/recording/recovery";
 import { useIsClient } from "@/hooks/use-is-client";
 import { deleteAccount } from "@/server/actions/profile";
@@ -24,7 +24,7 @@ export function DataSection() {
     const result = await deleteAccount({ email });
     if (result.error !== undefined) return result.error;
     // Before signing out, which leaves this page.
-    await discardLocalCopies(result.data.recordingIds, { localStore: localChunkStore, activity: activityLog });
+    await discardLocalCopies(result.data.recordingIds, { localStore: localChunkStore, localMarks: localMarkStore, activity: activityLog });
     await signOut();
     return null;
   };

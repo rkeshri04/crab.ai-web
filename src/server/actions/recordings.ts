@@ -5,11 +5,13 @@ import { after } from "next/server";
 import { quotaMessage } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
 import {
+  addMarksSchema,
   appendChunksSchema,
   finalizeRecordingSchema,
   idSchema,
   moveRecordingSchema,
   newRecordingSchema,
+  removeMarkSchema,
   type ChatMessage,
 } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
@@ -175,5 +177,43 @@ export async function finalizeRecording(input: unknown): Promise<ActionResult<nu
   // Separately, so neither waits for the other. Without the user's time zone a
   // date could be a day off, so the lecture is left to be checked from the Planner.
   if (timeZone) after(() => scanRecording(supabase, user.id, recordingId, timeZone));
+  return { data: null };
+}
+
+/**
+ * Stores marked moments. Marks already there are left as they are, so retrying is
+ * safe. Saved recordings and those in Trash take them too, so late marks aren't lost.
+ */
+export async function addMarks(input: unknown): Promise<ActionResult<null>> {
+  const auth = await authorize(addMarksSchema, input);
+  if (auth.error !== undefined) return { error: auth.error };
+  const { recordingId, marks } = auth.input;
+
+  const supabase = await createClient();
+  // RLS only accepts a recording the caller owns.
+  const { error } = await supabase.from("recording_marks").upsert(
+    marks.map((atSeconds) => ({ recording_id: recordingId, at_seconds: atSeconds })),
+    { onConflict: "recording_id,at_seconds", ignoreDuplicates: true },
+  );
+  if (error) {
+    console.error("addMarks failed", error);
+    // Refused by RLS: not the caller's, or deleted for good.
+    return { error: error.code === "42501" ? RECORDING_GONE : "Couldn't save your marks." };
+  }
+  return { data: null };
+}
+
+/** Removes one mark. One that is already gone counts as removed. */
+export async function removeMark(input: unknown): Promise<ActionResult<null>> {
+  const auth = await authorize(removeMarkSchema, input);
+  if (auth.error !== undefined) return { error: auth.error };
+  const { recordingId, atSeconds } = auth.input;
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("recording_marks").delete().eq("recording_id", recordingId).eq("at_seconds", atSeconds);
+  if (error) {
+    console.error("removeMark failed", error);
+    return { error: "Couldn't remove the mark. Try again." };
+  }
   return { data: null };
 }

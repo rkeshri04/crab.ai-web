@@ -180,6 +180,16 @@ export const finalizeRecordingSchema = z.object({
 
 export type FinalizeRecordingInput = z.input<typeof finalizeRecordingSchema>;
 
+/** Marked moments in one request; a longer queue is sent in several. */
+export const MAX_MARKS_PER_REQUEST = 500;
+
+export const addMarksSchema = z.object({
+  recordingId: idSchema,
+  marks: z.array(seconds).min(1, "No marks.").max(MAX_MARKS_PER_REQUEST, "Too many marks."),
+});
+
+export const removeMarkSchema = z.object({ recordingId: idSchema, atSeconds: seconds });
+
 /** Recovery (src/server/actions/recovery.ts). */
 export const MAX_LOCAL_RECORDINGS = 200;
 

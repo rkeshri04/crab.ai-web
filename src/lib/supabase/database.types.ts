@@ -428,6 +428,32 @@ export type Database = {
           },
         ]
       }
+      recording_marks: {
+        Row: {
+          at_seconds: number
+          created_at: string
+          recording_id: string
+        }
+        Insert: {
+          at_seconds: number
+          created_at?: string
+          recording_id: string
+        }
+        Update: {
+          at_seconds?: number
+          created_at?: string
+          recording_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recording_marks_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recording_passages: {
         Row: {
           embedding: string
