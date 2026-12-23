@@ -136,11 +136,31 @@ export async function findFolderId(folderId: string): Promise<string | null> {
   return data?.id ?? null;
 }
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
 export interface RecordingDetail {
   recording: { id: string; title: string; createdAt: string; duration: string; language: string };
   /** Still being read when the page is sent; neither promise rejects. */
   transcript: Promise<string>;
-  messages: Promise<ChatMessage[]>;
+  /** Null when the conversation couldn't be read, which must not look like an empty one. */
+  messages: Promise<ChatMessage[] | null>;
+}
+
+/** The AI conversation of one of the user's recordings ([] without one), or null when it can't be read. Never rejects. */
+export async function loadConversation(supabase: Supabase, recordingId: string, userId: string): Promise<ChatMessage[] | null> {
+  try {
+    const { data, error } = await supabase
+      .from("ai_conversations")
+      .select("messages")
+      .eq("recording_id", recordingId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return parseChatMessages(data?.messages);
+  } catch (error) {
+    console.error("Failed to load AI conversation", recordingId, error);
+    return null;
+  }
 }
 
 /**
@@ -154,31 +174,21 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
   if (!user) return null;
   const supabase = await createClient();
 
-  // A chunk or conversation failure degrades to the placeholder text or an
-  // empty chat instead of failing the whole page, so nothing here may reject.
-  const failed = (what: string, error: unknown) => console.error(`Failed to load ${what}`, recordingId, error);
+  // A chunk or conversation failure degrades to the placeholder text or a
+  // retry in the chat instead of failing the whole page, so nothing here may reject.
+  const failed = (error: unknown) => console.error("Failed to load transcript chunks", recordingId, error);
 
   const transcript = loadChunks(supabase, recordingId)
     .then(({ data, error }) => {
-      if (error) failed("transcript chunks", error);
+      if (error) failed(error);
       return joinTranscript(data ?? []) || NO_TRANSCRIPT;
     })
     .catch((error: unknown) => {
-      failed("transcript chunks", error);
+      failed(error);
       return NO_TRANSCRIPT;
     });
 
-  const messages = Promise.resolve(
-    supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
-  )
-    .then(({ data, error }) => {
-      if (error) failed("AI conversation", error);
-      return parseChatMessages(data?.messages);
-    })
-    .catch((error: unknown) => {
-      failed("AI conversation", error);
-      return [];
-    });
+  const messages = loadConversation(supabase, recordingId, user.id);
 
   const recording = await supabase
     .from("recordings")
@@ -219,24 +229,24 @@ export interface AiContext {
  * caller's or is in Trash. Reads one row of filtered transcript (public.recording_ai,
  * filled when the recording was saved), not every chunk. Recordings without
  * that row (still recording, or too long to filter at save time) fall back to
- * filtering the chunks now.
+ * filtering the chunks now. Throws when any of it can't be read: an answer that
+ * ignores the conversation so far would be wrong without saying so.
  */
 export async function getAiContext(recordingId: string): Promise<AiContext | null> {
   const user = await getCurrentUser();
   if (!user) return null;
   const supabase = await createClient();
 
-  const [recording, cache, conversation] = await Promise.all([
+  const [recording, cache, messages] = await Promise.all([
     supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).is("deleted_at", null).maybeSingle(),
     supabase.from("recording_ai").select("clean_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
-    supabase.from("ai_conversations").select("messages").eq("recording_id", recordingId).eq("user_id", user.id).maybeSingle(),
+    loadConversation(supabase, recordingId, user.id),
   ]);
 
   if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
   if (!recording.data) return null;
   if (cache.error) throw new Error(`Failed to load the AI cache: ${cache.error.message}`);
-  if (conversation.error) console.error("Failed to load AI conversation", recordingId, conversation.error);
-  const messages = parseChatMessages(conversation.data?.messages);
+  if (messages === null) throw new Error("Failed to load the AI conversation");
 
   if (cache.data?.clean_transcript != null) {
     return { transcript: cache.data.clean_transcript, summary: cache.data.summary, messages };

@@ -4,11 +4,20 @@ import "server-only";
 import { after } from "next/server";
 import { quotaMessage } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
-import { appendChunksSchema, finalizeRecordingSchema, moveRecordingSchema, newRecordingSchema } from "@/lib/validation";
+import {
+  appendChunksSchema,
+  finalizeRecordingSchema,
+  idSchema,
+  moveRecordingSchema,
+  newRecordingSchema,
+  type ChatMessage,
+} from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
 import { scanRecording } from "@/server/planner-scan";
+import { loadConversation } from "@/server/queries";
 import { pregenerateSummary } from "@/server/summary";
 import { indexRecording } from "@/server/write-recording-index";
+import { authorize } from "./authorize";
 import { FOLDER_GONE, folderWriteFailed, RECORDING_GONE } from "./folder-errors";
 import { SIGNED_OUT, type ActionResult } from "./result";
 
@@ -56,6 +65,19 @@ export async function createRecording(input: unknown): Promise<ActionResult<{ id
   // The folder can still be deleted or trashed between the lookup and the insert.
   if (error) return folderWriteFailed("createRecording", error, "Couldn't create the recording. Try again.");
   return { data: { id: data.id } };
+}
+
+/**
+ * Reads a recording's AI conversation again after the page couldn't. An action
+ * and not a refresh of the page, which would replace a transcript that did load
+ * with an error if the database is still unreachable.
+ */
+export async function reloadConversation(recordingId: unknown): Promise<ActionResult<ChatMessage[]>> {
+  const auth = await authorize(idSchema, recordingId);
+  if (auth.error !== undefined) return { error: auth.error };
+
+  const messages = await loadConversation(await createClient(), auth.input, auth.user.id);
+  return messages ? { data: messages } : { error: "Couldn't load your conversation." };
 }
 
 /** Files a recording in another folder; null moves it to Home. */

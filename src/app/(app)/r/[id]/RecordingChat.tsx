@@ -2,14 +2,16 @@
 
 import { use, useState } from "react";
 import { AIAssistant } from "@/components/recordings/PastRecording/AIAssistant";
+import { reloadConversation } from "@/server/actions/recordings";
 import { AI_STREAM_ERROR_MARKER, type ChatMessage } from "@/lib/validation";
 
 const IDLE_TIMEOUT_MS = 150_000;
+const LOAD_FAILED = "Couldn't load your conversation.";
 
 interface RecordingChatProps {
   recordingId: string;
-  /** The saved conversation; suspends until it has been read. */
-  messages: Promise<ChatMessage[]>;
+  /** The saved conversation, null if it couldn't be read; suspends until that is known. */
+  messages: Promise<ChatMessage[] | null>;
   /** A question has been sent. */
   onAsk: () => void;
   /** It has been answered, or has failed. */
@@ -20,13 +22,25 @@ interface RecordingChatProps {
 export function RecordingChat({ recordingId, messages, onAsk, onAnswer }: RecordingChatProps) {
   const saved = use(messages);
   const [chatInput, setChatInput] = useState("");
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>(saved);
+  const [chatHistory, setChatHistory] = useState(saved);
+  const [loadError, setLoadError] = useState(saved ? null : LOAD_FAILED);
+  const [reloading, setReloading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  async function reload() {
+    setReloading(true);
+    // The action itself rejects only when the server can't be reached.
+    const { data, error } = await reloadConversation(recordingId).catch(() => ({ data: undefined, error: LOAD_FAILED }));
+    if (data) setChatHistory(data);
+    setLoadError(error ?? null);
+    setReloading(false);
+  }
 
   // Optimistic: the question shows at once, then the reply. The server reads the
   // transcript and history itself and saves the conversation.
   async function handleSend(message: string, action?: "summarize") {
+    if (!chatHistory) return;
     setAiLoading(true);
     onAsk();
     setAiError(null);
@@ -82,7 +96,11 @@ export function RecordingChat({ recordingId, messages, onAsk, onAnswer }: Record
 
   return (
     <AIAssistant
-      chatHistory={chatHistory}
+      chatHistory={chatHistory ?? []}
+      loading={!chatHistory}
+      loadError={loadError}
+      reloading={reloading}
+      onReload={() => void reload()}
       aiLoading={aiLoading}
       aiError={aiError}
       chatInput={chatInput}

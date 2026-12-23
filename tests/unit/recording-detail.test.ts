@@ -4,6 +4,7 @@ const getCurrentUser = vi.fn();
 const loadChunks = vi.fn();
 const conversation = vi.fn();
 const recording = vi.fn();
+const cache = vi.fn();
 
 /** A query builder whose every filter returns itself, answering from `read`. */
 function query(read: () => Promise<unknown>) {
@@ -15,13 +16,15 @@ function query(read: () => Promise<unknown>) {
   };
   return builder;
 }
-const from = vi.fn((table: string) => query(table === "recordings" ? recording : conversation));
+const from = vi.fn((table: string) => query(table === "recordings" ? recording : table === "recording_ai" ? cache : conversation));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from }) }));
 vi.mock("@/server/chunks", () => ({ loadChunks, filterChunks: vi.fn() }));
-const { getRecordingDetail } = await import("@/server/queries");
+vi.mock("next/server", async (original) => ({ ...(await original()), after: vi.fn() }));
+const { getAiContext, getRecordingDetail } = await import("@/server/queries");
+const { reloadConversation } = await import("@/server/actions/recordings");
 
 const ROW = { id: "rec", title: "Cells", created_at: "2026-01-05T10:00:00Z", duration: 90, language: "en" };
 const CHUNKS = { data: [{ chunk_index: 0, transcript: "Cells divide.", start_time: 0, end_time: 5 }], error: null };
@@ -33,6 +36,7 @@ beforeEach(() => {
   recording.mockResolvedValue({ data: ROW, error: null });
   loadChunks.mockResolvedValue(CHUNKS);
   conversation.mockResolvedValue({ data: { messages: MESSAGES }, error: null });
+  cache.mockResolvedValue({ data: { clean_transcript: "cells divide", summary: null }, error: null });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -63,13 +67,50 @@ describe("getRecordingDetail", () => {
     const detail = await getRecordingDetail("rec");
     expect(await detail!.transcript).not.toContain("Cells");
     expect(await detail!.transcript).not.toBe("");
-    expect(await detail!.messages).toEqual([]);
+    // Not [], which would read as a conversation that is empty.
+    expect(await detail!.messages).toBeNull();
     expect(console.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands on an empty conversation when there is none", async () => {
+    conversation.mockResolvedValue({ data: null, error: null });
+    expect(await (await getRecordingDetail("rec"))!.messages).toEqual([]);
   });
 
   it("is null for a recording that isn't there, whatever the other reads do", async () => {
     recording.mockResolvedValue({ data: null, error: null });
     loadChunks.mockRejectedValue(new Error("offline"));
     expect(await getRecordingDetail("rec")).toBeNull();
+  });
+});
+
+describe("getAiContext", () => {
+  it("gives the transcript and the conversation", async () => {
+    expect(await getAiContext("rec")).toEqual({ transcript: "cells divide", summary: null, messages: MESSAGES });
+  });
+
+  it("fails rather than pass off an unread conversation as an empty one", async () => {
+    conversation.mockResolvedValue({ data: null, error: { message: "down" } });
+    await expect(getAiContext("rec")).rejects.toThrow(/conversation/);
+  });
+});
+
+describe("reloadConversation", () => {
+  const ID = "d4000000-0000-4000-8000-000000000004";
+
+  it("reads the conversation", async () => {
+    expect(await reloadConversation(ID)).toEqual({ data: MESSAGES });
+  });
+
+  it("returns an error when it still can't be read", async () => {
+    conversation.mockRejectedValue(new Error("offline"));
+    expect((await reloadConversation(ID)).error).toMatch(/Couldn't load/);
+  });
+
+  it("refuses a bad id and a signed-out caller", async () => {
+    expect((await reloadConversation("x")).error).toBeTruthy();
+    getCurrentUser.mockResolvedValue(null);
+    expect((await reloadConversation(ID)).error).toMatch(/signed out/);
+    expect(from).not.toHaveBeenCalled();
   });
 });

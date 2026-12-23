@@ -44,10 +44,11 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   const saveFailed = AI_STREAM_ERROR_MARKER + "Couldn't save this conversation.";
 
-  // No explicit conflict target: PostgREST upserts on the table's primary key.
+  // Only the new messages are sent: writing back the conversation read above
+  // would erase what another tab has saved since.
   async function save(assistant: string) {
-    const messages: ChatMessage[] = [...context!.messages, { role: "user", message }, { role: "assistant", message: assistant }];
-    const { error } = await supabase.from("ai_conversations").upsert({ recording_id: recordingId, user_id: userId, messages });
+    const messages: ChatMessage[] = [{ role: "user", message }, { role: "assistant", message: assistant }];
+    const { error } = await supabase.rpc("append_ai_messages", { p_recording_id: recordingId, p_messages: messages });
     if (error) console.error("AI chat: failed to save the conversation", error);
     return !error;
   }

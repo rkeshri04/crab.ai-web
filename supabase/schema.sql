@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261215000000_lecture_routing_index.sql
+-- Last synced with: 20261222000100_ai_conversations_key.sql
 -- =============================================================================
 
 
@@ -456,6 +456,35 @@ WITH CHECK (
 CREATE POLICY "Users can delete their own ai conversations"
 ON public.ai_conversations FOR DELETE TO authenticated
 USING (user_id = (SELECT auth.uid()));
+
+-- Adds a question and its answer to a stored conversation. Runs as the caller,
+-- so the policies above decide: another user's recording raises 42501. The row
+-- lock taken by the upsert makes a second save wait for the first and add to its
+-- result.
+create or replace function public.append_ai_messages(p_recording_id uuid, p_messages jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  -- Anything but a list would be added as one malformed message.
+  if p_messages is null or jsonb_typeof(p_messages) <> 'array' then
+    raise exception 'messages must be an array' using errcode = '22023';
+  end if;
+
+  insert into public.ai_conversations as c (recording_id, user_id, messages)
+  values (p_recording_id, v_uid, p_messages)
+  on conflict (recording_id) do update set messages = c.messages || excluded.messages;
+end;
+$$;
+revoke execute on function public.append_ai_messages(uuid, jsonb) from public, anon;
+grant  execute on function public.append_ai_messages(uuid, jsonb) to authenticated;
 
 
 -- -----------------------------------------------------------------------------

@@ -11,8 +11,12 @@ const BOTTOM_SLACK = 40;
 
 interface AIAssistantProps {
   chatHistory: ChatMessage[];
-  /** The page is still loading: the conversation isn't known and nothing can be asked yet. */
+  /** The conversation isn't known (still loading, or it couldn't be read), so nothing can be asked yet. */
   loading?: boolean;
+  /** Why it couldn't be read, shown with a button to try again. */
+  loadError?: string | null;
+  reloading?: boolean;
+  onReload?: () => void;
   aiLoading: boolean;
   aiError: string | null;
   chatInput: string;
@@ -23,6 +27,9 @@ interface AIAssistantProps {
 export function AIAssistant({
   chatHistory,
   loading,
+  loadError,
+  reloading,
+  onReload,
   aiLoading,
   aiError,
   chatInput,
@@ -48,8 +55,16 @@ export function AIAssistant({
     if (!box || !following.current) return;
     // A saved conversation opens at its end; after that the CSS makes it glide.
     box.scrollTo({ top: box.scrollHeight, behavior: opened.current ? "auto" : "instant" });
-    opened.current = true;
+    opened.current = !loading;
   });
+
+  // "Try again" goes once it has worked; its focus moves on to the text box.
+  const retried = useRef(false);
+  useLayoutEffect(() => {
+    if (loading || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) input.current?.focus({ preventScroll: true });
+  }, [loading]);
 
   // The box grows with the text, up to its maximum height.
   useLayoutEffect(() => {
@@ -81,10 +96,27 @@ export function AIAssistant({
           lastTop.current = scrollTop;
         }}
       >
-        <div className="space-y-4">
+        <div className={cn("space-y-4", loadError && "h-full")}>
           {!loading && chatHistory.length === 0 && (
             <div className="text-muted-foreground text-center">
               No conversation yet. Ask a question!
+            </div>
+          )}
+
+          {loadError && (
+            <div role="alert" className="flex min-h-full flex-col items-center justify-center gap-3 text-center text-sm text-destructive">
+              {loadError}
+              <Button
+                variant="outline"
+                size="sm"
+                busy={reloading}
+                onClick={() => {
+                  retried.current = true;
+                  onReload?.();
+                }}
+              >
+                Try again
+              </Button>
             </div>
           )}
 

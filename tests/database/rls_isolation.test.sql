@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(447);
+select plan(457);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -108,6 +108,30 @@ select lives_ok($$ select public.finalize_recording('10000000-0000-0000-0000-000
                 'finalize is idempotent on retry');
 select is(public.filter_inappropriate_words('Well DARN it a.b axb'), 'Well it axb',
           'filter removes whole words case-insensitively and escapes regex characters');
+
+-- append_ai_messages
+select col_is_pk('public', 'ai_conversations', 'recording_id', 'a recording has one conversation');
+select lives_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000a', '[{"role":"user","message":"q1"},{"role":"assistant","message":"a1"}]') $$,
+                'owner can add to own conversation');
+select lives_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000a', '[{"role":"user","message":"q2"}]') $$,
+                'and add to it again');
+select is((select jsonb_path_query_array(messages, '$[*].message') from public.ai_conversations where recording_id = '10000000-0000-0000-0000-00000000000a'),
+          '["q1", "a1", "q2"]'::jsonb, 'new messages go after the stored ones');
+select throws_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000a', '{"role":"user"}') $$,
+                 '22023', null, 'only a list of messages can be added');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select throws_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000a', '[{"role":"user","message":"x"}]') $$,
+                 '42501', null, 'B cannot add to A conversation');
+select lives_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000b', '[{"role":"user","message":"b1"}]') $$,
+                'the first messages start the conversation');
+select is((select messages from public.ai_conversations where recording_id = '10000000-0000-0000-0000-00000000000b'),
+          '[{"role": "user", "message": "b1"}]'::jsonb, 'with just those messages');
+select set_config('request.jwt.claims', '', true);
+select throws_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000b', '[]') $$, '42501', null, 'a caller without a user cannot');
+set local role anon;
+select throws_ok($$ select public.append_ai_messages('10000000-0000-0000-0000-00000000000b', '[]') $$, '42501', null, 'nor can anon');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
 
 -- ---------------------------------------------------------------------------
 -- recording_ai: filtered transcript + cached summary

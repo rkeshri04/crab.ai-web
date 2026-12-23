@@ -38,7 +38,7 @@ export type Database = {
           {
             foreignKeyName: "ai_conversations_recording_id_fkey"
             columns: ["recording_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "recordings"
             referencedColumns: ["id"]
           },
@@ -562,6 +562,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      append_ai_messages: {
+        Args: { p_messages: Json; p_recording_id: string }
+        Returns: undefined
+      }
       claim_chat_answer: { Args: { p_chat_id: string }; Returns: string }
       claim_planner_scan: { Args: { p_recording_id: string }; Returns: undefined }
       consume_quota: { Args: { p_metric: string }; Returns: undefined }

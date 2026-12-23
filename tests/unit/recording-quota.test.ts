@@ -5,8 +5,7 @@ const getAiContext = vi.fn();
 const rpc = vi.fn();
 const maybeSingle = vi.fn();
 const single = vi.fn();
-const upsert = vi.fn();
-const query = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), insert: vi.fn(), upsert, maybeSingle, single };
+const query = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), insert: vi.fn(), maybeSingle, single };
 const supabase = { rpc, from: () => query };
 
 vi.mock("server-only", () => ({}));
@@ -23,6 +22,7 @@ const RECORDING = "d4000000-0000-4000-8000-000000000004";
 
 const model = vi.fn<typeof fetch>();
 const counted = () => rpc.mock.calls.filter(([name]) => name === "consume_quota").map(([, args]) => args.p_metric);
+const saved = () => rpc.mock.calls.filter(([name]) => name === "append_ai_messages").map(([, args]) => args);
 const refuse = (error: object) => rpc.mockImplementation(async (name: string) => ({ data: null, error: name === "consume_quota" ? error : null }));
 
 function ask(body: object = { recordingId: RECORDING, message: "What is ATP?" }) {
@@ -41,7 +41,6 @@ beforeEach(() => {
   getAiContext.mockResolvedValue({ transcript: "atp is energy", summary: null, messages: [] });
   rpc.mockResolvedValue({ data: null, error: null });
   for (const method of [query.select, query.eq, query.is, query.insert]) method.mockReturnValue(query);
-  upsert.mockResolvedValue({ error: null });
   model.mockImplementation(async () => new Response("An answer."));
 });
 afterEach(() => {
@@ -74,7 +73,7 @@ describe("POST /api/ai/chat limits", () => {
     expect(res.status).toBe(status);
     expect((await res.json()).error).toMatch(message);
     expect(model).not.toHaveBeenCalled();
-    expect(upsert).not.toHaveBeenCalled();
+    expect(saved()).toEqual([]);
   });
 
   it("gives a stored summary for free", async () => {
@@ -93,6 +92,42 @@ describe("POST /api/ai/chat limits", () => {
     getAiContext.mockResolvedValue(null);
     expect((await ask()).status).toBe(404);
     expect(counted()).toEqual([]);
+  });
+});
+
+describe("POST /api/ai/chat saving", () => {
+  const earlier = [
+    { role: "user", message: "What is a cell?" },
+    { role: "assistant", message: "A cell is small." },
+  ];
+
+  it("adds only the new messages, but shows the model the earlier ones", async () => {
+    getAiContext.mockResolvedValue({ transcript: "atp is energy", summary: null, messages: earlier });
+    expect(await (await ask()).text()).toBe("An answer.");
+    expect(JSON.parse(model.mock.calls[0][1]?.body as string).history).toEqual(earlier);
+    expect(saved()).toEqual([
+      {
+        p_recording_id: RECORDING,
+        p_messages: [
+          { role: "user", message: "What is ATP?" },
+          { role: "assistant", message: "An answer." },
+        ],
+      },
+    ]);
+  });
+
+  it("says so when the answer couldn't be saved", async () => {
+    rpc.mockImplementation(async (name: string) => ({ data: null, error: name === "append_ai_messages" ? { code: "XX000" } : null }));
+    expect(await (await ask()).text()).toBe("An answer.\u001eCouldn't save this conversation.");
+  });
+
+  it("neither counts, asks nor saves when the conversation can't be read", async () => {
+    getAiContext.mockRejectedValue(new Error("Failed to load the AI conversation"));
+    const res = await ask();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/Try again/);
+    expect(model).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
