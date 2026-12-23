@@ -55,7 +55,7 @@ beforeEach(() => {
   tables = {
     // Wednesday evening in New York, already Thursday in Tokyo.
     recordings: { data: { id: RECORDING, created_at: "2026-10-07T23:00:00+00:00", folder_id: FOLDER }, error: null },
-    recording_ai: { data: { clean_transcript: TEXT }, error: null },
+    recording_ai: { data: { timed_transcript: `[0:00] ${TEXT.replace(". ", ". [0:31] ")}` }, error: null },
     planner_items: { data: [], error: null },
     folders: { data: [{ id: FOLDER, name: "Biology" }], error: null },
   };
@@ -125,7 +125,7 @@ describe("scanRecording", () => {
   });
 
   it("marks a lecture without text as checked, without asking the model", async () => {
-    tables.recording_ai.data = { clean_transcript: "  " };
+    tables.recording_ai.data = { timed_transcript: "[0:00]" };
     expect(await scan()).toBeNull();
     expect(model).not.toHaveBeenCalled();
     expect(finished()[0]).toMatchObject({ p_items: [] });

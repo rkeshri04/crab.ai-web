@@ -1,4 +1,4 @@
--- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner, lecture routing index, marked moments and settings (also account deletion) tests.
+-- Cross-user isolation, Step 1 hardening, nested folder, Trash, Chat, usage limit, Planner, lecture routing index, marked moments, timed transcript and settings (also account deletion) tests.
 -- Run with: supabase test db   (needs `supabase start`, which needs Docker)
 --
 -- Mirrors the plain-SQL suite that was run against the migrations during
@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(477);
+select plan(499);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -136,13 +136,13 @@ select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-0000000
 -- ---------------------------------------------------------------------------
 -- recording_ai: filtered transcript + cached summary
 -- ---------------------------------------------------------------------------
-select is((select clean_transcript from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'),
-          'A private transcript more',
-          'finalize stores the filtered transcript (chunks joined, whitespace collapsed)');
-select throws_ok($$ insert into public.recording_ai (recording_id, clean_transcript)
+select is((select timed_transcript from public.recording_ai where recording_id = '10000000-0000-0000-0000-00000000000a'),
+          '[0:00] A private transcript [0:30] more',
+          'finalize stores the filtered transcript with its times');
+select throws_ok($$ insert into public.recording_ai (recording_id, timed_transcript)
                     values ('10000000-0000-0000-0000-00000000000a', 'unfiltered') $$,
                  '42501', null, 'users cannot write recording_ai directly (no filter bypass)');
-select throws_ok($$ update public.recording_ai set clean_transcript = 'unfiltered' $$,
+select throws_ok($$ update public.recording_ai set timed_transcript = 'unfiltered' $$,
                  '42501', null, 'users cannot update recording_ai directly');
 select lives_ok($$ select public.save_recording_summary('10000000-0000-0000-0000-00000000000a', 'S') $$,
                 'owner can cache a summary');
@@ -562,7 +562,7 @@ insert into public.recordings (id, user_id, title, folder_id, status, created_at
 insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time) values
   ('e2000000-0000-0000-0000-000000000002', 0, 'live darn words', 0, 5),
   ('e2000000-0000-0000-0000-000000000003', 0, 'raw text', 0, 5);
-insert into public.recording_ai (recording_id, clean_transcript, summary) values
+insert into public.recording_ai (recording_id, timed_transcript, summary) values
   ('e2000000-0000-0000-0000-000000000001', 'abcdefghij', 'Sum'),
   ('e2000000-0000-0000-0000-000000000004', 'binned text', null);
 
@@ -1403,7 +1403,7 @@ insert into public.recordings (id, user_id, title, status) values
   ('76000000-0000-0000-0000-000000000004', 'bbbbbbbb-0000-0000-0000-000000000002', 'B economics', 'ready'),
   ('76000000-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'Economics', 'ready'),
   ('76000000-0000-0000-0000-000000000006', 'aaaaaaaa-0000-0000-0000-000000000001', 'Short', 'ready');
-insert into public.recording_ai (recording_id, clean_transcript) values
+insert into public.recording_ai (recording_id, timed_transcript) values
   ('76000000-0000-0000-0000-000000000001', 'genes'),
   ('76000000-0000-0000-0000-000000000002', 'binned'),
   ('76000000-0000-0000-0000-000000000003', null),
@@ -1602,7 +1602,7 @@ insert into public.chunks (recording_id, chunk_index, transcript, start_time, en
   ('4b200000-0000-0000-0000-000000000001', 0, 'k filed', 0, 5),
   ('4b200000-0000-0000-0000-000000000002', 0, 'k binned', 0, 5),
   ('4c200000-0000-0000-0000-000000000001', 0, 'l words', 0, 5);
-insert into public.recording_ai (recording_id, clean_transcript) values
+insert into public.recording_ai (recording_id, timed_transcript) values
   ('4b200000-0000-0000-0000-000000000001', 'k filed'),
   ('4c200000-0000-0000-0000-000000000001', 'l words');
 insert into public.recording_passages (recording_id, user_id, seq, start, embedding) values
@@ -1760,6 +1760,113 @@ select public.delete_forever('4d200000-0000-0000-0000-000000000002');
 reset role;
 select is_empty($$ select 1 from public.recording_marks where recording_id = '4d200000-0000-0000-0000-000000000002' $$,
                 'deleting a recording for good removes its marks');
+
+-- ---------------------------------------------------------------------------
+-- The timed transcript
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email) values
+  ('5a5a5a5a-0000-0000-0000-000000000105', 'p@x.test'),
+  ('5b5b5b5b-0000-0000-0000-000000000106', 'q@x.test');
+insert into public.recordings (id, user_id, title, status)
+select ('5a200000-0000-0000-0000-00000000000' || n)::uuid, '5a5a5a5a-0000-0000-0000-000000000105', 'P lecture ' || n, 'recording'
+from generate_series(1, 6) n;
+
+select ok(not has_function_privilege('authenticated', 'private.timed_transcript(uuid)', 'execute')
+          and not has_function_privilege('anon', 'private.timed_transcript(uuid)', 'execute'),
+          'no API role can call timed_transcript, which checks no ownership');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"5a5a5a5a-0000-0000-0000-000000000105","role":"authenticated"}', true);
+
+-- The cases of transcriptParagraphs() in tests/unit/recording.test.ts.
+select public.finalize_recording('5a200000-0000-0000-0000-000000000001', 3730,
+  '[{"chunk_index":0,"transcript":" a ","start_time":2,"end_time":9},
+    {"chunk_index":1,"transcript":"b","start_time":10,"end_time":31},
+    {"chunk_index":2,"transcript":"c","start_time":32,"end_time":40},
+    {"chunk_index":3,"transcript":"d","start_time":3725,"end_time":3730}]');
+select is((select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000001'),
+          '[0:02] a b [0:32] c [62:05] d', 'each paragraph starts with its time, in minutes past the hour too');
+-- The cases of withoutTimes() in the same file.
+select results_eq(
+  $$ select private.without_times(x) from unnest(array[
+       '[0:02] a b [0:32] c [62:05] d', '[0:00] well it [0:31] [1:01] end [1:31]', '[:00] a [69:] b',
+       '[0:00] see [1] at 12:30 [sic]', '[0:00]', null]) with ordinality as t(x, n) order by n $$,
+  $$ values ('a b c d'::text), ('well it end'), ('a b'), ('see [1] at 12:30 [sic]'), (''), (null) $$,
+  'without_times gives the plain text');
+select public.finalize_recording('5a200000-0000-0000-0000-000000000002', 20,
+  '[{"chunk_index":0,"transcript":null,"start_time":0,"end_time":5},
+    {"chunk_index":1,"transcript":" ","start_time":5,"end_time":8},
+    {"chunk_index":2,"transcript":"\u3000\n","start_time":8,"end_time":12},
+    {"chunk_index":3,"transcript":"\u00a0a","start_time":12,"end_time":20}]');
+select is((select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000002'),
+          '[0:12] a', 'a blank chunk doesn''t time a paragraph');
+select public.finalize_recording('5a200000-0000-0000-0000-000000000003', 5,
+  '[{"chunk_index":0,"transcript":"","start_time":0,"end_time":5}]');
+select is((select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000003'), null,
+          'a recording without speech has no timed transcript');
+
+select public.finalize_recording('5a200000-0000-0000-0000-000000000004', 70,
+  '[{"chunk_index":1,"transcript":"DARN","start_time":31,"end_time":60},
+    {"chunk_index":2,"transcript":"end","start_time":61,"end_time":70},
+    {"chunk_index":0,"transcript":"well darn it","start_time":0,"end_time":30}]');
+select is((select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000004'),
+          '[0:00] well it [0:31] [1:01] end', 'words are filtered, chunks are in order and the times stay');
+
+-- Saving again
+select public.save_recording_summary('5a200000-0000-0000-0000-000000000004', 'Sum');
+select public.finalize_recording('5a200000-0000-0000-0000-000000000004', 70,
+  '[{"chunk_index":1,"transcript":"changed","start_time":31,"end_time":60}]');
+select is((select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000004'),
+          '[0:00] well it [0:31] changed [1:01] end', 'saving again rebuilds it');
+select throws_ok($$ update public.recording_ai set timed_transcript = 'unfiltered' $$,
+                 '42501', null, 'users cannot write it');
+
+-- The length limit: 5 chunks of 199,998 with the 4 spaces between them are 999,994
+-- characters, which 5 times take past 1,000,000.
+select public.finalize_recording('5a200000-0000-0000-0000-000000000005', 300,
+  (select jsonb_agg(jsonb_build_object('chunk_index', n, 'transcript', repeat('x', 199998), 'start_time', n * 30, 'end_time', n * 30 + 30))
+   from generate_series(0, 4) n));
+select results_eq(
+  $$ select timed_transcript from public.recording_ai where recording_id = '5a200000-0000-0000-0000-000000000005' $$,
+  $$ values (null::text) $$,
+  'a transcript that is too long to filter with its times is not stored');
+
+-- Sizes
+select is((public.get_chat_sources('{}', array['5a200000-0000-0000-0000-000000000001']::uuid[]) -> 'recordings' -> 0)::jsonb
+            - array['id', 'title', 'path', 'created_at', 'duration', 'language', 'status', 'summary_chars'],
+          '{"chars":29}'::jsonb, 'the size counts the times');
+select is((public.get_chat_sources('{}', array['5a200000-0000-0000-0000-000000000005']::uuid[]) -> 'recordings' -> 0 ->> 'chars')::int,
+          999990, 'without a stored transcript, it is that of the chunks');
+
+-- Text
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","head":100,"timed":true}]')::jsonb,
+          '[{"id":"5a200000-0000-0000-0000-000000000001","head":"[0:02] a b [0:32] c [62:05] d","tail":"","cut":false}]'::jsonb,
+          'times come when asked for');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","head":10,"tail":9,"timed":true}]')::jsonb,
+          '[{"id":"5a200000-0000-0000-0000-000000000001","head":"[0:02] a b","tail":"[62:05] d","cut":true}]'::jsonb,
+          'and are cut as the plain text is');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","head":100}]') -> 0 ->> 'head', 'a b c d',
+          'a request that doesn''t ask gets none');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","head":100,"timed":false}]') -> 0 ->> 'head', 'a b c d',
+          'nor does one that refuses them');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000005","head":3,"tail":2,"timed":true}]') -> 0 ->> 'head', 'xxx',
+          'a recording too long to have times gives plain text');
+select lives_ok($$ insert into public.chunks (recording_id, chunk_index, transcript, start_time, end_time)
+                   values ('5a200000-0000-0000-0000-000000000006', 0, 'live darn words', 0, 5) $$, 'a recording is still running');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000006","head":100,"timed":true}]') -> 0 ->> 'head', 'live words',
+          'so does an unsaved one, filtered');
+select public.save_recording_summary('5a200000-0000-0000-0000-000000000001', 'Sum');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","summary":true,"timed":true}]') -> 0 ->> 'head', 'Sum',
+          'a summary has no times');
+
+-- another user
+select set_config('request.jwt.claims', '{"sub":"5b5b5b5b-0000-0000-0000-000000000106","role":"authenticated"}', true);
+select is_empty($$ select timed_transcript from public.recording_ai $$, 'Q cannot read P''s timed transcripts');
+select is(public.get_chat_texts('[{"id":"5a200000-0000-0000-0000-000000000001","head":100,"timed":true}]')::jsonb, '[]'::jsonb,
+          'nor ask for their text');
+select throws_ok($$ select public.finalize_recording('5a200000-0000-0000-0000-000000000001', 1, '[]') $$, 'P0002', null,
+                 'nor have them rebuilt');
+reset role;
 
 select * from finish();
 rollback;

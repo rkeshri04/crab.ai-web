@@ -3,7 +3,7 @@ import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThr
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData, type ProfileSettings } from "@/lib/dashboard";
 import { PLANNER_ITEM_COLUMNS, PLANNER_LECTURE, toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
-import { transcriptParagraphs, type TranscriptParagraph } from "@/lib/transcript";
+import { transcriptParagraphs, withoutTimes, type TranscriptParagraph } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
@@ -274,7 +274,7 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
 
   const [recording, cache, messages] = await Promise.all([
     supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).is("deleted_at", null).maybeSingle(),
-    supabase.from("recording_ai").select("clean_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
+    supabase.from("recording_ai").select("timed_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
     loadConversation(supabase, recordingId, user.id),
   ]);
 
@@ -283,8 +283,8 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
   if (cache.error) throw new Error(`Failed to load the AI cache: ${cache.error.message}`);
   if (messages === null) throw new Error("Failed to load the AI conversation");
 
-  if (cache.data?.clean_transcript != null) {
-    return { transcript: cache.data.clean_transcript, summary: cache.data.summary, messages };
+  if (cache.data?.timed_transcript != null) {
+    return { transcript: withoutTimes(cache.data.timed_transcript), summary: cache.data.summary, messages };
   }
 
   const filtered = await filterChunks(supabase, recordingId);

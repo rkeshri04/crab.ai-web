@@ -42,7 +42,7 @@ export const chatSourcesSchema = z.object({
       created_at: z.string(),
       duration: z.number(),
       language: z.string(),
-      /** Length of the transcript. */
+      /** Length of the transcript with its times, so slightly more than its plain text. */
       chars: z.number().int(),
       /** Length of the cached summary; 0 when there is none. */
       summary_chars: z.number().int(),

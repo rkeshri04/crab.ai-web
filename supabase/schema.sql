@@ -7,7 +7,7 @@
 -- without adding a matching migration. It was checked to produce the same
 -- schema as the migrations.
 --
--- Last synced with: 20261222000200_recording_marks.sql
+-- Last synced with: 20261223000000_timed_transcript.sql
 -- =============================================================================
 
 
@@ -1111,21 +1111,22 @@ GRANT  EXECUTE ON FUNCTION public.filter_inappropriate_words(text) TO authentica
 
 
 -- -----------------------------------------------------------------------------
--- recording_ai: filtered transcript + cached summary (read-only for users)
+-- recording_ai: filtered, timed transcript + cached summary (read-only for users)
 -- Written only by finalize_recording() and save_recording_summary().
 -- Defined after finalize_recording(); plpgsql resolves the helper at call time.
 -- -----------------------------------------------------------------------------
 CREATE TABLE public.recording_ai (
   recording_id uuid PRIMARY KEY REFERENCES public.recordings(id) ON DELETE CASCADE,
-  -- The transcript (chunks joined in order) with inappropriate words removed.
-  -- NULL when there is no transcript text yet, or it is too long to filter.
-  clean_transcript text,
   summary text,
   summary_updated_at timestamptz,
   -- When the passages of recording_passages were saved. Set by
   -- save_recording_index(), cleared when the recording is saved again. A
   -- lecture may have no passages, so only this says it was indexed.
   indexed_at timestamptz,
+  -- The transcript with inappropriate words removed and the time of each
+  -- paragraph; private.without_times() gives the plain text. NULL when there is
+  -- no transcript text yet, or it is too long to filter.
+  timed_transcript text,
   CONSTRAINT recording_ai_summary_length CHECK (summary IS NULL OR char_length(summary) <= 100000)
 );
 
@@ -1139,9 +1140,72 @@ USING (EXISTS (SELECT 1 FROM public.recordings r
                WHERE r.id = recording_ai.recording_id AND r.user_id = (SELECT auth.uid())));
 
 
--- Rebuilds the caller's clean transcript from the chunks and drops the old
--- summary and index (they were made from the old text). SECURITY DEFINER because users
--- can't write recording_ai; it checks ownership itself.
+-- The filtered transcript of a recording with the time of each paragraph:
+--   [0:00] Today we look at the cell membrane. [0:31] It is made of ...
+-- Paragraphs, trimming and times must match transcriptParagraphs() and
+-- formatDuration() in the app, so that a cited time is one the user can see.
+-- NULL without any speech, or when it is too long to filter. Checks no
+-- ownership, so no API role can call it.
+CREATE OR REPLACE FUNCTION private.timed_transcript(p_recording_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  c_paragraph_seconds CONSTANT int := 30;
+  c_filter_limit CONSTANT int := 1000000; -- filter_inappropriate_words()
+  -- What trim() removes in JavaScript; btrim() alone removes only spaces.
+  c_blank CONSTANT text := E' \t\n\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+  v_chunk record;
+  v_paragraph_start bigint; -- so that no two integer times overflow when subtracted
+  v_parts text[] := '{}';
+  v_text text;
+BEGIN
+  FOR v_chunk IN
+    SELECT c.start_time, btrim(c.transcript, c_blank) AS text
+    FROM public.chunks c
+    WHERE c.recording_id = p_recording_id AND btrim(c.transcript, c_blank) <> ''
+    ORDER BY c.chunk_index
+  LOOP
+    IF v_paragraph_start IS NULL OR v_chunk.start_time - v_paragraph_start >= c_paragraph_seconds THEN
+      v_paragraph_start := v_chunk.start_time;
+      v_parts := v_parts || format('[%s:%s]', v_chunk.start_time / 60, lpad((v_chunk.start_time % 60)::text, 2, '0'));
+    END IF;
+    v_parts := v_parts || v_chunk.text;
+  END LOOP;
+
+  -- The filter turns paragraph breaks into spaces, so the times go in before it.
+  v_text := array_to_string(v_parts, ' ');
+  IF v_text = '' OR char_length(v_text) > c_filter_limit THEN
+    RETURN NULL;
+  END IF;
+  RETURN public.filter_inappropriate_words(v_text);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION private.timed_transcript(uuid) FROM PUBLIC, anon, authenticated;
+
+
+-- A timed transcript as plain text. Must remove what withoutTimes() in the app
+-- does. The digits are optional because the word filter also runs over the times:
+-- a listed number turns [69:00] into [:00].
+CREATE OR REPLACE FUNCTION private.without_times(p_text text)
+RETURNS text
+LANGUAGE SQL
+IMMUTABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT btrim(regexp_replace(p_text, '\[\d*:\d*\] ?', '', 'g'));
+$$;
+REVOKE EXECUTE ON FUNCTION private.without_times(text) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION private.without_times(text) TO AUTHENTICATED;
+
+
+-- Rebuilds the caller's filtered transcript from the chunks and drops
+-- the old summary and index (they were made from the old text). SECURITY DEFINER
+-- because users can't write recording_ai; it checks ownership itself.
 CREATE OR REPLACE FUNCTION private.refresh_recording_ai(p_recording_id uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -1150,8 +1214,6 @@ SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := (SELECT auth.uid());
-  v_text text;
-  v_clean text;
 BEGIN
   IF v_uid IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.recordings WHERE id = p_recording_id AND user_id = v_uid
@@ -1159,21 +1221,10 @@ BEGIN
     RAISE EXCEPTION 'recording not found' USING ERRCODE = 'P0002';
   END IF;
 
-  SELECT btrim(string_agg(COALESCE(c.transcript, ''), E'\n\n' ORDER BY c.chunk_index))
-  INTO v_text
-  FROM public.chunks c
-  WHERE c.recording_id = p_recording_id;
-
-  IF v_text IS NULL OR v_text = '' OR char_length(v_text) > 1000000 THEN
-    v_clean := NULL;
-  ELSE
-    v_clean := public.filter_inappropriate_words(v_text);
-  END IF;
-
-  INSERT INTO public.recording_ai (recording_id, clean_transcript)
-  VALUES (p_recording_id, v_clean)
+  INSERT INTO public.recording_ai (recording_id, timed_transcript)
+  VALUES (p_recording_id, private.timed_transcript(p_recording_id))
   ON CONFLICT (recording_id) DO UPDATE
-    SET clean_transcript = EXCLUDED.clean_transcript,
+    SET timed_transcript = EXCLUDED.timed_transcript,
         summary = NULL,
         summary_updated_at = NULL,
         indexed_at = NULL;
@@ -1186,7 +1237,7 @@ GRANT  EXECUTE ON FUNCTION private.refresh_recording_ai(uuid) TO authenticated;
 
 
 -- Stores a generated summary for the caller's own recording. Does nothing for
--- anyone else's recording or one without a clean transcript.
+-- anyone else's recording or one without a filtered transcript.
 CREATE OR REPLACE FUNCTION public.save_recording_summary(p_recording_id uuid, p_summary text)
 RETURNS void
 LANGUAGE plpgsql
@@ -1206,7 +1257,7 @@ BEGIN
   WHERE ra.recording_id = p_recording_id
     AND r.id = ra.recording_id
     AND r.user_id = v_uid
-    AND ra.clean_transcript IS NOT NULL;
+    AND ra.timed_transcript IS NOT NULL;
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION public.save_recording_summary(uuid, text) FROM PUBLIC, anon;
@@ -1520,7 +1571,7 @@ grant execute on function public.finish_chat_answer(uuid, uuid, text, text, json
 --   { "total": how many are covered,
 --     "recordings": the 500 newest, newest first: [{ id, title, path (folder
 --       names from the top; [] = Home), created_at, duration, language, status,
---       chars (transcript length), summary_chars }] }
+--       chars (transcript length, with its times), summary_chars }] }
 create or replace function public.get_chat_sources(
   p_folder_ids uuid[] default '{}',
   p_recording_ids uuid[] default '{}'
@@ -1580,10 +1631,12 @@ begin
           'duration', coalesce(l.duration, 0),
           'language', l.language,
           'status', l.status,
+          -- The stored length counts the times, 2 to 3% more than the plain text:
+          -- taking them out of up to 500 transcripts just to count would be slow.
           -- Without a stored transcript (still recording, or too long to filter
           -- when saved) the chunks give the length.
           'chars', coalesce(
-            char_length(a.clean_transcript),
+            char_length(a.timed_transcript),
             (select sum(char_length(c.transcript)) from public.chunks c where c.recording_id = l.id),
             0),
           'summary_chars', coalesce(char_length(a.summary), 0)
@@ -1600,6 +1653,8 @@ end $$;
 -- The chosen text. p_requests: at most 500 of
 --   { "id": recording, "head": characters from the start, "tail": from the end }
 --   { "id": recording, "summary": true }
+-- With "timed": true the first kind keeps the times of its paragraphs. A
+-- recording that isn't saved yet, or is too long to filter, has none to keep.
 -- Returns [{ id, head, tail, cut }]. A transcript that fits in head + tail comes
 -- whole in head (cut false, tail ""). A summary comes in head. Recordings that
 -- aren't the caller's or are in Trash are left out. Everything returned has been
@@ -1636,10 +1691,13 @@ begin
            q.id,
            least(greatest(coalesce(q.head, 0), 0), c_filter_limit - c_margin) as head,
            least(greatest(coalesce(q.tail, 0), 0), c_filter_limit - c_margin) as tail,
-           coalesce(q.summary, false) as summary
-    from jsonb_to_recordset(p_requests) as q(id uuid, head int, tail int, summary boolean)
+           coalesce(q.summary, false) as summary,
+           coalesce(q.timed, false) as timed
+    from jsonb_to_recordset(p_requests) as q(id uuid, head int, tail int, summary boolean, timed boolean)
   loop
-    select a.clean_transcript, a.summary into v_clean, v_summary
+    select case when v_request.timed then a.timed_transcript else private.without_times(a.timed_transcript) end,
+           a.summary
+    into v_clean, v_summary
     from public.recordings r
     left join public.recording_ai a on a.recording_id = r.id
     where r.id = v_request.id and r.user_id = v_uid and r.deleted_at is null;
@@ -1696,7 +1754,7 @@ create table public.recording_passages (
   -- no join, and so an account deletion reaches the rows directly.
   user_id uuid not null references auth.users(id) on delete cascade,
   seq int not null,
-  -- Where the passage begins in the recording's clean transcript, in characters.
+  -- Where the passage begins in the recording's filtered transcript without its times, in characters.
   start int not null,
   embedding extensions.halfvec(1024) not null,
   primary key (recording_id, seq),
@@ -1766,7 +1824,7 @@ begin
   from public.recordings r
   join public.recording_ai a on a.recording_id = r.id
   where r.id = p_recording_id and r.user_id = v_uid and r.deleted_at is null
-    and a.clean_transcript is not null
+    and a.timed_transcript is not null
   for update of r;
   if not found then
     raise exception 'recording not found' using errcode = 'P0002';

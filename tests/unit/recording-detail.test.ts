@@ -40,7 +40,7 @@ beforeEach(() => {
   loadChunks.mockResolvedValue(CHUNKS);
   loadMarks.mockResolvedValue({ data: [3, 40], error: null });
   conversation.mockResolvedValue({ data: { messages: MESSAGES }, error: null });
-  cache.mockResolvedValue({ data: { clean_transcript: "cells divide", summary: null }, error: null });
+  cache.mockResolvedValue({ data: { timed_transcript: "[0:00] cells [0:31] divide", summary: null }, error: null });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {

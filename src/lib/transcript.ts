@@ -45,3 +45,12 @@ export function joinTranscript(chunks: { transcript: string | null; start_time: 
     .map((p) => p.text)
     .join("\n\n");
 }
+
+/**
+ * The stored transcript (recording_ai.timed_transcript) as plain text. Must
+ * remove what private.without_times() does. The digits are optional because the
+ * word filter also runs over the times: a listed number turns [69:00] into [:00].
+ */
+export function withoutTimes(timed: string): string {
+  return timed.replace(/\[\d*:\d*\] ?/g, "").trim();
+}

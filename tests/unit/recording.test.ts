@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createChunkSync, MAX_BATCH_CHARS, MAX_BATCH_CHUNKS, toBatches, type ChunkStore } from "@/lib/recording/chunkSync";
 import { createTranscriptBuffer } from "@/lib/recording/transcriptBuffer";
-import { joinTranscript, marksByParagraph, transcriptParagraphs } from "@/lib/transcript";
+import { joinTranscript, marksByParagraph, transcriptParagraphs, withoutTimes } from "@/lib/transcript";
 import type { FinalChunk } from "@/lib/validation";
 
 const chunk = (index: number, transcript = `t${index}`): FinalChunk => ({ chunk_index: index, transcript, start_time: index, end_time: index + 1 });
@@ -142,6 +142,7 @@ describe("joinTranscript", () => {
   });
 });
 
+// private.timed_transcript() must group the same way: rls_isolation.test.sql has these cases too.
 describe("transcriptParagraphs", () => {
   const row = (start_time: number, transcript: string | null) => ({ start_time, transcript });
 
@@ -155,6 +156,18 @@ describe("transcriptParagraphs", () => {
 
   it("doesn't time a paragraph by a blank chunk", () => {
     expect(transcriptParagraphs([row(0, null), row(5, " "), row(12, "a")])).toEqual([{ startTime: 12, text: "a" }]);
+    expect(transcriptParagraphs([row(0, "\u3000\n"), row(12, "\u00a0a")])).toEqual([{ startTime: 12, text: "a" }]);
     expect(transcriptParagraphs([row(0, "")])).toEqual([]);
   });
+});
+
+// private.without_times() must do the same: rls_isolation.test.sql has these cases too.
+describe("withoutTimes", () => {
+  it.each([
+    ["[0:02] a b [0:32] c [62:05] d", "a b c d"],
+    ["[0:00] well it [0:31] [1:01] end [1:31]", "well it end"],
+    ["[:00] a [69:] b", "a b"],
+    ["[0:00] see [1] at 12:30 [sic]", "see [1] at 12:30 [sic]"],
+    ["[0:00]", ""],
+  ])("takes the times out of %j", (timed, plain) => expect(withoutTimes(timed)).toBe(plain));
 });

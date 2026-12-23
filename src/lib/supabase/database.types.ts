@@ -398,25 +398,25 @@ export type Database = {
       }
       recording_ai: {
         Row: {
-          clean_transcript: string | null
           indexed_at: string | null
           recording_id: string
           summary: string | null
           summary_updated_at: string | null
+          timed_transcript: string | null
         }
         Insert: {
-          clean_transcript?: string | null
           indexed_at?: string | null
           recording_id: string
           summary?: string | null
           summary_updated_at?: string | null
+          timed_transcript?: string | null
         }
         Update: {
-          clean_transcript?: string | null
           indexed_at?: string | null
           recording_id?: string
           summary?: string | null
           summary_updated_at?: string | null
+          timed_transcript?: string | null
         }
         Relationships: [
           {

@@ -4,6 +4,7 @@ import { localDate } from "@/lib/planner/dates";
 import { matchScan, proposalSource, toExistingItems, upcomingItems, type PlannerRow } from "@/lib/planner/match";
 import { scanTranscript } from "@/lib/planner/scan";
 import type { createClient } from "@/lib/supabase/server";
+import { withoutTimes } from "@/lib/transcript";
 import { RECORDING_GONE } from "./actions/folder-errors";
 import { askScanWorker } from "./ai";
 import { filterChunks } from "./chunks";
@@ -72,12 +73,13 @@ export async function scanRecording(
 async function findInLecture(supabase: Supabase, userId: string, recordingId: string, timeZone: string) {
   const [recording, cache] = await Promise.all([
     supabase.from("recordings").select("created_at, folder_id").eq("id", recordingId).eq("user_id", userId).single(),
-    supabase.from("recording_ai").select("clean_transcript").eq("recording_id", recordingId).maybeSingle(),
+    supabase.from("recording_ai").select("timed_transcript").eq("recording_id", recordingId).maybeSingle(),
   ]);
   if (recording.error) throw new Error(`Failed to load the recording: ${recording.error.code}`);
   if (cache.error) throw new Error(`Failed to load the transcript: ${cache.error.code}`);
 
-  const transcript = cache.data?.clean_transcript ?? (await filterChunks(supabase, recordingId)) ?? "";
+  const stored = cache.data?.timed_transcript;
+  const transcript = stored != null ? withoutTimes(stored) : ((await filterChunks(supabase, recordingId)) ?? "");
   const { created_at: recordedAt, folder_id: folderId } = recording.data;
   const lectureDate = localDate(recordedAt, timeZone);
 

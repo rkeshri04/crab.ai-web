@@ -135,7 +135,7 @@ describe("pregenerateSummary", () => {
   const run = () => pregenerateSummary(supabase as never, USER, RECORDING);
   beforeEach(() => {
     maybeSingle.mockResolvedValueOnce({ data: { id: RECORDING }, error: null });
-    maybeSingle.mockResolvedValueOnce({ data: { clean_transcript: "atp is energy", summary: null }, error: null });
+    maybeSingle.mockResolvedValueOnce({ data: { timed_transcript: "[0:00] atp is [0:31] energy", summary: null }, error: null });
   });
 
   it("counts a summary and stores it", async () => {

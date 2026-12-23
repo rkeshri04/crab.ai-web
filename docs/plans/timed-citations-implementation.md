@@ -1,8 +1,9 @@
 # Plan: answers that point to the moment
 
-Status: **phase 1 done**, phases 2 to 5 not started. Their decisions are proposals
-until agreed. Phases 1 and 3 need
-no migration; phase 2 adds one. Phases 3, 4 and 5 change the AI worker.
+Status: **phases 1 and 2 done** (the phase 2 migration,
+`20261223000000_timed_transcript.sql`, is not pushed yet), phases 3 to 5 not
+started. Their decisions are proposals until agreed. Phases 1 and 3 need no
+migration; phase 2 adds one. Phases 3, 4 and 5 change the AI worker.
 
 Goals:
 
@@ -25,7 +26,7 @@ replaces its decision 7, that neither timestamps nor marks are sent to the AI.
 | --- | --- | --- |
 | Citations | `[1]` links to the recording, which leaves the chat. The name is only in the tooltip. | `lib/chat/citations.ts`, `AiMarkdown.tsx` |
 | Stored sources | Each answer stores which recording each number means, so old answers can show names too. | `chatAnswerContextSchema` |
-| What the AI reads | `recording_ai.clean_transcript`: no times. The word filter also turns its paragraph breaks into spaces, so paragraphs can't be recovered from it. | `refresh_recording_ai()`, `filter_inappropriate_words()` |
+| What the AI reads | The filtered transcript in `recording_ai`, without times. Before phase 2 it was stored without them (`clean_transcript`), and its paragraphs couldn't be recovered. | `refresh_recording_ai()`, `filter_inappropriate_words()` |
 | Who else reads it | The search index and the Planner scan. | `write-recording-index.ts`, `planner-scan.ts` |
 | Times | Stored on every chunk, shown per paragraph. | `lib/transcript.ts` |
 | Going to a moment | Works from "Marked moments", inside `TranscriptContent.tsx` only. No URL for a moment. | `TranscriptContent.tsx` |
@@ -40,10 +41,10 @@ replaces its decision 7, that neither timestamps nor marks are sent to the AI.
 | 3 | Going to the lecture | "Open lecture" in the box. The citation itself no longer leaves the chat. |
 | 4 | What is in the box | Name, "Open lecture", Close and the scrollable transcript. No assistant, tabs or removing marks. |
 | 5 | How the box is built | Our own component on the browser's `popover` attribute. No new dependency. |
-| 6 | Where the times come from | A second, timed copy of the filtered transcript. `clean_transcript` stays as it is, so the index and the Planner scan don't change. |
+| 6 | Where the times come from | The stored filtered transcript has them: `timed_transcript` replaces `clean_transcript`. Whoever needs plain text (the index, the Planner scan, summaries) takes them out, so only one filtered copy is stored. |
 | 7 | How the AI cites a time | `[12:34]` in a recording's chat, `[2 @ 12:34]` across recordings. |
 | 8 | A time that can't be right | Never a link. Across recordings the citation falls back to the lecture alone; in a recording's chat the time is plain text. |
-| 9 | Old recordings | Get times: the migration builds the timed copy from their chunks. |
+| 9 | Old recordings | Get times: the migration builds the timed transcript from their chunks. |
 | 10 | Old answers | Get names and the box, but no times. |
 | 11 | Summaries | Made from the text without times, as today. |
 | 12 | Marks | Sent as a separate list after the lectures, so changing one keeps the model's cached prompt prefix. |
@@ -113,26 +114,30 @@ Each paragraph starts with its time, as the transcript page shows it:
 
 | Object | Change |
 | --- | --- |
-| `recording_ai.timed_transcript` | New `text` column. Null when `clean_transcript` is, or when the times make the text longer than the filter's limit of 1,000,000 characters. |
+| `recording_ai.timed_transcript` | New `text` column that replaces `clean_transcript`. Null when nothing was said, or when the text with its times is longer than the filter's limit of 1,000,000 characters. |
 | A private helper | Builds the timed text of one recording from its chunks. |
-| `refresh_recording_ai()` | Also writes the new column. |
-| `get_chat_sources()` | Also returns `timed_chars`, for the budget. |
-| `get_chat_texts()` | Returns the timed text when a request has `"timed": true`, and the plain text if there is none. Without it, exactly what it returns now. |
+| `refresh_recording_ai()` | Writes the new column instead of the old one. |
+| `private.without_times()` | The plain text of a timed transcript, as `withoutTimes()` gives it in the app. |
+| `save_recording_summary()`, `save_recording_index()` | Check the new column instead of the old one. |
+| `get_chat_sources()` | `chars` counts the times, for the budget. |
+| `get_chat_texts()` | Returns the timed text when a request has `"timed": true`, and plain text otherwise. |
 
-- The migration fills the column for existing recordings. It must leave their
-  summary, `clean_transcript`, `indexed_at` and passages untouched, or every
-  recording would be indexed again.
-- The app deployed at that time keeps working, as times are only returned when
-  asked for.
-- It stores each transcript once more. Check the database's size before pushing.
+- The migration fills the column for existing recordings and drops
+  `clean_transcript`. It keeps their summaries, and their index where the plain
+  text stays the same. The few whose text differs (a listed phrase split between
+  two chunks) are indexed again.
+- An app from before this phase reads `clean_transcript`, so its AI features fail
+  between pushing the migration and deploying the app.
+- The app reads the new column in `getAiContext()`, `summary.ts`,
+  `planner-scan.ts` and `write-recording-index.ts`, always through
+  `withoutTimes()`.
 - As `CLAUDE.md` requires, the migration also updates `schema.sql`,
   `database.types.ts` and `rls_isolation.test.sql`.
 
 **Tests:** database tests for paragraph times against the same cases as
-`transcriptParagraphs()`, filtered words, blank chunks, the length limit, saving
-again, another user's recording, and both functions with and without `timed`. The
-backfill on a database with recordings from before, including what it must not
-touch.
+`transcriptParagraphs()`, filtered words, blank chunks, taking the times out, the
+length limit, saving again, another user's recording, and both functions with and without `timed`. The
+backfill on a database with recordings from before, including what it must keep.
 
 **Done when** those and the full verification pass, and the database tests pass on
 a throwaway local Postgres. The migration is pushed by the user.
@@ -164,7 +169,7 @@ Without times it answers as today, so the worker can be deployed before the app.
 - A time past the end of the recording stays plain text.
 - If the transcript hasn't loaded, it goes there once it has. If it failed to load,
   times are plain text.
-- A recording that isn't saved yet, or is too long to filter, has no timed copy.
+- A recording that isn't saved yet, or is too long to filter, has no timed text.
   Its answers have no times.
 
 ### Are the times right?
@@ -192,7 +197,7 @@ Assistant tab at 390 px; `?t=`; keyboard; Summarize unchanged.
 | Area | Change |
 | --- | --- |
 | Worker, `sourcesPrompt()` | Cite as `[2 @ 12:34]` when the source has times, and `[2]` otherwise. |
-| `chat-context.ts` | Plans the budget with `timed_chars` and asks for the timed text. |
+| `chat-context.ts` | Asks for the timed text. The budget already counts the times. |
 | `citations.ts` | Reads `[2 @ 12:34]`, several times or sources in one pair of brackets, and today's `[2]` and `[1, 3]`. |
 | `TranscriptPeek.tsx` | Opens at the paragraph, outlined. "Open lecture" uses `?t=`. |
 | `tests/routing-eval/` | Copies both database functions, so it follows their change. |
@@ -240,7 +245,7 @@ that a mark is sent, that a removed one isn't, and that a failed read still answ
 ## Rollout
 
 1. Phase 1 can be deployed on its own.
-2. Push the phase 2 migration before deploying the app of phase 3 or later.
+2. Push the phase 2 migration and deploy its app back to back, before phase 3.
 3. In phases 3, 4 and 5, deploy the worker before the app. Each version of the
    worker must still serve the app that is live.
 4. The user pushes migrations, deploys and runs the evaluations.

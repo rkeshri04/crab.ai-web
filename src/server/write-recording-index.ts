@@ -2,6 +2,7 @@ import "server-only";
 import { embedBatches, indexPassages, passageRows } from "@/lib/recording-index";
 import { isLectureRoutingDisabled } from "@/lib/flags";
 import type { createClient } from "@/lib/supabase/server";
+import { withoutTimes } from "@/lib/transcript";
 import { askEmbedWorker } from "./ai";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -54,10 +55,10 @@ export async function indexRecording(supabase: Supabase, userId: string, recordi
     if (recording.error) throw new Error(`Failed to load the recording: ${recording.error.code}`);
     if (!recording.data) return "skipped";
 
-    const cache = await supabase.from("recording_ai").select("clean_transcript, indexed_at").eq("recording_id", recordingId).maybeSingle();
+    const cache = await supabase.from("recording_ai").select("timed_transcript, indexed_at").eq("recording_id", recordingId).maybeSingle();
     if (cache.error) throw new Error(`Failed to load the transcript: ${cache.error.code}`);
-    const transcript = cache.data?.clean_transcript ?? "";
-    if (!transcript.trim() || cache.data?.indexed_at) return "skipped";
+    const transcript = withoutTimes(cache.data?.timed_transcript ?? "");
+    if (!transcript || cache.data?.indexed_at) return "skipped";
 
     // A transcript too short to cut is saved with no passages, so it counts as indexed and isn't tried at every question.
     const passages = indexPassages(transcript);
@@ -95,7 +96,7 @@ export async function indexMissingRecordings(supabase: Supabase, userId: string)
       .eq("status", "ready")
       .is("deleted_at", null)
       .is("recording_ai.indexed_at", null)
-      .not("recording_ai.clean_transcript", "is", null)
+      .not("recording_ai.timed_transcript", "is", null)
       .order("created_at", { ascending: false })
       .limit(BACKFILL_WINDOW);
     if (error) throw new Error(`Failed to list unindexed recordings: ${error.code}`);

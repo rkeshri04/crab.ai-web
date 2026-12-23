@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { withoutTimes } from "@/lib/transcript";
 import { AI_EMPTY_REPLY, SUMMARIZE_PROMPT } from "@/lib/validation";
 import { askWorker } from "./ai";
 import { consumeQuota } from "./quota";
@@ -36,15 +37,16 @@ export async function pregenerateSummary(supabase: Supabase, userId: string, rec
 
     const { data, error } = await supabase
       .from("recording_ai")
-      .select("clean_transcript, summary")
+      .select("timed_transcript, summary")
       .eq("recording_id", recordingId)
       .maybeSingle();
     if (error) throw error;
-    if (!data?.clean_transcript?.trim() || data.summary) return;
+    const transcript = withoutTimes(data?.timed_transcript ?? "");
+    if (!transcript || data?.summary) return;
     // With the limit used up, the recording simply has no summary yet.
     if (await consumeQuota(supabase, "summaries")) return;
 
-    const result = await askWorker({ userId, recordingId, transcript: data.clean_transcript, history: [], message: SUMMARIZE_PROMPT });
+    const result = await askWorker({ userId, recordingId, transcript, history: [], message: SUMMARIZE_PROMPT });
     if ("error" in result) {
       console.error("Summary pre-generation failed:", result.error);
       return;
