@@ -41,6 +41,6 @@
   "exclude": [
     "node_modules",
     "legacy",
-    "nextshell-app"
+    "ios-app"
   ]
 }

@@ -5,12 +5,12 @@ import shell from "./shell.config.ts";
 // Plain HTTP is only allowed when the app is built against a local http:// address.
 const isLocalHttp = shell.url.startsWith("http://");
 const background = getBackground(shell);
-const id = "com.rishabhkeshri.crabai.nextshell";
+const id = "com.rishabhkeshri.crabai";
 
 export default {
   name: shell.name,
-  slug: "crabai-nextshell",
-  scheme: "crabai-nextshell",
+  slug: "crabai",
+  scheme: "crabai",
   version: "1.0.0",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
