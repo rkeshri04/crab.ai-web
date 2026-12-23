@@ -83,6 +83,7 @@ Never commit `.env`, and never give a server-only variable the `NEXT_PUBLIC_` pr
 | `pnpm e2e` | End-to-end and visual tests (see [Tests](#tests)) |
 | `pnpm e2e:report` | Open the last E2E report |
 | `pnpm e2e:baseline` | Re-capture the screenshot baselines after an intended UI change |
+| `pnpm e2e:baseline:sidebar` | Re-capture only the screenshots that show the sidebar |
 | `pnpm test:db` | pgTAP database tests (local Supabase) |
 | `pnpm eval:planner` | The Planner scan against the real model (see [tests/planner-eval](tests/planner-eval/README.md)) |
 

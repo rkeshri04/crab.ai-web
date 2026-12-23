@@ -10,7 +10,6 @@ import base from "./playwright.config";
  */
 const [app, aiStub] = base.webServer as Exclude<typeof base.webServer, undefined | { command: string }>;
 const port = new URL(app.url!).port;
-const setup = base.projects!.find((project) => project.name === "setup")!;
 
 export default defineConfig({
   ...base,
@@ -18,16 +17,13 @@ export default defineConfig({
   outputDir: "./.output/loading-results",
   reporter: [["list"]],
   projects: [
-    setup,
     {
       name: "loading-desktop",
-      dependencies: ["setup"],
       testMatch: /loading\.prod\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "loading-mobile",
-      dependencies: ["setup"],
       testMatch: /loading\.prod\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 } },
     },

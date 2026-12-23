@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/lib/supabase/database.types";
 import { resolveSupabase } from "./support/env";
+import { clearSessions } from "./support/session";
 import { deepFolderName, ids, LONG_RECORDING_CHUNKS, PASSWORD, transcripts, users, type UserKey } from "./support/data";
 
 /**
@@ -13,6 +14,8 @@ export default async function globalSetup() {
   const admin = createClient<Database>(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  clearSessions();
 
   // 1. Delete every previous test user (their rows cascade away).
   for (let page = 1; ; page++) {

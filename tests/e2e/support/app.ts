@@ -1,8 +1,7 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { expect, type Page } from "@playwright/test";
 import { FIXED_NOW, PASSWORD, users, type UserKey } from "./data";
 import { AI_STUB_PORT } from "./env";
+import { sessionOf } from "./session";
 
 /**
  * Makes a page deterministic before it loads:
@@ -146,9 +145,6 @@ const greeting = (user: UserKey) => `Good morning, ${users[user].fullName.split(
 /** What a signed-in user sees at "/": the dashboard greeting. */
 export const signedInMarker = (page: Page, user: UserKey) => page.getByRole("heading", { name: greeting(user) });
 
-/** Where tests/e2e/auth.setup.ts saves each user's signed-in session (gitignored). */
-export const sessionFile = (user: UserKey) => path.join(import.meta.dirname, "..", ".auth", `${user}.json`);
-
 /** Signs in through the landing page form, exactly as a user would. */
 export async function loginViaForm(page: Page, user: UserKey) {
   await prepare(page);
@@ -160,19 +156,12 @@ export async function loginViaForm(page: Page, user: UserKey) {
 }
 
 /**
- * Opens the app as a signed-in user. Reuses the session cookies saved by
- * auth.setup.ts, so a run doesn't hit Supabase's per-IP sign-in rate limit.
- * Falls back to the form.
+ * Opens the app as a signed-in user, with the session all tests of a run share
+ * (see session.ts). A test that needs its own signs in with `loginViaForm`.
  */
 export async function login(page: Page, user: UserKey) {
-  const file = sessionFile(user);
-  if (!existsSync(file)) return loginViaForm(page, user);
-
+  const state = await sessionOf(user, page.context().browser()!, (apart) => loginViaForm(apart, user));
   await prepare(page);
-  const state = JSON.parse(readFileSync(file, "utf8")) as {
-    cookies: Parameters<BrowserContext["addCookies"]>[0];
-    origins: { origin: string; localStorage: { name: string; value: string }[] }[];
-  };
   await page.context().addCookies(state.cookies);
   for (const { origin, localStorage: items } of state.origins) {
     await page.addInitScript(

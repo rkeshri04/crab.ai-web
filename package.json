@@ -16,6 +16,7 @@
     "e2e": "playwright test --config tests/playwright.config.ts",
     "e2e:loading": "playwright test --config tests/playwright.loading.config.ts",
     "e2e:baseline": "playwright test --config tests/playwright.config.ts --update-snapshots=all",
+    "e2e:baseline:sidebar": "pnpm e2e:baseline visual.spec.ts --project=desktop --project=mobile -g \"desktop .*logged in|menu on small screens\" --grep-invert \"live session\" --workers=4 && pnpm e2e:loading --project=loading-desktop --grep-invert \"live session\" --update-snapshots=all",
     "e2e:report": "playwright show-report tests/.output/report"
   },
   "dependencies": {

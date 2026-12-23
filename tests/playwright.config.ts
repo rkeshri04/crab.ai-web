@@ -44,21 +44,13 @@ export default defineConfig({
     },
   },
   projects: [
-    // Signs each test user in once and saves the session (see e2e/auth.setup.ts).
-    {
-      name: "setup",
-      testMatch: /auth\.setup\.ts/,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
-    },
     {
       name: "desktop",
-      dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       // Screenshots only; behavior specs run once, on desktop.
       name: "mobile",
-      dependencies: ["setup"],
       testMatch: /(visual|design)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 } },
     },
