@@ -229,6 +229,27 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
   };
 }
 
+export interface RecordingTranscript {
+  title: string;
+  paragraphs: TranscriptParagraph[];
+}
+
+/**
+ * The title and transcript of one of the user's recordings, or null when it
+ * doesn't exist, isn't theirs or is in Trash. Throws when either can't be read,
+ * so that a failure doesn't pass for an empty transcript.
+ */
+export async function loadTranscript(supabase: Supabase, recordingId: string, userId: string): Promise<RecordingTranscript | null> {
+  const [recording, chunks] = await Promise.all([
+    supabase.from("recordings").select("title").eq("id", recordingId).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    loadChunks(supabase, recordingId),
+  ]);
+  if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
+  if (!recording.data) return null;
+  if (chunks.error) throw new Error(`Failed to load transcript chunks: ${chunks.error.message}`);
+  return { title: recording.data.title, paragraphs: transcriptParagraphs(chunks.data ?? []) };
+}
+
 export interface AiContext {
   /** The transcript with inappropriate words removed ("" when nothing is left). */
   transcript: string;

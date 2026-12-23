@@ -16,7 +16,7 @@ import {
 } from "@/lib/validation";
 import { getCurrentUser } from "@/server/auth";
 import { scanRecording } from "@/server/planner-scan";
-import { loadConversation } from "@/server/queries";
+import { loadConversation, loadTranscript, type RecordingTranscript } from "@/server/queries";
 import { pregenerateSummary } from "@/server/summary";
 import { indexRecording } from "@/server/write-recording-index";
 import { authorize } from "./authorize";
@@ -80,6 +80,20 @@ export async function reloadConversation(recordingId: unknown): Promise<ActionRe
 
   const messages = await loadConversation(await createClient(), auth.input, auth.user.id);
   return messages ? { data: messages } : { error: "Couldn't load your conversation." };
+}
+
+/** Reads a recording's transcript for the box a citation opens. */
+export async function getTranscript(recordingId: unknown): Promise<ActionResult<RecordingTranscript>> {
+  const auth = await authorize(idSchema, recordingId);
+  if (auth.error !== undefined) return { error: auth.error };
+
+  try {
+    const transcript = await loadTranscript(await createClient(), auth.input, auth.user.id);
+    return transcript ? { data: transcript } : { error: RECORDING_GONE };
+  } catch (error) {
+    console.error("getTranscript failed", auth.input, error);
+    return { error: "Couldn't load the transcript." };
+  }
 }
 
 /** Files a recording in another folder; null moves it to Home. */

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDuration, NO_TRANSCRIPT } from "@/lib/dashboard";
 import { marksByParagraph, type TranscriptParagraph } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
+import { TRANSCRIPT_TEXT, TranscriptParagraphView } from "./TranscriptParagraphView";
 
 interface TranscriptContentProps {
   paragraphs: TranscriptParagraph[];
@@ -80,7 +81,7 @@ export function TranscriptContent({ paragraphs, loading, marks = [], onRemoveMar
           tabIndex={-1}
           role="group"
           aria-label="Transcript text"
-          className={cn(TRANSCRIPT_MEASURE, "space-y-6 text-foreground leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]")}
+          className={cn(TRANSCRIPT_MEASURE, TRANSCRIPT_TEXT)}
         >
           {marks.length > 0 && (
             <div className="select-none space-y-2 whitespace-normal text-sm">
@@ -135,41 +136,16 @@ export function TranscriptContent({ paragraphs, loading, marks = [], onRemoveMar
           {paragraphs.length === 0 ? (
             <p>{NO_TRANSCRIPT}</p>
           ) : (
-            paragraphs.map(({ startTime, text }, index) => {
-              const marked = grouped[index];
-              const timeId = `${id}-time-${startTime}`;
-              const marksId = `${id}-marked-${startTime}`;
-              return (
-                <div
-                  key={startTime}
-                  ref={(paragraph) => void (paragraphRefs.current[index] = paragraph)}
-                  // Focusable only to be jumped to from the marks above.
-                  {...(marked.length > 0 && { tabIndex: -1, role: "group", "aria-labelledby": `${timeId} ${marksId}` })}
-                  onBlur={() => setChosen(null)}
-                  className={cn(
-                    marked.length > 0 && "flex scroll-mt-3 flex-wrap items-center gap-x-3 rounded-md",
-                    chosen === startTime && "outline outline-2 outline-offset-4 outline-ring",
-                  )}
-                >
-                  {/* Left out of copied text, but still read by screen readers. */}
-                  <time id={timeId} dateTime={`PT${startTime}S`} className="block select-none text-sm tabular-nums text-muted-foreground">
-                    {formatDuration(startTime)}
-                  </time>
-                  {marked.length > 0 && (
-                    <span id={marksId} className="flex select-none flex-wrap gap-x-3 text-sm font-medium tabular-nums text-primary">
-                      {marked.map((atSeconds) => (
-                        <span key={atSeconds} className="flex items-center gap-1">
-                          <Flag aria-hidden className="size-3.5" />
-                          <span className="sr-only">Marked at </span>
-                          {formatDuration(atSeconds)}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                  <p className="w-full">{text}</p>
-                </div>
-              );
-            })
+            paragraphs.map((paragraph, index) => (
+              <TranscriptParagraphView
+                key={paragraph.startTime}
+                ref={(element) => void (paragraphRefs.current[index] = element)}
+                paragraph={paragraph}
+                marks={grouped[index]}
+                chosen={chosen === paragraph.startTime}
+                onBlur={() => setChosen(null)}
+              />
+            ))
           )}
         </div>
       )}

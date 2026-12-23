@@ -473,31 +473,6 @@ test("something mentioned and then deleted is never widened to everything", asyn
   await expect(conversation(page).getByText("Fine.")).toBeVisible();
 });
 
-test("cited numbers link to their recordings while those exist", async ({ page }) => {
-  const { data, top } = await course();
-  await stubChatAi({ reply: "Enzymes help [1], unlike this [7]." });
-  await login(page, "chet");
-  await page.goto("/chat");
-
-  await composer(page).fill(`@${top.title}`);
-  await composer(page).press("Enter");
-  await ask(page, data.named("What helps?"));
-
-  const source = conversation(page).getByRole("link", { name: `Source 1: ${top.title}` });
-  await expect(source).toHaveText("[1]");
-  await expect(conversation(page).getByRole("link")).toHaveCount(1);
-  await expect(conversation(page).getByText("Used 1 recording")).toBeVisible();
-  await expect(page).toHaveURL(/\/c\//);
-  const chatUrl = page.url();
-  await source.click();
-  await expect(page).toHaveURL(`/r/${top.id}`);
-
-  await data.trashed("recordings", top.id);
-  await page.goto(chatUrl);
-  await expect(conversation(page).getByText("Enzymes help [1], unlike this [7].")).toBeVisible();
-  await expect(conversation(page).getByRole("link")).toHaveCount(0);
-});
-
 test("logged-out visitors are sent to the landing page", async ({ page }) => {
   for (const path of ["/chat", `/c/${ids.chet.recording}`]) {
     await page.goto(path);
@@ -596,7 +571,7 @@ test.describe("when the lectures don't fit one question", () => {
       await page.goto("/chat");
       await ask(page, QUESTION);
 
-      await expect(conversation(page).getByText("Trade [1].", { exact: false }).first()).toBeVisible();
+      await expect(conversation(page).getByRole("button", { name: lectures.newest.title })).toBeVisible();
       expect(await titlesSent(ai)).toEqual([lectures.newest.title]);
       await expect(conversation(page).getByText("Used 1 recording · 2 left out")).toBeVisible();
       await expect(conversation(page).getByText("chosen for your question")).toHaveCount(0);
@@ -621,7 +596,7 @@ test.describe("when the lectures don't fit one question", () => {
       await composer(page).pressSequentially(QUESTION);
       await composer(page).press("Enter");
 
-      await expect(conversation(page).getByText("Osmosis [1].", { exact: false }).first()).toBeVisible();
+      await expect(conversation(page).getByRole("button", { name: lectures.middle.title })).toBeVisible();
       expect(await titlesSent(ai)).toEqual([lectures.middle.title]);
       await expect(conversation(page).getByText("chosen for your question")).toHaveCount(0);
       expect((await indexRequests(lectures.owner)).slice(before).filter((r) => r.embed)).toEqual([]);

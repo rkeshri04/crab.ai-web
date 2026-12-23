@@ -18,6 +18,8 @@ const markdownClass =
 export type RenderSuggestions = (suggestions: PlannerSuggestion[], context: ChatAnswerContext | null) => ReactNode;
 
 interface AnswerProps {
+  /** Its place among the messages, the same while it is written and once it is whole. */
+  index: number;
   text: string;
   context: ChatAnswerContext | null | undefined;
   catalog: MentionCatalog;
@@ -26,9 +28,9 @@ interface AnswerProps {
   renderSuggestions?: RenderSuggestions;
 }
 
-function Answer({ text, context, catalog, note, renderSuggestions }: AnswerProps) {
+function Answer({ index, text, context, catalog, note, renderSuggestions }: AnswerProps) {
   const { text: shown, suggestions } = splitSuggestions(text);
-  // Recordings deleted since aren't in the catalog, so their numbers aren't linked.
+  // Recordings deleted since aren't in the catalog, so their numbers stay numbers.
   const citations = citationsOf(context, (id) => catalog.byKey.get(mentionKey({ type: "recording", id }))?.name);
   const used = context && describeAnswerContext(context);
 
@@ -37,7 +39,7 @@ function Answer({ text, context, catalog, note, renderSuggestions }: AnswerProps
       <span className="sr-only">Answer:</span>
       <div className="space-y-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
         <div className={markdownClass}>
-          <AiMarkdown citations={citations}>{shown}</AiMarkdown>
+          <AiMarkdown citations={citations} citationIds={`citation-${index}`}>{shown}</AiMarkdown>
         </div>
         {suggestions.length > 0 && renderSuggestions?.(suggestions, context ?? null)}
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
@@ -57,7 +59,7 @@ interface ChatMessagesProps {
   /** An answer that isn't finished, or never was. */
   draft: string;
   draftContext?: ChatAnswerContext | null;
-  /** The user's folders and recordings, which citations link to. */
+  /** The user's folders and recordings, which citations name. */
   catalog: MentionCatalog;
   answering: boolean;
   renderSuggestions?: RenderSuggestions;
@@ -112,6 +114,7 @@ export function ChatMessages({ messages, draft, draftContext, catalog, answering
             ) : (
               <Answer
                 key={i}
+                index={i}
                 text={message.content}
                 context={message.context}
                 catalog={catalog}
@@ -121,7 +124,7 @@ export function ChatMessages({ messages, draft, draftContext, catalog, answering
             ),
           )}
         </div>
-        {draft && <Answer text={draft} context={draftContext} catalog={catalog} />}
+        {draft && <Answer index={messages.length} text={draft} context={draftContext} catalog={catalog} />}
         <p role="status" className="text-sm text-muted-foreground">
           {answering ? (draft ? <span className="sr-only">Writing an answer…</span> : "Thinking…") : null}
         </p>

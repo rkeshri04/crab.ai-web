@@ -103,7 +103,7 @@ test.describe("logged in", () => {
   test("chat: a saved conversation", async ({ page }) => {
     await login(page, "alice");
     await page.goto(`/c/${ids.alice.comparedChat}`);
-    await expect(page.getByRole("link", { name: "Source 2: Intro to Biology" })).toBeVisible();
+    await expect(page.getByRole("log").getByRole("button", { name: "Intro to Biology" })).toBeVisible();
     // Inside the log: while the page streams in, a hidden copy of it is in the document too.
     await expect(page.getByRole("log").getByText("Used 3 recordings · 1 shortened")).toBeVisible();
     await shot(page, "chat-conversation", { asShown: true });

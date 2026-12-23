@@ -1,6 +1,5 @@
 import ReactMarkdown, { type Components } from "react-markdown";
-import type { Route } from "next";
-import { AppLink } from "@/components/layout/AppLink";
+import { Citation } from "@/components/chat/Citation";
 import { remarkCitations, type Citations } from "@/lib/chat/citations";
 import { safeLink } from "@/lib/safe-link";
 
@@ -24,31 +23,21 @@ const components: Components = {
       </>
     );
   },
-  // Only remarkCitations() makes these, with an address the app built.
-  cite: ({ node }) => {
-    const { dataRef, dataHref, dataTitle } = node!.properties;
-    return (
-      <AppLink
-        href={dataHref as Route}
-        aria-label={`Source ${dataRef}: ${dataTitle}`}
-        title={String(dataTitle)}
-        className="rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        [{String(dataRef)}]
-      </AppLink>
-    );
-  },
+  // Only remarkCitations() makes these, from the recordings stored with the answer.
+  cite: ({ id, node, children }) => <Citation id={id!} recordingId={String(node!.properties.dataRecording)} title={String(children)} />,
 };
 
 interface AiMarkdownProps {
   children: string;
   /** The lectures its numbers stand for. */
   citations?: Citations;
+  /** What the ids of its citations start with; needed when a page has several answers. */
+  citationIds?: string;
 }
 
-export function AiMarkdown({ children, citations }: AiMarkdownProps) {
+export function AiMarkdown({ children, citations, citationIds = "citation" }: AiMarkdownProps) {
   return (
-    <ReactMarkdown components={components} remarkPlugins={citations?.size ? [[remarkCitations, citations]] : []}>
+    <ReactMarkdown components={components} remarkPlugins={citations?.size ? [[remarkCitations, citations, citationIds]] : []}>
       {children}
     </ReactMarkdown>
   );

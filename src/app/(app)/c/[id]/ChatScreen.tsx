@@ -9,6 +9,7 @@ import { useChatList } from "@/context/ChatListContext";
 import { useMentionCatalog } from "@/hooks/use-mention-catalog";
 import { visibleThread } from "@/lib/chat/chat-thread";
 import type { ChatDetail } from "@/lib/chat/chats";
+import { getTranscript } from "@/server/actions/recordings";
 import { PlannerSuggestions } from "./PlannerSuggestions";
 
 /** A saved chat, with what the server read and what this tab has asked since. */
@@ -43,6 +44,7 @@ export function ChatScreen({ chat }: { chat: ChatDetail }) {
       onRetry={() => retry(chat.id, thread.messages)}
       onCheckAgain={() => startChecking(() => router.refresh())}
       checking={checking}
+      loadTranscript={getTranscript}
       renderSuggestions={(suggestions, context) => (
         <PlannerSuggestions suggestions={suggestions} context={context} added={added} onAdded={() => setAdded((count) => count + 1)} />
       )}

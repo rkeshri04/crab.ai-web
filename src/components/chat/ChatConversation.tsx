@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
 import { ChatMessages, type RenderSuggestions } from "@/components/chat/ChatMessages";
+import { TranscriptPeekProvider, type LoadTranscript } from "@/components/chat/TranscriptPeekProvider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LiveThread } from "@/lib/chat/chat-thread";
@@ -25,6 +26,8 @@ interface ChatConversationProps {
   onCheckAgain?: () => void;
   checking?: boolean;
   renderSuggestions?: RenderSuggestions;
+  /** Reads a cited lecture. Without it, citations are only names. */
+  loadTranscript?: LoadTranscript;
 }
 
 interface ChatFrameProps {
@@ -79,6 +82,7 @@ export function ChatConversation({
   onCheckAgain,
   checking,
   renderSuggestions,
+  loadTranscript,
 }: ChatConversationProps) {
   const composer = useRef<ChatComposerHandle>(null);
   const { messages, phase, draft, draftContext, error } = thread;
@@ -86,7 +90,7 @@ export function ChatConversation({
   const answering = phase !== "settled";
   const unanswered = !answering && messages.at(-1)?.role === "user";
 
-  return (
+  const conversation = (
     <ChatFrame
       title={title}
       menu={menu}
@@ -150,4 +154,6 @@ export function ChatConversation({
       </ChatMessages>
     </ChatFrame>
   );
+
+  return loadTranscript ? <TranscriptPeekProvider loadTranscript={loadTranscript}>{conversation}</TranscriptPeekProvider> : conversation;
 }
