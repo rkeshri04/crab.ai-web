@@ -8,12 +8,16 @@ import { DrawerContent } from "@/components/ui/drawer";
 import { ResizeHandle } from "@/components/ui/resize-handle";
 import { useLayoutPreference } from "@/context/LayoutPreferenceContext";
 import { SIDEBAR_LIMITS } from "@/lib/layout-preference";
+import { cn } from "@/lib/utils";
 import { Sidebar, type SidebarProps } from "./Sidebar";
 
 /** Tailwind's `md` breakpoint: from here up the sidebar is always shown. */
 const WIDE_SCREEN = "(min-width: 768px)";
 
 const SIDEBAR_ID = "app-sidebar";
+
+/** Laid out against the screen's height, with parts that scroll by themselves. In the iOS app every other page scrolls as a whole. */
+const SCROLLS_INSIDE = new Set<SidebarProps["activeView"]>(["chat", "savedChat", "recording"]);
 
 type AppLayoutProps = Omit<SidebarProps, "id" | "className" | "collapsed" | "onCollapsedChange" | "onItemAction" | "onNavigate"> & {
   children: ReactNode;
@@ -28,6 +32,7 @@ export function AppLayout({ children, ...sidebar }: AppLayoutProps) {
   const { layout, updateLayout } = useLayoutPreference();
   const { sidebarWidth, sidebarCollapsed } = layout;
   const shell = useRef<HTMLDivElement>(null);
+  const scrollsInside = SCROLLS_INSIDE.has(sidebar.activeView);
   // Set on the element while dragging, so that nothing renders again for it. The
   // mark stops the page's width from sliding after the pointer.
   const showWidth = (width: number) => {
@@ -70,10 +75,11 @@ export function AppLayout({ children, ...sidebar }: AppLayoutProps) {
     <div
       ref={shell}
       data-app-shell
-      className="group/shell flex h-dvh flex-col overflow-hidden md:flex-row"
+      data-scrolls-inside={scrollsInside || undefined}
+      className={cn("group/shell flex h-dvh flex-col overflow-hidden md:flex-row", !scrollsInside && "native:h-auto native:min-h-dvh native:overflow-visible")}
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 py-2 md:hidden">
+      <header className="flex shrink-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 py-2 md:hidden native:hidden">
         <Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <Menu className="w-5 h-5" />
         </Button>
@@ -118,7 +124,7 @@ export function AppLayout({ children, ...sidebar }: AppLayoutProps) {
           />
         </DrawerContent>
       </Dialog>
-      <main className="relative flex-1 min-h-0 min-w-0 bg-background dotted-background overflow-auto">{children}</main>
+      <main className={cn("relative flex-1 min-h-0 min-w-0 bg-background dotted-background overflow-auto", !scrollsInside && "native:overflow-visible")}>{children}</main>
     </div>
   );
 }

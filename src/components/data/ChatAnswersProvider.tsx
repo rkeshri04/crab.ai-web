@@ -7,6 +7,7 @@ import { useUserData } from "@/context/UserDataContext";
 import { readChatAnswer, type ChatAnswerResult } from "@/lib/chat/chat-answer";
 import { answeredThread, askingThread, failedThread, stoppingThread, withDraft, type LiveThread } from "@/lib/chat/chat-thread";
 import type { ChatThreadMessage } from "@/lib/chat/chats";
+import { randomId } from "@/lib/random-id";
 import { MAX_CHAT_ANSWER_CHARS } from "@/lib/validation";
 import { sendChatMessage, stopChatAnswer } from "@/server/actions/chats";
 
@@ -71,7 +72,7 @@ export function ChatAnswersProvider({ children }: { children: ReactNode }) {
         if (mentions.length > 0) void refreshDashboard();
         return result;
       }
-      const question: ChatThreadMessage = { id: crypto.randomUUID(), role: "user", content: message.trim(), mentions };
+      const question: ChatThreadMessage = { id: randomId(), role: "user", content: message.trim(), mentions };
       if (chatId === null) setStartedChatId(result.data.chatId);
       void answer(result.data.chatId, [...before, question]);
       void refresh();
@@ -113,7 +114,7 @@ const hasMentions = (question: ChatThreadMessage | undefined) => question?.role 
  * server couldn't, and returns what that does to the chat.
  */
 async function settle(chatId: string, result: ChatAnswerResult): Promise<(thread: LiveThread) => LiveThread> {
-  const id = crypto.randomUUID();
+  const id = randomId();
   if (result.outcome === "answered") {
     return (thread) => answeredThread(thread, { id, content: result.text, stopped: false, context: result.header.context });
   }

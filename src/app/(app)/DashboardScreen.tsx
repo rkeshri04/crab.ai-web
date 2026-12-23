@@ -51,7 +51,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
       return result.error;
     }
     startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language });
-    navigate("/recording");
+    navigate("/recording", { samePage: true });
     void refreshDashboard();
     return null;
   };

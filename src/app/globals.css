@@ -13,6 +13,13 @@
     cursor: pointer;
   }
 
+  /* In the iOS app, a page whose parts scroll by themselves must not move as a whole: the webview would
+     take over a drag that starts at the edge of a part, which then seems stuck. */
+  html[data-native]:has([data-scrolls-inside]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   /* `.light` is for a light patch on a dark page, as the theme previews are. */
   :root,
   .light {

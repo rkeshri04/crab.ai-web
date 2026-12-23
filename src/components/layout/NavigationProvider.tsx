@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
+import { useRouter as useNativeRouter } from "@nextshell/web";
 import { NavigationProgress } from "@/components/layout/NavigationProgress";
 import { NavigationContext, type NavigationContextValue } from "@/context/NavigationContext";
 
@@ -12,6 +13,7 @@ import { NavigationContext, type NavigationContextValue } from "@/context/Naviga
  */
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const nativeRouter = useNativeRouter();
   // Optimistic state lasts as long as the transition: until the new page, or its loading screen, is on screen.
   const [pendingHref, setPendingHref] = useOptimistic<Route | null>(null);
   const [, startTransition] = useTransition();
@@ -21,10 +23,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       startTransition(() => {
         setPendingHref(href);
         if (options?.replace) router.replace(href);
-        else router.push(href);
+        else if (options?.samePage) router.push(href);
+        else nativeRouter.push(href);
       });
     },
-    [router, setPendingHref],
+    [router, nativeRouter, setPendingHref],
   );
 
   const value = useMemo(() => ({ navigate, pendingHref }), [navigate, pendingHref]);

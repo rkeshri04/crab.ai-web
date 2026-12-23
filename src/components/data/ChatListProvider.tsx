@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChatListContext, type ChatListContextValue } from "@/context/ChatListContext";
+import { tellOtherPages, useToldByOtherPage } from "@/hooks/use-other-pages";
 import { useAuth } from "@/hooks/useAuth";
 import { CHAT_PAGE_SIZE, readChats, type ChatPage } from "@/lib/chat/chats";
 import { createClient } from "@/lib/supabase/client";
@@ -35,12 +36,12 @@ export function ChatListProvider({
   // Reads can overlap, so only the newest one is applied.
   const latest = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     if (!userId) return;
-    const read = ++latest.current;
+    const current = ++latest.current;
     setLoading(true);
     const result = await readChats(supabase, userId, 0, wanted.current);
-    if (read !== latest.current) return;
+    if (current !== latest.current) return;
     setLoading(false);
     if (result.error) {
       console.error("Failed to refresh chats", result.error);
@@ -51,10 +52,17 @@ export function ChatListProvider({
     setPage(result.data);
   }, [supabase, userId]);
 
+  const refresh = useCallback(async () => {
+    tellOtherPages("chats");
+    await read();
+  }, [read]);
+
+  useToldByOtherPage("chats", () => void read());
+
   const showMore = useCallback(() => {
     wanted.current += CHAT_PAGE_SIZE;
-    return refresh();
-  }, [refresh]);
+    return read();
+  }, [read]);
 
   const value = useMemo<ChatListContextValue>(
     () => ({ ...page, loading, error, refresh, showMore }),

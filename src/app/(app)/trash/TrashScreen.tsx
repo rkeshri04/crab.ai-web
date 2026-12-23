@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { NativeBack } from "@/components/layout/NativeBack";
 import { PageFrame } from "@/components/layout/PageFrame";
 import { DeleteForeverDialog, type DeleteForeverTarget } from "@/components/trash/DeleteForeverDialog";
 import { TrashHeader } from "@/components/trash/TrashHeader";
@@ -78,17 +79,20 @@ export function TrashScreen({ entries, loadError }: TrashScreenProps) {
     <PageFrame
       className="max-w-4xl"
       header={
-        <TrashHeader
-          headingRef={heading}
-          action={
-            entries &&
-            entries.length > 0 && (
-              <Button variant="outline" disabled={busy} onClick={(event) => ask({ all: entries }, event.currentTarget)}>
-                Empty Trash
-              </Button>
-            )
-          }
-        />
+        <>
+          <NativeBack />
+          <TrashHeader
+            headingRef={heading}
+            action={
+              entries &&
+              entries.length > 0 && (
+                <Button variant="outline" disabled={busy} onClick={(event) => ask({ all: entries }, event.currentTarget)}>
+                  Empty Trash
+                </Button>
+              )
+            }
+          />
+        </>
       }
     >
 

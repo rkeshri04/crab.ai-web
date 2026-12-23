@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@nextshell/web";
 
 /** The 404 page. */
 export default function NotFound() {

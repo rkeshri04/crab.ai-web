@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { NativeBack } from "@/components/layout/NativeBack";
 import { CrumbMenu } from "@/components/folder/CrumbMenu";
 import type { Folder } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
@@ -41,8 +42,9 @@ export function FolderBreadcrumbs({ path, recordingId, className }: FolderBreadc
   const here = { folderIds: new Set(path.map((folder) => folder.id)), recordingId };
 
   return (
-    <nav aria-label="Breadcrumb" className={className}>
-      <ol className={cn("flex items-center text-sm text-muted-foreground", expanded && "flex-wrap gap-y-1")}>
+    <nav aria-label="Breadcrumb" className={cn("native:flex native:items-center", className)}>
+      <NativeBack />
+      <ol className={cn("flex min-w-0 items-center text-sm text-muted-foreground", expanded && "flex-wrap gap-y-1")}>
         <Crumb first className="shrink-0">
           <CrumbMenu folder={null} here={here} className={linkClass} />
         </Crumb>

@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { UserDataContext, type UserDataContextValue } from "@/context/UserDataContext";
+import { tellOtherPages, useToldByOtherPage } from "@/hooks/use-other-pages";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardDataSchema, type DashboardData, type ProfileSettings, profileFromUser, toRecordingItem } from "@/lib/dashboard";
@@ -28,6 +30,7 @@ export function UserDataProvider({
 }) {
   const { user } = useAuth();
   const isClient = useIsClient();
+  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
   const [folders, setFolders] = useState(initialData?.folders ?? []);
@@ -49,7 +52,7 @@ export function UserDataProvider({
   // One RPC call from the browser, as the signed-in user (RLS). Refreshes can
   // overlap, so only the newest one is applied: an older answer may arrive last.
   const latestRefresh = useRef(0);
-  const refreshDashboard = useCallback(async () => {
+  const readDashboard = useCallback(async () => {
     const refresh = ++latestRefresh.current;
     setDashboardLoading(true);
     setDashboardError(null);
@@ -68,6 +71,17 @@ export function UserDataProvider({
       if (refresh === latestRefresh.current) setDashboardLoading(false);
     }
   }, [supabase]);
+
+  const refreshDashboard = useCallback(async () => {
+    tellOtherPages("dashboard");
+    await readDashboard();
+  }, [readDashboard]);
+
+  useToldByOtherPage("dashboard", () => {
+    void readDashboard();
+    // Trash and the Planner are read on the server.
+    router.refresh();
+  });
 
   const value = useMemo<UserDataContextValue>(
     () => ({

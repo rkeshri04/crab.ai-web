@@ -121,7 +121,7 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
       act(recordingId, "resume", () =>
         takeOver(recordingId, deps, async ({ title, language, firstChunkIndex, seconds, transcript }) => {
           startLiveSession({ recordingId, title, language, resume: { firstChunkIndex, seconds, transcript } });
-          navigate("/recording");
+          navigate("/recording", { samePage: true });
           // It may have been started elsewhere since the list was read; Stop & Save looks up its folder there.
           void refreshDashboard();
         }),
