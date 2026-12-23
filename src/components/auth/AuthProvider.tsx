@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { AuthContext, type AuthContextType, type AuthUser } from "@/hooks/useAuth";
@@ -17,6 +17,20 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
+// In case the browser stays after all, e.g. the user pressed Stop.
+const LEAVING_MS = 10_000;
+
+/** Resolves when the browser comes back to this page after leaving it. */
+const pageLeft = () =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, LEAVING_MS);
+    const back = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    window.addEventListener("pageshow", back, { once: true });
+  });
+
 /**
  * Auth state and actions for the whole app. `user` always comes from the
  * server (verified JWT claims, src/server/auth.ts), so the first render is
@@ -29,7 +43,22 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   const supabase = useMemo(() => createClient(), []);
   const { containerRef: captchaRef, getToken: getCaptchaToken } = useTurnstile(publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const userId = initialUser?.id ?? null;
-  const [loading, startLoading] = useTransition();
+  const [moving, startMoving] = useTransition();
+  const arrivals = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (moving) return;
+    for (const arrived of arrivals.current.splice(0)) arrived();
+  }, [moving]);
+
+  /** Runs a router call, and resolves once the page it leads to is on screen. */
+  const arrive = useCallback(
+    (move: () => void) =>
+      new Promise<void>((resolve) => {
+        arrivals.current.push(resolve);
+        startMoving(move);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const {
@@ -46,13 +75,13 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   const value = useMemo<AuthContextType>(
     () => ({
       user: initialUser,
-      loading,
 
       async signInWithGoogle() {
-        await supabase.auth.signInWithOAuth({
+        const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: `${window.location.origin}/auth/callback` },
         });
+        if (!error) await pageLeft();
       },
 
       async signInWithEmail(email, password) {
@@ -60,7 +89,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
         const captchaToken = await getCaptchaToken();
         const { error } = await supabase.auth.signInWithPassword({ ...input, options: { captchaToken } });
         if (error) throw new Error(error.message);
-        startLoading(() => router.refresh());
+        await arrive(() => router.refresh());
       },
 
       async signUpWithEmail(email, password) {
@@ -105,11 +134,13 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
 
       async signOut() {
         await supabase.auth.signOut();
-        router.replace("/");
-        router.refresh();
+        await arrive(() => {
+          router.replace("/");
+          router.refresh();
+        });
       },
     }),
-    [initialUser, loading, supabase, router, getCaptchaToken],
+    [initialUser, supabase, router, getCaptchaToken, arrive],
   );
 
   return (

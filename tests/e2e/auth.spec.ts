@@ -77,7 +77,16 @@ test("sign out returns to the landing page, in the default theme", async ({ page
   await page.getByText("Dark", { exact: true }).click();
   await expect(html).toHaveAttribute("data-theme", "rose-pine");
 
+  // Held back, to see that the menu says what is happening until the page changes.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/auth/v1/logout*", async (route) => {
+    await held;
+    await route.continue();
+  });
   await chooseFromAccountMenu(page, "Sign out");
+  await expect(page.getByRole("menuitem", { name: "Signing out…" })).toHaveAttribute("aria-busy", "true");
+  release();
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
   // The browser prefers light, so neither choice is left.
   await expect(html).not.toHaveAttribute("data-theme");

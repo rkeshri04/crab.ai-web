@@ -48,7 +48,7 @@ const BUSY_LABELS = { signIn: "Signing in…", signUp: "Creating account…", re
 /** The landing page. On a phone it is only the sign-in form, filling one screen. The iOS app shows no Google sign-in. */
 export function LandingPage() {
   const native = useNative();
-  const { loading, signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
+  const { signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<keyof typeof SUBMIT_LABELS>("signIn");
@@ -235,7 +235,7 @@ export function LandingPage() {
                   {/* Both stay in the page, or screen readers can miss what appears in them. */}
                   <p role="alert" className={error ? "text-xs text-destructive max-md:text-sm" : "sr-only"}>{error}</p>
                   <p role="status" className={message ? "text-xs text-success max-md:text-sm" : "sr-only"}>{message}</p>
-                  <Button type="submit" className="w-full h-10 text-sm font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:text-base max-md:font-semibold max-md:shadow-none" busy={submitting || loading} busyLabel={BUSY_LABELS[mode]}>
+                  <Button type="submit" className="w-full h-10 text-sm font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:text-base max-md:font-semibold max-md:shadow-none" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
                     {SUBMIT_LABELS[mode]}
                   </Button>
                 </form>

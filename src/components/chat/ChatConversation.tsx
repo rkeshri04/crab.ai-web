@@ -146,7 +146,7 @@ export function ChatConversation({
                 Retry
               </Button>
               {pendingElsewhere && (
-                <Button variant="ghost" size="sm" disabled={checking} onClick={onCheckAgain}>
+                <Button variant="ghost" size="sm" busy={checking} onClick={onCheckAgain}>
                   Check again
                 </Button>
               )}

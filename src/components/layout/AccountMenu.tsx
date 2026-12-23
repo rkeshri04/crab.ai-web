@@ -17,7 +17,7 @@ interface AccountMenuProps {
   onNavigate?: () => void;
   /** Opens the Usage dialog; closing it returns the focus to `focusAfter`. */
   onUsage: (focusAfter: HTMLElement | null) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void>;
 }
 
 /** The signed-in user at the foot of the sidebar: opens a menu with Settings, Usage and Sign out. */
@@ -78,7 +78,7 @@ export function AccountMenu({ name, initials, avatar, compact, settingsActive, o
           <ChartNoAxesColumn aria-hidden />
           Usage
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onSignOut}>
+        <DropdownMenuItem busyLabel="Signing out…" onSelect={onSignOut}>
           <LogOut aria-hidden />
           Sign out
         </DropdownMenuItem>

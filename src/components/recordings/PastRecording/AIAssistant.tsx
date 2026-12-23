@@ -184,7 +184,7 @@ export function AIAssistant({
           <Button
             variant="secondary"
             className="flex-1 px-2"
-            onClick={() => handleSend(SUMMARIZE_PROMPT, "summarize")}
+            onClick={() => void handleSend(SUMMARIZE_PROMPT, "summarize")}
             disabled={busy}
           >
             Summarize
@@ -192,7 +192,7 @@ export function AIAssistant({
           <Button
             variant="secondary"
             className="flex-1 px-2"
-            onClick={() => handleSend("List action items from this transcript")}
+            onClick={() => void handleSend("List action items from this transcript")}
             disabled={busy}
           >
             Action Items
@@ -200,7 +200,7 @@ export function AIAssistant({
           <Button
             variant="secondary"
             className="flex-1 px-2"
-            onClick={() => handleSend("Clean up the transcript text")}
+            onClick={() => void handleSend("Clean up the transcript text")}
             disabled={busy}
           >
             Clean Text

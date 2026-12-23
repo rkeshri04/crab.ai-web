@@ -12,8 +12,8 @@ interface ChatListProps {
   hasMore: boolean;
   loading: boolean;
   error: string | null;
-  onShowMore: () => void;
-  onRetry: () => void;
+  onShowMore: () => Promise<void>;
+  onRetry: () => Promise<void>;
 }
 
 /** The recent chats under the composer on /chat. */
@@ -53,7 +53,7 @@ export function ChatList({ chats, now, hasMore, loading, error, onShowMore, onRe
         </ul>
       )}
       {hasMore && (
-        <Button variant="outline" size="sm" busy={loading} busyLabel="Loading…" onClick={onShowMore}>
+        <Button variant="outline" size="sm" disabled={loading} busyLabel="Loading…" onClick={onShowMore}>
           Show more
         </Button>
       )}

@@ -49,8 +49,8 @@ export function ChatHomeScreen() {
           hasMore={hasMore}
           loading={loading}
           error={error}
-          onShowMore={() => void showMore()}
-          onRetry={() => void refresh()}
+          onShowMore={showMore}
+          onRetry={refresh}
         />
       </div>
     </div>

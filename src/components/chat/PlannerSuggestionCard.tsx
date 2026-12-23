@@ -13,11 +13,12 @@ interface PlannerSuggestionCardProps {
   match: SuggestionMatch | null | undefined;
   /** The item added from this card. */
   addedId?: string;
+  /** An item is being added, from this card or another. */
   adding: boolean;
   error: string | null;
   /** Given when looking at the Planner failed. */
   onCheckAgain?: () => void;
-  onAdd: () => void;
+  onAdd: () => Promise<void>;
 }
 
 const linkClass =
@@ -67,8 +68,8 @@ export function PlannerSuggestionCard({
           Check again
         </Button>
       ) : match === null ? (
-        <Button size="sm" disabled={adding} aria-label={`Add ${title} to your Planner`} onClick={onAdd}>
-          {adding ? "Adding…" : "Add"}
+        <Button size="sm" disabled={adding} busyLabel="Adding…" aria-label={`Add ${title} to your Planner`} onClick={onAdd}>
+          Add
         </Button>
       ) : (
         <p className="text-muted-foreground">Checking your Planner…</p>

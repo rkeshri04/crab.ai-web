@@ -165,6 +165,9 @@ export function DesignSystemShowcase() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   <DropdownMenuItem>Rename</DropdownMenuItem>
+                  <DropdownMenuItem busyLabel="Working…" onSelect={() => new Promise<void>((resolve) => setTimeout(resolve, 2000))}>
+                    Slow action
+                  </DropdownMenuItem>
                   <DropdownMenuItem destructive>Delete</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

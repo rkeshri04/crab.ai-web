@@ -1,7 +1,11 @@
+"use client";
+
 import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 
+import { Spinner, SPINNER_FOR_ICON } from "@/components/ui/button";
+import { useRunning } from "@/components/ui/use-running";
 import { cn } from "@/lib/utils";
 
 const contentClass =
@@ -10,7 +14,18 @@ const contentClass =
 const itemClass =
   "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 max-md:py-2.5 [&_svg]:size-4 [&_svg]:shrink-0";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+const CloseMenuContext = React.createContext<() => void>(() => {});
+
+/** It holds its own open state, so that an item can close it once its action is done. */
+function DropdownMenu(props: Omit<React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Root>, "open" | "defaultOpen" | "onOpenChange">) {
+  const [open, setOpen] = React.useState(false);
+  const close = React.useCallback(() => setOpen(false), []);
+  return (
+    <CloseMenuContext.Provider value={close}>
+      <DropdownMenuPrimitive.Root {...props} open={open} onOpenChange={setOpen} />
+    </CloseMenuContext.Provider>
+  );
+}
 
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 
@@ -33,20 +48,49 @@ const DropdownMenuContent = React.forwardRef<
 ));
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName;
 
-const DropdownMenuItem = React.forwardRef<
-  React.ElementRef<typeof DropdownMenuPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & { destructive?: boolean }
->(({ className, destructive, ...props }, ref) => (
-  <DropdownMenuPrimitive.Item
-    ref={ref}
-    className={cn(
-      itemClass,
-      destructive ? "text-destructive focus:bg-destructive focus:text-destructive-foreground" : "focus:bg-accent focus:text-accent-foreground",
-      className,
-    )}
-    {...props}
-  />
-));
+interface DropdownMenuItemProps extends React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> {
+  destructive?: boolean;
+  /** What the item says while the promise its `onSelect` returned runs, e.g. "Signing out…". */
+  busyLabel?: string;
+}
+
+/** When `onSelect` returns a promise, the menu stays open with a spinner in the item until it is done. */
+const DropdownMenuItem = React.forwardRef<React.ElementRef<typeof DropdownMenuPrimitive.Item>, DropdownMenuItemProps>(
+  ({ className, destructive, busyLabel, onSelect, disabled, children, ...props }, ref) => {
+    const closeMenu = React.useContext(CloseMenuContext);
+    const { running, track } = useRunning();
+    return (
+      <DropdownMenuPrimitive.Item
+        ref={ref}
+        className={cn(
+          itemClass,
+          destructive ? "text-destructive focus:bg-destructive focus:text-destructive-foreground" : "focus:bg-accent focus:text-accent-foreground",
+          running && ["data-[disabled]:opacity-80", SPINNER_FOR_ICON],
+          className,
+        )}
+        {...props}
+        disabled={disabled || running}
+        aria-busy={running || undefined}
+        onSelect={(event) => {
+          const done = track(onSelect?.(event));
+          if (!done) return;
+          event.preventDefault();
+          void done.then(closeMenu);
+        }}
+      >
+        {/* Not beside the children otherwise: with asChild there may be only one. */}
+        {running ? (
+          <>
+            <Spinner />
+            {busyLabel ?? children}
+          </>
+        ) : (
+          children
+        )}
+      </DropdownMenuPrimitive.Item>
+    );
+  },
+);
 DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName;
 
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;

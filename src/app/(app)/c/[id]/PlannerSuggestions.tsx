@@ -48,12 +48,12 @@ export function PlannerSuggestions({ suggestions, context, added, onAdded }: Pla
 
   /** By position, as the other state here: a stored answer doesn't change. */
   const [addedIds, setAddedIds] = useState<Record<number, string>>({});
-  const [adding, setAdding] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState<{ index: number; error: string } | null>(null);
 
   const add = async (index: number) => {
     const { type, title, dueDate, dueTime } = suggestions[index];
-    setAdding(index);
+    setAdding(true);
     setFailure(null);
     try {
       const result = await addPlannerItem({ type, title, dueDate, dueTime, notes: null, folderId: folders[index] });
@@ -66,7 +66,7 @@ export function PlannerSuggestions({ suggestions, context, added, onAdded }: Pla
       console.error("Failed to add a Planner item", error);
       setFailure({ index, error: ADD_FAILED });
     } finally {
-      setAdding(null);
+      setAdding(false);
     }
   };
 
@@ -82,7 +82,7 @@ export function PlannerSuggestions({ suggestions, context, added, onAdded }: Pla
           course={folders[i] ? (folderTree.byId.get(folders[i])?.name ?? null) : null}
           match={latest?.matches?.[i]}
           addedId={addedIds[i]}
-          adding={adding !== null}
+          adding={adding}
           error={failure?.index === i ? failure.error : checkFailed && i === 0 ? CHECK_FAILED : null}
           onCheckAgain={
             checkFailed
@@ -92,7 +92,7 @@ export function PlannerSuggestions({ suggestions, context, added, onAdded }: Pla
                 }
               : undefined
           }
-          onAdd={() => void add(i)}
+          onAdd={() => add(i)}
         />
       ))}
     </ul>

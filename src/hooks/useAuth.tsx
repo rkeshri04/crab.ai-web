@@ -12,10 +12,9 @@ export type AuthUser = Pick<User, "id" | "email" | "user_metadata" | "app_metada
 
 export interface AuthContextType {
   user: AuthUser | null;
-  /** Someone has just signed in, and their pages are on the way. */
-  loading: boolean;
+  /** Resolves only once the browser has left for Google, so what started it stays busy. */
   signInWithGoogle: () => Promise<void>;
-  /** Throws an Error with a user-facing message when sign-in fails. */
+  /** Resolves once the dashboard is on screen. Throws an Error with a user-facing message when sign-in fails. */
   signInWithEmail: (email: string, password: string) => Promise<void>;
   /** Throws an Error with a user-facing message when sign-up fails. */
   signUpWithEmail: (email: string, password: string) => Promise<void>;
@@ -28,6 +27,7 @@ export interface AuthContextType {
    * password, which never signs in. It throws as changePassword does.
    */
   startPasswordReset: (tokenHash: string) => (input: { password: string; repeat: string }) => Promise<PasswordChanged>;
+  /** Resolves once the landing page is on screen. */
   signOut: () => Promise<void>;
 }
 

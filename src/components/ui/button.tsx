@@ -1,9 +1,15 @@
+"use client";
+
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { Loader2 } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { useRunning } from "@/components/ui/use-running";
 import { cn } from "@/lib/utils";
+
+/** A busy control's own icon gives its place to the spinner. */
+export const SPINNER_FOR_ICON = "[&>svg:not([data-spinner])]:hidden";
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -36,32 +42,38 @@ const buttonVariants = cva(
 );
 
 /** Still under reduced motion: a motionless ring, with the label saying what is happening. */
-function Spinner() {
-  return <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
+export function Spinner() {
+  return <Loader2 data-spinner aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 }
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
-  /** The action this button started is running: a spinner, and no second click. */
+  /**
+   * The action this button started is running: a spinner, and no second click.
+   * Only needed when that isn't `onClick`'s own promise, for which the button is busy by itself.
+   */
   busy?: boolean;
   /** What the button says while busy, e.g. "Creating…". Without it the spinner joins the normal label. */
   busyLabel?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, busy = false, busyLabel, children, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, busy: busyProp = false, busyLabel, onClick, children, ...props }, ref) => {
+    const { running, track } = useRunning();
     if (asChild) {
-      return <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>{children}</Slot>;
+      return <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} onClick={onClick} {...props}>{children}</Slot>;
     }
+    const busy = busyProp || running;
     // Busy buttons are disabled, so a second click or Enter sends nothing. They
     // stay brighter than a plain disabled one so the spinner is easy to see.
     return (
       <button
-        className={cn(buttonVariants({ variant, size, className }), busy && "disabled:opacity-80")}
+        className={cn(buttonVariants({ variant, size, className }), busy && ["disabled:opacity-80", SPINNER_FOR_ICON])}
         ref={ref}
         {...props}
+        onClick={onClick && ((event) => void track(onClick(event)))}
         disabled={props.disabled || busy}
         aria-busy={busy || undefined}
       >

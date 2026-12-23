@@ -26,7 +26,7 @@ export function NativeMoreSection() {
           </Button>
         </SettingsRow>
         <SettingsRow title="Sign out" description="Sign out of Crab.ai on this phone.">
-          <Button variant="outline" onClick={() => void signOut()}>
+          <Button variant="outline" busyLabel="Signing out…" onClick={signOut}>
             Sign out
           </Button>
         </SettingsRow>

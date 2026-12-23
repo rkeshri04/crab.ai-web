@@ -177,9 +177,9 @@ export function PlannerScreen({ data, loadError }: PlannerScreenProps) {
     hintCountOf: (item: PlannerItem) => hints.get(item.id)?.length ?? 0,
     onOpen: (item: PlannerItem) => show(plannerItemHref(item.id)),
     onReview: (item: PlannerItem, status: "confirmed" | "dismissed") =>
-      fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => review(item.id, status)),
+      void fromRow(item, status === "confirmed" ? "Confirmed" : "Dismissed", () => review(item.id, status)),
     onDone: (item: PlannerItem, isDone: boolean) =>
-      fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setDone(item.id, isDone)),
+      void fromRow(item, isDone ? "Marked as done:" : "Marked as not done:", () => setDone(item.id, isDone)),
   };
 
   return (
