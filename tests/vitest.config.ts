@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.{ts,mjs}"],
     environment: "node",
+    // It imports "next/link", which Node can't resolve by itself.
+    server: { deps: { inline: ["@nextshell/web"] } },
   },
 });

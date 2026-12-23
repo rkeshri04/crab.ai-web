@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -58,7 +59,7 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !isSubmitting && close()}>
       <DialogContent>
         <DialogHeader>
-          <div className="flex items-center gap-3 mb-2">
+          <div className="mb-2 flex items-center gap-3 max-sm:justify-center">
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
               <Mic className="w-5 h-5 text-primary" />
             </div>
@@ -133,15 +134,15 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
             </p>
           )}
 
-          <div className="flex gap-3 pt-4">
-            <Button type="button" variant="outline" className="flex-1" onClick={close} disabled={isSubmitting}>
+          <DialogFooter className="pt-4 sm:gap-3">
+            <Button type="button" variant="outline" className="sm:flex-1" onClick={close} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" className="flex-1" busy={isSubmitting} busyLabel="Starting…" disabled={!complete}>
+            <Button type="submit" className="sm:flex-1" busy={isSubmitting} busyLabel="Starting…" disabled={!complete}>
               <Mic className="w-4 h-4 mr-2" />
               Start Transcribing
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

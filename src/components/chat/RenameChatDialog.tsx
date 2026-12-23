@@ -30,7 +30,6 @@ export function RenameChatDialog({ control, currentTitle, onRename }: RenameChat
       errorId={errorId}
     >
       <Input
-        autoFocus
         // The current name comes selected, so typing replaces it.
         onFocus={(event) => event.currentTarget.select()}
         aria-label="Chat name"

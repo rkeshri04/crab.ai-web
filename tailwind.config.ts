@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
+import nextshell from "@nextshell/web/tailwind";
 
 export default {
   darkMode: ["class"],
@@ -108,6 +109,7 @@ export default {
   },
   plugins: [
     tailwindcssAnimate,
+    nextshell,
     // A recording's page has room for the transcript (400px) and the AI panel (320px) side by side:
     // its container, not the window, decides (the sidebar takes part of that).
     plugin(({ addVariant }) => addVariant("wide-page", "@container (min-width: 45rem)")),

@@ -31,7 +31,7 @@ export function ChatHomeScreen() {
     const result = await send({ chatId: null, message, mentions, before: [] });
     if (result.error !== undefined) return result.error;
     // Not if the user has gone elsewhere while it was being sent.
-    if (mounted.current) navigate(chatHref(result.data.chatId));
+    if (mounted.current) navigate(chatHref(result.data.chatId), { samePage: true });
     return null;
   };
 

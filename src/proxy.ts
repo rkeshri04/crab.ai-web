@@ -31,6 +31,7 @@ export async function proxy(request: NextRequest) {
     nonce,
     supabaseUrl: publicEnv.NEXT_PUBLIC_SUPABASE_URL,
     isDev: process.env.NODE_ENV === "development",
+    isHttps: request.nextUrl.protocol === "https:",
   });
 
   // Next.js reads the nonce from the request's CSP header while rendering.

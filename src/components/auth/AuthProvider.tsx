@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { AuthContext, type AuthContextType, type AuthUser } from "@/hooks/useAuth";
@@ -29,6 +29,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   const supabase = useMemo(() => createClient(), []);
   const { containerRef: captchaRef, getToken: getCaptchaToken } = useTurnstile(publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const userId = initialUser?.id ?? null;
+  const [loading, startLoading] = useTransition();
 
   useEffect(() => {
     const {
@@ -45,7 +46,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   const value = useMemo<AuthContextType>(
     () => ({
       user: initialUser,
-      loading: false,
+      loading,
 
       async signInWithGoogle() {
         await supabase.auth.signInWithOAuth({
@@ -59,7 +60,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
         const captchaToken = await getCaptchaToken();
         const { error } = await supabase.auth.signInWithPassword({ ...input, options: { captchaToken } });
         if (error) throw new Error(error.message);
-        router.refresh();
+        startLoading(() => router.refresh());
       },
 
       async signUpWithEmail(email, password) {
@@ -108,7 +109,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
         router.refresh();
       },
     }),
-    [initialUser, supabase, router, getCaptchaToken],
+    [initialUser, loading, supabase, router, getCaptchaToken],
   );
 
   return (

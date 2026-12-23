@@ -1,7 +1,7 @@
 "use client";
 
+import { Link, useNative } from "@nextshell/web";
 import Image from "next/image";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FileText, NotebookPen, Sparkles } from "lucide-react";
 import logo from "@/assets/icons/crab-logo/logo.svg";
@@ -45,9 +45,10 @@ const PHONE_INTRO = {
 
 const BUSY_LABELS = { signIn: "Signing in…", signUp: "Creating account…", reset: "Sending…" } satisfies Record<keyof typeof SUBMIT_LABELS, string>;
 
-/** The landing page. On a phone it is only the sign-in form, filling one screen. */
+/** The landing page. On a phone it is only the sign-in form, filling one screen. The iOS app shows no Google sign-in. */
 export function LandingPage() {
-  const { signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
+  const native = useNative();
+  const { loading, signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<keyof typeof SUBMIT_LABELS>("signIn");
@@ -113,7 +114,7 @@ export function LandingPage() {
 
       <div className="relative mx-auto grid flex-1 w-full max-w-7xl grid-cols-1 lg:grid-cols-2 max-md:flex max-md:max-w-md max-md:flex-col">
         {/* Left: brand + product story */}
-        <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12 max-md:hidden">
+        <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12 max-md:hidden native:hidden">
           <Brand size="hero" />
 
           <div className="py-12 lg:my-auto lg:py-0">
@@ -200,7 +201,8 @@ export function LandingPage() {
                     ref={emailRef}
                     type="email"
                     aria-label="Email"
-                    autoComplete="email"
+                    // The name iOS looks for to offer a saved password.
+                    autoComplete={native && mode !== "reset" ? "username" : "email"}
                     className="max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card max-md:px-4"
                     placeholder="Email"
                     value={email}
@@ -233,7 +235,7 @@ export function LandingPage() {
                   {/* Both stay in the page, or screen readers can miss what appears in them. */}
                   <p role="alert" className={error ? "text-xs text-destructive max-md:text-sm" : "sr-only"}>{error}</p>
                   <p role="status" className={message ? "text-xs text-success max-md:text-sm" : "sr-only"}>{message}</p>
-                  <Button type="submit" className="w-full h-10 text-sm font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:text-base max-md:font-semibold max-md:shadow-none" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
+                  <Button type="submit" className="w-full h-10 text-sm font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:text-base max-md:font-semibold max-md:shadow-none" busy={submitting || loading} busyLabel={BUSY_LABELS[mode]}>
                     {SUBMIT_LABELS[mode]}
                   </Button>
                 </form>
@@ -248,7 +250,8 @@ export function LandingPage() {
                   </button>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {/* Google signs in through the system browser, and the iOS app can't get that session back. */}
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground native:hidden">
                       <span className="flex-1 h-px bg-border" />
                       <span>or</span>
                       <span className="flex-1 h-px bg-border" />
@@ -256,7 +259,7 @@ export function LandingPage() {
 
                     <Button
                       variant="outline"
-                      className="w-full h-12 text-base font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card"
+                      className="w-full h-12 text-base font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card native:hidden"
                       onClick={signInWithGoogle}
                     >
                       <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
@@ -300,7 +303,7 @@ export function LandingPage() {
         </section>
       </div>
 
-      <footer className="relative py-2 text-center text-sm text-muted-foreground max-md:hidden">
+      <footer className="relative py-2 text-center text-sm text-muted-foreground max-md:hidden native:hidden">
         © 2026 Crab.ai.
       </footer>
     </div>

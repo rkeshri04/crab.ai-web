@@ -39,7 +39,6 @@ export function NewFolderModal({ open, onClose, location, onCreate }: NewFolderM
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Input
-              autoFocus
               aria-label="Folder name"
               aria-invalid={error !== null}
               aria-describedby={error !== null ? "new-folder-error" : undefined}

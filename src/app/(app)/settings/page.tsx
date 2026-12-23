@@ -5,6 +5,7 @@ import { isPlanEnabled } from "@/lib/flags";
 import { AccountSection } from "./AccountSection";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { DataSection } from "./DataSection";
+import { NativeMoreSection } from "./NativeMoreSection";
 import { RecordingSection } from "./RecordingSection";
 
 /** "/settings": account and preferences. Plan and usage are in the account menu's Usage dialog. */
@@ -17,6 +18,7 @@ export default function SettingsPage() {
         <AppearanceSettings />
         <RecordingSection />
         <DataSection />
+        <NativeMoreSection />
       </div>
     </PageFrame>
   );

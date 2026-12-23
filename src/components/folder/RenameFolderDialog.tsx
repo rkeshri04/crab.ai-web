@@ -29,7 +29,6 @@ export function RenameFolderDialog({ control, currentName, onRename }: RenameFol
       errorId={errorId}
     >
       <Input
-        autoFocus
         // The current name comes selected, so typing replaces it.
         onFocus={(event) => event.currentTarget.select()}
         aria-label="Folder name"

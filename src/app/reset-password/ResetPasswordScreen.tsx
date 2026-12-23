@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@nextshell/web";
 import { useState } from "react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import type { NewPassword } from "@/components/auth/PasswordFields";

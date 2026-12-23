@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@nextshell/web";
 import type { Route } from "next";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";

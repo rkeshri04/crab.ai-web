@@ -3,7 +3,7 @@
  * A new nonce is generated per request in src/proxy.ts; Next.js reads it from
  * this header and attaches it to its own scripts.
  */
-export function buildCsp({ nonce, supabaseUrl, isDev }: { nonce: string; supabaseUrl: string; isDev: boolean }) {
+export function buildCsp({ nonce, supabaseUrl, isDev, isHttps }: { nonce: string; supabaseUrl: string; isDev: boolean; isHttps: boolean }) {
   const supabase = new URL(supabaseUrl);
   const supabaseWs = `${supabase.protocol === "https:" ? "wss:" : "ws:"}//${supabase.host}`;
   const turnstile = "https://challenges.cloudflare.com";
@@ -25,7 +25,8 @@ export function buildCsp({ nonce, supabaseUrl, isDev }: { nonce: string; supabas
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
     "frame-ancestors": ["'none'"],
-    ...(isDev ? {} : { "upgrade-insecure-requests": [] }),
+    // Over plain HTTP (a phone testing against this computer) there is no HTTPS to upgrade to.
+    ...(isDev || !isHttps ? {} : { "upgrade-insecure-requests": [] }),
   };
 
   return Object.entries(directives)

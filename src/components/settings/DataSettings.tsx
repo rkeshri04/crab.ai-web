@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link, useNative } from "@nextshell/web";
 import type { MouseEventHandler, Ref } from "react";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,12 @@ interface DataSettingsProps {
 }
 
 export function DataSettings({ exportHref, exportNotice, onExport, deleteButtonRef, onDeleteAccount }: DataSettingsProps) {
+  // The app opens them as a sheet; it has no tabs.
+  const newTab = useNative() ? {} : { target: "_blank", rel: "noopener noreferrer" };
   return (
     <SettingsSection title="Your data" className="divide-y divide-border">
-      <SettingsRow title="Export my data" description="Download your transcripts and summaries." status={exportNotice}>
+      {/* The iOS app can't save downloads. */}
+      <SettingsRow className="native:hidden" title="Export my data" description="Download your transcripts and summaries." status={exportNotice}>
         {/* A plain link: the browser saves the file as it arrives and reports a failed download. */}
         {/* aria-disabled, not removed or disabled: the link keeps the focus. */}
         <Button asChild variant="outline" className="aria-disabled:opacity-50">
@@ -32,10 +35,10 @@ export function DataSettings({ exportHref, exportNotice, onExport, deleteButtonR
       </SettingsRow>
       <SettingsRow title="Terms and privacy" description="What you agree to, and how your data is handled.">
         <Button asChild variant="outline">
-          <Link href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</Link>
+          <Link href="/terms" {...newTab}>Terms of Service</Link>
         </Button>
         <Button asChild variant="outline">
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>
+          <Link href="/privacy" {...newTab}>Privacy Policy</Link>
         </Button>
       </SettingsRow>
     </SettingsSection>

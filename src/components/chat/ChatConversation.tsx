@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
 import { ChatMessages, type RenderSuggestions } from "@/components/chat/ChatMessages";
 import { TranscriptPeekProvider, type LoadTranscript } from "@/components/chat/TranscriptPeekProvider";
+import { NativeBack } from "@/components/layout/NativeBack";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LiveThread } from "@/lib/chat/chat-thread";
@@ -45,6 +46,7 @@ export function ChatFrame({ title, menu, children, composer }: ChatFrameProps) {
     <div className="flex h-full flex-col">
       <header className="shrink-0 border-b border-border bg-background/90">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 md:px-8 md:py-4">
+          <NativeBack />
           {title === null ? (
             <div className="min-w-0 flex-1">
               <Skeleton className="h-7 w-48 max-w-full" />

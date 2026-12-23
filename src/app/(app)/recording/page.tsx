@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Route } from "next";
+import { NativeFullScreen } from "@nextshell/web";
 import { useNavigation } from "@/context/NavigationContext";
 import { useUserData } from "@/context/UserDataContext";
 import { folderOfRecording } from "@/lib/folder-tree";
@@ -38,17 +39,20 @@ export default function RecordingPage() {
   };
 
   return (
-    <RecordingSession
-      title={session.title}
-      language={session.language}
-      recordingId={session.recordingId}
-      resume={session.resume}
-      onUpload={recordingApi.append}
-      onUploadMarks={recordingApi.addMarks}
-      onHeartbeat={recordingApi.heartbeat}
-      onSave={recordingApi.finalize}
-      onSaved={() => leaveFor(folderHref(folderOfRecording(folderTree, recordings, session.recordingId)))}
-      onExit={() => leaveFor("/")}
-    />
+    <>
+      <NativeFullScreen />
+      <RecordingSession
+        title={session.title}
+        language={session.language}
+        recordingId={session.recordingId}
+        resume={session.resume}
+        onUpload={recordingApi.append}
+        onUploadMarks={recordingApi.addMarks}
+        onHeartbeat={recordingApi.heartbeat}
+        onSave={recordingApi.finalize}
+        onSaved={() => leaveFor(folderHref(folderOfRecording(folderTree, recordings, session.recordingId)))}
+        onExit={() => leaveFor("/")}
+      />
+    </>
   );
 }
