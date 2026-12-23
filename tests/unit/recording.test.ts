@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createChunkSync, MAX_BATCH_CHARS, MAX_BATCH_CHUNKS, toBatches, type ChunkStore } from "@/lib/recording/chunkSync";
 import { createTranscriptBuffer } from "@/lib/recording/transcriptBuffer";
-import { joinTranscript, transcriptParagraphs } from "@/lib/transcript";
+import { joinTranscript, marksByParagraph, transcriptParagraphs } from "@/lib/transcript";
 import type { FinalChunk } from "@/lib/validation";
 
 const chunk = (index: number, transcript = `t${index}`): FinalChunk => ({ chunk_index: index, transcript, start_time: index, end_time: index + 1 });
@@ -109,6 +109,19 @@ describe("createChunkSync", () => {
     release();
     await Promise.all([first, second]);
     expect(sent).toEqual([[0], [1]]);
+  });
+});
+
+describe("marksByParagraph", () => {
+  const paragraphs = [10, 40, 70].map((startTime) => ({ startTime, text: "words" }));
+
+  it("gives each mark to the last paragraph begun by then, and earlier ones to the first", () => {
+    expect(marksByParagraph(paragraphs, [2, 10, 39, 40, 69, 500])).toEqual([[2, 10, 39], [40, 69], [500]]);
+  });
+
+  it("leaves paragraphs without a mark empty, and has nowhere to put marks without paragraphs", () => {
+    expect(marksByParagraph(paragraphs, [75])).toEqual([[], [], [75]]);
+    expect(marksByParagraph([], [5])).toEqual([]);
   });
 });
 

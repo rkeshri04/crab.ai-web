@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { assistantPlaceholder, RecordingDetailView, transcriptPlaceholder } from "@/components/recordings/PastRecording/RecordingDetailView";
@@ -9,11 +10,54 @@ import { useLayoutPreference } from "@/context/LayoutPreferenceContext";
 import { useUserData } from "@/context/UserDataContext";
 import { useIsClient } from "@/hooks/use-is-client";
 import { formatRecordingDate } from "@/lib/dashboard";
+import { localMarkStore } from "@/lib/recording/indexedDb";
+import { removeMark } from "@/server/actions/recordings";
 import type { RecordingDetail } from "@/server/queries";
 import { RecordingChat } from "./RecordingChat";
 
-function Transcript({ paragraphs }: { paragraphs: RecordingDetail["transcript"] }) {
-  return <TranscriptContent paragraphs={use(paragraphs)} loading={false} />;
+const REMOVE_FAILED = "Couldn't remove the mark. Try again.";
+
+interface TranscriptProps {
+  recordingId: string;
+  paragraphs: RecordingDetail["transcript"];
+  marks: RecordingDetail["marks"];
+}
+
+/** The transcript with its marked moments, which can be removed. */
+function Transcript({ recordingId, paragraphs, marks }: TranscriptProps) {
+  const router = useRouter();
+  const saved = use(marks);
+  // Gone from view at once, and back again if the server refuses.
+  const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove(atSeconds: number) {
+    setError(null);
+    setRemoved((current) => new Set(current).add(atSeconds));
+    // The action itself rejects only when the server can't be reached.
+    const result = await removeMark({ recordingId, atSeconds }).catch(() => ({ error: REMOVE_FAILED }));
+    if (result.error !== undefined) {
+      setRemoved((current) => new Set([...current].filter((mark) => mark !== atSeconds)));
+      setError(result.error);
+      return;
+    }
+    // A copy still waiting to be uploaded from this device would bring the mark back.
+    await localMarkStore(recordingId)
+      .remove([atSeconds])
+      .catch((e: unknown) => console.warn("Couldn't remove the mark from this device.", e));
+    // Drops the pages kept for Back, which still have the mark.
+    router.refresh();
+  }
+
+  return (
+    <TranscriptContent
+      paragraphs={use(paragraphs)}
+      loading={false}
+      marks={saved.filter((mark) => !removed.has(mark))}
+      onRemoveMark={(atSeconds) => void remove(atSeconds)}
+      markError={error}
+    />
+  );
 }
 
 /**
@@ -26,7 +70,7 @@ function inView(assistant: HTMLElement) {
 }
 
 /** The recording detail screen, with the data the server read and is still reading. */
-export function RecordingDetailScreen({ recording, transcript, messages }: RecordingDetail) {
+export function RecordingDetailScreen({ recording, transcript, marks, messages }: RecordingDetail) {
   const isClient = useIsClient();
   const { recordings } = useUserData();
   const known = recordings.some((r) => r.id === recording.id);
@@ -68,7 +112,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
         assistantRef={assistant}
         transcript={
           <Suspense fallback={transcriptPlaceholder}>
-            <Transcript paragraphs={transcript} />
+            <Transcript recordingId={recording.id} paragraphs={transcript} marks={marks} />
           </Suspense>
         }
         assistant={

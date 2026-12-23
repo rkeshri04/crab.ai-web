@@ -119,7 +119,7 @@ export function exportHeader(count: number, now: Date, timeZone: string): string
 /** One recording's section, starting with a blank line so sections can simply follow each other. */
 export function exportSection(
   { recording, folder }: ExportEntry,
-  { transcript, summary }: { transcript: string; summary: string | null },
+  { transcript, summary, marks }: { transcript: string; summary: string | null; marks: number[] },
   timeZone: string,
 ): string {
   const details = [
@@ -127,7 +127,10 @@ export function exportSection(
     `- Recorded: ${formatDate(new Date(recording.created_at), timeZone)}`,
     `- Language: ${languageBadge(recording.language)}`,
     `- Duration: ${formatDuration(recording.duration)}`,
-  ].join("\n");
+    marks.length > 0 && `- Marked: ${marks.map(formatDuration).join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   return `\n${blocks(
     `## ${inline(recording.title)}`,
     details,

@@ -8,7 +8,7 @@ import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
 import { getCurrentUser } from "./auth";
-import { filterChunks, loadChunks } from "./chunks";
+import { filterChunks, loadChunks, loadMarks } from "./chunks";
 import { loadProposingLectures } from "./planner-rows";
 
 export { CHAT_PAGE_SIZE };
@@ -140,8 +140,10 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export interface RecordingDetail {
   recording: { id: string; title: string; createdAt: string; duration: string; language: string };
-  /** Still being read when the page is sent; neither promise rejects. */
+  /** Still being read when the page is sent, like the rest; no promise here rejects. */
   transcript: Promise<TranscriptParagraph[]>;
+  /** Marked moments in seconds into the recording, earliest first; none when they can't be read. */
+  marks: Promise<number[]>;
   /** Null when the conversation couldn't be read, which must not look like an empty one. */
   messages: Promise<ChatMessage[] | null>;
 }
@@ -174,8 +176,8 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
   if (!user) return null;
   const supabase = await createClient();
 
-  // A chunk or conversation failure degrades to an empty transcript or a
-  // retry in the chat instead of failing the whole page, so nothing here may reject.
+  // A failed chunk, mark or conversation read degrades to an empty transcript, no
+  // marks or a retry in the chat instead of failing the whole page, so nothing here may reject.
   const failed = (error: unknown) => console.error("Failed to load transcript chunks", recordingId, error);
 
   const transcript = loadChunks(supabase, recordingId)
@@ -185,6 +187,17 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
     })
     .catch((error: unknown) => {
       failed(error);
+      return [];
+    });
+
+  const marksFailed = (error: unknown) => console.error("Failed to load marks", recordingId, error);
+  const marks = loadMarks(supabase, recordingId)
+    .then(({ data, error }) => {
+      if (error) marksFailed(error);
+      return data ?? [];
+    })
+    .catch((error: unknown) => {
+      marksFailed(error);
       return [];
     });
 
@@ -211,6 +224,7 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
       language: languageBadge(rec.language),
     },
     transcript,
+    marks,
     messages,
   };
 }

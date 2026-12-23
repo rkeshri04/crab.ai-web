@@ -180,7 +180,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
           />
         </RecordingStatus>
         <TranscriptArea final={transcript.final} interim={transcript.interim} muted={state === "muted"} />
-        <RecordingControls levels={levels} listening={state === "recording"} muted={muted} disabled={idle} onToggleMute={toggleMute} />
+        <RecordingControls levels={levels} listening={state === "recording"} muted={muted} disabled={idle} onToggleMute={toggleMute} onMark={() => recorderRef.current?.mark()} />
         <StopRecordingDialog
           open={showConfirm}
           onOpenChange={setShowConfirm}

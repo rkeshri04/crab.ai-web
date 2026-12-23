@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { joinTranscript } from "@/lib/transcript";
 import { errorReply } from "@/server/ai-request";
 import { getCurrentUser } from "@/server/auth";
-import { loadChunks } from "@/server/chunks";
+import { loadChunks, loadMarks } from "@/server/chunks";
 import { loadDashboard } from "@/server/queries";
 
 // The limit is for the whole response, and a large account is read recording by recording.
@@ -13,13 +13,15 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 async function readSection(supabase: Supabase, entry: ExportEntry, timeZone: string): Promise<string> {
   const { id } = entry.recording;
-  const [chunks, cache] = await Promise.all([
+  const [chunks, marks, cache] = await Promise.all([
     loadChunks(supabase, id),
+    loadMarks(supabase, id),
     supabase.from("recording_ai").select("summary").eq("recording_id", id).maybeSingle(),
   ]);
   if (chunks.error) throw chunks.error;
+  if (marks.error) throw marks.error;
   if (cache.error) throw cache.error;
-  const content = { transcript: joinTranscript(chunks.data), summary: cache.data?.summary ?? null };
+  const content = { transcript: joinTranscript(chunks.data), summary: cache.data?.summary ?? null, marks: marks.data ?? [] };
   return exportSection(entry, content, timeZone);
 }
 

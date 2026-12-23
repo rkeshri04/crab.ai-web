@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const getCurrentUser = vi.fn();
 const loadDashboard = vi.fn();
 const loadChunks = vi.fn();
+const loadMarks = vi.fn();
 const summary = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/server/queries", () => ({ loadDashboard }));
-vi.mock("@/server/chunks", () => ({ loadChunks }));
+vi.mock("@/server/chunks", () => ({ loadChunks, loadMarks }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: () => ({ select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: () => summary(id) }) }) }),
@@ -28,6 +29,7 @@ beforeEach(() => {
     error: null,
   });
   loadChunks.mockImplementation(async (_: unknown, id: string) => ({ data: [{ transcript: `words of ${id}`, start_time: 0 }], error: null }));
+  loadMarks.mockImplementation(async (_: unknown, id: string) => ({ data: id === "1" ? [5, 754] : [], error: null }));
   summary.mockImplementation(async (id: string) => ({ data: id === "1" ? { summary: "Short." } : null, error: null }));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -56,6 +58,7 @@ describe("GET /api/export", () => {
     expect(text).toContain("### Summary\n\nShort.");
     expect(text).toContain("words of 2");
     expect(text.match(/### Summary/g)).toHaveLength(1);
+    expect(text.match(/- Marked: .*/g)).toEqual(["- Marked: 0:05, 12:34"]);
   });
 
   it("downloads a file that says so when there is nothing to export", async () => {
@@ -74,6 +77,7 @@ describe("GET /api/export", () => {
 
   it.each([
     ["transcript", () => loadChunks.mockResolvedValue({ data: null, error: { code: "57014" } })],
+    ["marks", () => loadMarks.mockResolvedValue({ data: null, error: { code: "57014" } })],
     ["summary", () => summary.mockResolvedValue({ data: null, error: { code: "57014" } })],
   ])("breaks off the download when a %s can't be read", async (_, fail) => {
     fail();

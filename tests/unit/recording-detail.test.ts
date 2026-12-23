@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getCurrentUser = vi.fn();
 const loadChunks = vi.fn();
+const loadMarks = vi.fn();
 const conversation = vi.fn();
 const recording = vi.fn();
 const cache = vi.fn();
@@ -21,7 +22,7 @@ const from = vi.fn((table: string) => query(table === "recordings" ? recording :
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from }) }));
-vi.mock("@/server/chunks", () => ({ loadChunks, filterChunks: vi.fn() }));
+vi.mock("@/server/chunks", () => ({ loadChunks, loadMarks, filterChunks: vi.fn() }));
 vi.mock("next/server", async (original) => ({ ...(await original()), after: vi.fn() }));
 const { getAiContext, getRecordingDetail } = await import("@/server/queries");
 const { reloadConversation } = await import("@/server/actions/recordings");
@@ -35,6 +36,7 @@ beforeEach(() => {
   getCurrentUser.mockResolvedValue({ id: "user" });
   recording.mockResolvedValue({ data: ROW, error: null });
   loadChunks.mockResolvedValue(CHUNKS);
+  loadMarks.mockResolvedValue({ data: [3, 40], error: null });
   conversation.mockResolvedValue({ data: { messages: MESSAGES }, error: null });
   cache.mockResolvedValue({ data: { clean_transcript: "cells divide", summary: null }, error: null });
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -69,6 +71,20 @@ describe("getRecordingDetail", () => {
     // Not [], which would read as a conversation that is empty.
     expect(await detail!.messages).toBeNull();
     expect(console.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands on the marked moments", async () => {
+    expect(await (await getRecordingDetail("rec"))!.marks).toEqual([3, 40]);
+  });
+
+  it.each([
+    ["returns an error", () => Promise.resolve({ data: null, error: { message: "down" } })],
+    ["throws", () => Promise.reject(new Error("offline"))],
+  ])("shows the transcript without marks when reading them %s", async (_, fail) => {
+    loadMarks.mockImplementation(fail);
+    const detail = await getRecordingDetail("rec");
+    expect(await detail!.marks).toEqual([]);
+    expect(await detail!.transcript).toHaveLength(1);
   });
 
   it("hands on an empty conversation when there is none", async () => {

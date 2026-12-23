@@ -18,7 +18,7 @@ const SECTIONS: LegalSection[] = [
     body: [
       [
         "Account information: your email address, your name if you give one at sign-up or set one in settings, and, if you sign in with Google, your name and profile picture.",
-        "Content:transcripts, notes, folders, and messages you send to the AI assistant.",
+        "Content:transcripts, the moments you mark in a recording, notes, folders, and messages you send to the AI assistant.",
         "Planner items: the exams, quizzes, assignments, class preparation and exam hints found in your transcripts, each with the words it was found in, and the items you add yourself with your notes.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
         "Usage counts: how many recordings you start, how many AI answers and summaries you ask for and how many lectures are checked for the Planner each day, so that the limits of your plan can be applied. They contain none of your content.",

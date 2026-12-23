@@ -1,8 +1,8 @@
 # Plan: better transcription, timestamps and marked moments
 
-Status: **phases 1 to 5 done**, phase 6 not started. The phase 5 migration is not
-pushed yet. Decisions are proposals until agreed. Phases 1 to 4 need no database
-change; phase 5 adds a migration.
+Status: **phases 1 to 6 done**. The phase 5 migration is pushed. Decisions are
+proposals until agreed. Phases 1 to 4 need no database change; phase 5 adds a
+migration.
 
 Goals, without a new setting or question for the user:
 

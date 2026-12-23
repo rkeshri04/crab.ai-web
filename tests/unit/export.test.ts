@@ -14,8 +14,8 @@ const recording = (over: Partial<DashboardRecording> = {}): DashboardRecording =
   preview: "",
   ...over,
 });
-const section = (content: { transcript?: string; summary?: string | null } = {}, over: Partial<DashboardRecording> = {}) =>
-  exportSection({ recording: recording(over), folder: "Home" }, { transcript: "", summary: null, ...content }, "UTC");
+const section = (content: { transcript?: string; summary?: string | null; marks?: number[] } = {}, over: Partial<DashboardRecording> = {}) =>
+  exportSection({ recording: recording(over), folder: "Home" }, { transcript: "", summary: null, marks: [], ...content }, "UTC");
 /** The lines a Markdown viewer would take as headings. */
 const headings = (markdown: string) => markdown.match(/^ {0,3}#{1,6} .*$/gm);
 /** Newer ICU puts a narrow space before AM and PM. */
@@ -69,13 +69,18 @@ describe("exportSection", () => {
   it("gives the title, folder, date, language, duration, summary and transcript", () => {
     const text = exportSection(
       { recording: recording(), folder: "Home / School" },
-      { transcript: "First.\n\nSecond.", summary: "Short." },
+      { transcript: "First.\n\nSecond.", summary: "Short.", marks: [] },
       "America/New_York",
     );
     expect(spaces(text)).toBe(
       "\n## Cells\n\n- Folder: Home / School\n- Recorded: January 12, 2026 at 2:30 PM\n- Language: English\n- Duration: 12:34\n\n" +
         "### Summary\n\nShort.\n\n### Transcript\n\nFirst.\n\nSecond.\n",
     );
+  });
+
+  it("lists marked moments with the details, only when there are any", () => {
+    expect(section({ marks: [754, 2410] })).toContain("- Duration: 12:34\n- Marked: 12:34, 40:10\n");
+    expect(section()).not.toContain("Marked");
   });
 
   it("leaves out a missing summary and says there is no transcript", () => {
@@ -94,7 +99,7 @@ describe("exportSection", () => {
   it("keeps headings and markup inside a title or folder name from changing the outline", () => {
     const text = exportSection(
       { recording: recording({ title: "# One\n## Two *x* <img> C# snake_case #" }), folder: "Home / [a](b)" },
-      { transcript: "", summary: null },
+      { transcript: "", summary: null, marks: [] },
       "UTC",
     );
     expect(headings(text)).toEqual(["## # One ## Two \\*x\\* \\<img> C# snake_case \\#", "### Transcript"]);

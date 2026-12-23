@@ -25,6 +25,20 @@ export function transcriptParagraphs(chunks: { transcript: string | null; start_
   return paragraphs;
 }
 
+/**
+ * The marked moments of each paragraph: those from its start up to the next
+ * one's, with earlier ones going to the first. Marks must be in order.
+ */
+export function marksByParagraph(paragraphs: TranscriptParagraph[], marks: number[]): number[][] {
+  const grouped = paragraphs.map((): number[] => []);
+  let index = 0;
+  for (const mark of marks) {
+    while (index + 1 < paragraphs.length && paragraphs[index + 1].startTime <= mark) index++;
+    grouped[index]?.push(mark);
+  }
+  return grouped;
+}
+
 /** A recording's transcript as plain text, from its chunks in order. */
 export function joinTranscript(chunks: { transcript: string | null; start_time: number }[]): string {
   return transcriptParagraphs(chunks)
