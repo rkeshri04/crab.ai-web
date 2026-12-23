@@ -5,6 +5,18 @@ export type LiveLanguage = "en" | "es" | "fr" | "de" | "ja";
 
 export const SPEECH_LOCALES: Record<LiveLanguage, string> = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE", ja: "ja-JP" };
 
+// A language, perhaps its script, then a two-letter region. Numbered regions such as es-419 don't match.
+const REGIONAL_TAG = /^([a-z]+)(?:-[a-z]{4})?-([a-z]{2})(?:-|$)/i;
+
+/** Pick the locale to recognize `language` in: the first of the `preferred` ones with a region of its own, else the default. */
+export function speechLocale(language: LiveLanguage, preferred: readonly string[]): string {
+  for (const tag of preferred) {
+    const [, base, region] = REGIONAL_TAG.exec(tag) ?? [];
+    if (base?.toLowerCase() === language) return `${language}-${region.toUpperCase()}`;
+  }
+  return SPEECH_LOCALES[language] ?? SPEECH_LOCALES.en;
+}
+
 export interface SpeechResultEvent {
   results: ArrayLike<{ isFinal: boolean; 0?: { transcript: string } }>;
 }

@@ -3,10 +3,10 @@
 // is reported, and retried unless only the user can fix it. One that hangs while
 // the microphone hears speech is replaced too. When the browser is offline or its
 // speech server can't be reached, it switches to on-device recognition, if that
-// is installed.
+// is installed. It listens for the user's regional accent where that works.
 
-import { onDeviceAvailability } from "./onDeviceSpeech";
-import { SPEECH_LOCALES, speechRecognitionApi, type LiveLanguage, type SpeechRecognitionLike } from "./speechApi";
+import { findLanguagePack } from "./onDeviceSpeech";
+import { speechLocale, speechRecognitionApi, type LiveLanguage, type SpeechRecognitionLike } from "./speechApi";
 import { createStallWatch } from "./stallWatch";
 import { createTranscriptBuffer, type TranscriptSegment } from "./transcriptBuffer";
 
@@ -122,6 +122,12 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   /** The user muted the microphone: no recognizer may run. */
   let muted = false;
   let onDevice = false;
+  /** The region of the language pack in use, while on the device. */
+  let packLocale = "";
+  /** The server has given results in this language. */
+  let serverHeard = false;
+  /** The server didn't manage the user's region, so it gets the default one. */
+  let useDefaultRegion = false;
   let offline = false;
   /** Network errors since the last result. */
   let networkErrors = 0;
@@ -173,6 +179,8 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     setOnDevice(false);
   }
 
+  const serverLocale = () => speechLocale(currentLanguage, useDefaultRegion ? [] : navigator.languages);
+
   /** The browser's server can't be used, and on-device recognition hasn't been ruled out. */
   const needsOnDevice = () =>
     (offline || networkErrors >= NETWORK_ERRORS_BEFORE_ON_DEVICE) && !onDevice && !onDeviceFailed && !(problem && needsUser(problem));
@@ -180,10 +188,11 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   async function switchToOnDevice() {
     if (!needsOnDevice()) return;
     const language = currentLanguage;
-    const availability = await onDeviceAvailability(language);
+    const pack = await findLanguagePack(language);
     // Much may have happened while asking: results, a stop or another language.
-    if (availability !== "available" || held || stopped || language !== currentLanguage || !needsOnDevice()) return;
+    if (pack.availability !== "available" || held || stopped || language !== currentLanguage || !needsOnDevice()) return;
     abort(Date.now());
+    packLocale = pack.locale;
     setOnDevice(true);
     working();
     start();
@@ -216,7 +225,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     const rec = new Recognition!();
     const local = onDevice;
     if (local) rec.processLocally = true;
-    rec.lang = SPEECH_LOCALES[currentLanguage] ?? SPEECH_LOCALES.en;
+    rec.lang = local ? packLocale : serverLocale();
     rec.continuous = true;
     rec.interimResults = true;
 
@@ -245,6 +254,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
       working();
       networkErrors = 0;
+      if (!local) serverHeard = true;
       stallWatch.reset();
       if (newFinalText.trim() || interimTranscript.trim()) unsaved.heard(Date.now());
       if (newFinalText.trim()) keepFinal(newFinalText, Date.now());
@@ -257,6 +267,11 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       // Silence: recognition itself is fine.
       if (event.error === "no-speech") return working();
       console.warn("Speech recognition error", event.error, event.message ?? "");
+      // Not a problem to show: the recognizer that follows uses the default region.
+      if (!local && event.error === "language-not-supported" && rec.lang !== speechLocale(currentLanguage, [])) {
+        useDefaultRegion = true;
+        return;
+      }
       failure = PROBLEMS[event.error] ?? "failed";
       // A microphone problem would stop either engine. Anything else from the
       // on-device one is its own fault, so the server gets another chance.
@@ -373,6 +388,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       await finishRecognition();
       await flush();
       currentLanguage = lang;
+      serverHeard = useDefaultRegion = false;
       backToServer(); // each language has its own pack, or none
       working();
       held = false;
@@ -443,6 +459,8 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     const stalledSince = stallWatch.sample(speech, now);
     if (stalledSince === null) return;
     console.warn("Speech recognition stopped responding; replacing it.");
+    // A region that has never given a result may be why.
+    if (!onDevice && !serverHeard) useDefaultRegion = true;
     abort(stalledSince);
     // Not at once: a recognizer started right after a hung one often hangs too.
     const delayMs = retryLater();

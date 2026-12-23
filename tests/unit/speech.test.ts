@@ -7,6 +7,7 @@ import {
   WORKING_AFTER_MS,
   type SpeechProblem,
 } from "@/lib/recording/handleLiveTranscribe";
+import { speechLocale } from "@/lib/recording/speechApi";
 import { STALL_SPEECH_MS } from "@/lib/recording/stallWatch";
 import type { TranscriptSegment } from "@/lib/recording/transcriptBuffer";
 
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: 0 });
   Object.assign(FakeRecognition, { all: [], failStarts: 0, lastWords: null, hang: false });
   vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: FakeRecognition });
+  vi.stubGlobal("navigator", { languages: [] });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -618,5 +620,107 @@ describe("muting", () => {
     await finish(session.stop());
     await finish(session.setMuted(false));
     expect(FakeRecognition.all).toHaveLength(1);
+  });
+});
+
+describe("speechLocale", () => {
+  it.each([
+    ["the browser's region", ["en-IN"], "en-IN"],
+    ["the first region of the language", ["en-GB", "en-IN"], "en-GB"],
+    ["a language after others", ["hi-IN", "fr-CA", "en-AU"], "en-AU"],
+    ["a later tag when the first has no region", ["en", "en-ZA"], "en-ZA"],
+    ["a tag with a script", ["en-Latn-IN"], "en-IN"],
+    ["a tag with extensions, in any case", ["EN-gb-u-hc-h23"], "en-GB"],
+    ["the default without a region", ["en"], "en-US"],
+    ["the default without the language", ["hi-IN"], "en-US"],
+    ["the default for an empty list", [], "en-US"],
+  ])("gives %s", (_, preferred, locale) => {
+    expect(speechLocale("en", preferred)).toBe(locale);
+  });
+
+  it("skips numbered regions", () => {
+    expect(speechLocale("es", ["es-419"])).toBe("es-ES");
+    expect(speechLocale("es", ["es-419", "es-MX"])).toBe("es-MX");
+  });
+});
+
+describe("the user's accent", () => {
+  beforeEach(() => vi.stubGlobal("navigator", { languages: ["en-IN", "es-MX"] }));
+
+  const langs = () => FakeRecognition.all.map((r) => r.lang);
+  /** Lets the running recognizer hang until it is replaced. */
+  async function hang(session: ReturnType<typeof setup>["session"]) {
+    const count = FakeRecognition.all.length;
+    while (FakeRecognition.all.length === count) {
+      await wait(200);
+      session.micSample(true);
+    }
+  }
+
+  it("listens in the browser's region", () => {
+    setup();
+    expect(langs()).toEqual(["en-IN"]);
+  });
+
+  it("falls back to the default region, without showing a problem, when it isn't supported", async () => {
+    const { problems } = setup();
+    latest().fail("language-not-supported");
+    await wait(100);
+    expect(langs()).toEqual(["en-IN", "en-US"]);
+    expect(problems).toEqual([]);
+
+    latest().onend!();
+    await wait(100);
+    expect(latest().lang).toBe("en-US");
+  });
+
+  it("shows a problem, once, when the default region isn't supported either", async () => {
+    const { problems } = setup();
+    latest().fail("language-not-supported");
+    await wait(100);
+    latest().fail("language-not-supported");
+    await wait(MAX_RETRY_MS);
+    expect(langs()).toEqual(["en-IN", "en-US"]);
+    expect(problems).toEqual(["language"]);
+  });
+
+  it("falls back after a hang if the region has never given a result", async () => {
+    const { session } = setup();
+    await hang(session);
+    expect(langs()).toEqual(["en-IN", "en-US"]);
+  });
+
+  it("keeps a region that has given a result through a hang", async () => {
+    const { session } = setup();
+    latest().say("it works");
+    await hang(session);
+    expect(langs()).toEqual(["en-IN", "en-IN"]);
+  });
+
+  it("starts over when the language changes", async () => {
+    const { session } = setup();
+    latest().say("it works");
+    await finish(session.changeLanguage("es"));
+    expect(latest().lang).toBe("es-MX");
+    await hang(session); // English having worked says nothing about this region
+    expect(latest().lang).toBe("es-ES");
+    await finish(session.changeLanguage("en"));
+    expect(latest().lang).toBe("en-IN");
+  });
+
+  it.each([
+    ["the regional pack", "available", "en-IN"],
+    ["the default pack when only that is installed", "downloadable", "en-US"],
+  ])("uses %s on the device", async (_, regional, locale) => {
+    const available = vi.fn(async ({ langs }: { langs: string[] }) => (langs[0] === "en-IN" ? regional : "available"));
+    class OnDeviceRecognition extends FakeRecognition {
+      static available = available;
+      static install = vi.fn(async () => true);
+    }
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: OnDeviceRecognition });
+    const { session } = setup();
+    session.disconnected();
+    await wait(0);
+    expect(latest()).toMatchObject({ lang: locale, processLocally: true });
   });
 });
