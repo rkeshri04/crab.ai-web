@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Ref } from "react";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,14 @@ export function DataSettings({ exportHref, deleteButtonRef, onDeleteAccount }: D
       <SettingsRow title="Delete account" description="Permanently removes your account and everything in it.">
         <Button ref={deleteButtonRef} variant="destructive" onClick={onDeleteAccount}>
           Delete account
+        </Button>
+      </SettingsRow>
+      <SettingsRow title="Terms and privacy" description="What you agree to, and how your data is handled.">
+        <Button asChild variant="outline">
+          <Link href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>
         </Button>
       </SettingsRow>
     </SettingsSection>

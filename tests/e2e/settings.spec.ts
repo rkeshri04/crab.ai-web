@@ -192,3 +192,18 @@ test("nobody signed out can export", async ({ request }) => {
   const response = await request.get("/api/export");
   expect(response.status()).toBe(401);
 });
+
+test("the terms and the privacy policy are linked, and fit a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "seth");
+  await page.goto("/settings");
+  const data = page.getByRole("region", { name: "Your data" });
+  await expect(data.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+  const privacy = data.getByRole("link", { name: "Privacy Policy" });
+  await privacy.focus();
+  await expect(privacy).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const [tab] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+  await expect(tab).toHaveURL(/\/privacy$/);
+  await expect(page).toHaveURL(/\/settings$/);
+});
