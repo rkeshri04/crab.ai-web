@@ -55,7 +55,7 @@ describe("getRecordingDetail", () => {
   it("doesn't wait for the conversation, and hands on the transcript when it arrives", async () => {
     conversation.mockImplementation(never);
     const detail = await getRecordingDetail("rec");
-    expect(await detail!.transcript).toContain("Cells divide.");
+    expect(await detail!.transcript).toEqual([{ startTime: 0, text: "Cells divide." }]);
   });
 
   it.each([
@@ -65,8 +65,7 @@ describe("getRecordingDetail", () => {
     loadChunks.mockImplementation(fail);
     conversation.mockImplementation(fail);
     const detail = await getRecordingDetail("rec");
-    expect(await detail!.transcript).not.toContain("Cells");
-    expect(await detail!.transcript).not.toBe("");
+    expect(await detail!.transcript).toEqual([]);
     // Not [], which would read as a conversation that is empty.
     expect(await detail!.messages).toBeNull();
     expect(console.error).toHaveBeenCalledTimes(2);

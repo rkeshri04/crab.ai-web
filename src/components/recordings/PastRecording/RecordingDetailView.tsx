@@ -104,7 +104,7 @@ export function RecordingDetailView({ recording, ...frame }: RecordingDetailView
 const noop = () => {};
 
 /** The two parts while they are being read. */
-export const transcriptPlaceholder = <TranscriptContent transcript="" loading />;
+export const transcriptPlaceholder = <TranscriptContent paragraphs={[]} loading />;
 export const assistantPlaceholder = (
   <AIAssistant loading chatHistory={[]} aiLoading={false} aiError={null} chatInput="" setChatInput={noop} handleSend={noop} />
 );

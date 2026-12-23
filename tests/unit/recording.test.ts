@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createChunkSync, MAX_BATCH_CHARS, MAX_BATCH_CHUNKS, toBatches, type ChunkStore } from "@/lib/recording/chunkSync";
 import { createTranscriptBuffer } from "@/lib/recording/transcriptBuffer";
-import { joinTranscript } from "@/lib/transcript";
+import { joinTranscript, transcriptParagraphs } from "@/lib/transcript";
 import type { FinalChunk } from "@/lib/validation";
 
 const chunk = (index: number, transcript = `t${index}`): FinalChunk => ({ chunk_index: index, transcript, start_time: index, end_time: index + 1 });
@@ -126,5 +126,22 @@ describe("joinTranscript", () => {
   it("skips empty chunks", () => {
     expect(joinTranscript([row(0, null), row(5, " "), row(10, "a")])).toBe("a");
     expect(joinTranscript([])).toBe("");
+  });
+});
+
+describe("transcriptParagraphs", () => {
+  const row = (start_time: number, transcript: string | null) => ({ start_time, transcript });
+
+  it("times each paragraph by its first words", () => {
+    expect(transcriptParagraphs([row(2, " a "), row(10, "b"), row(32, "c"), row(3_725, "d")])).toEqual([
+      { startTime: 2, text: "a b" },
+      { startTime: 32, text: "c" },
+      { startTime: 3_725, text: "d" },
+    ]);
+  });
+
+  it("doesn't time a paragraph by a blank chunk", () => {
+    expect(transcriptParagraphs([row(0, null), row(5, " "), row(12, "a")])).toEqual([{ startTime: 12, text: "a" }]);
+    expect(transcriptParagraphs([row(0, "")])).toEqual([]);
   });
 });

@@ -1,9 +1,11 @@
 import { LoadingStatus } from "@/components/loading/LoadingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDuration, NO_TRANSCRIPT } from "@/lib/dashboard";
+import type { TranscriptParagraph } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 
 interface TranscriptContentProps {
-  transcript: string;
+  paragraphs: TranscriptParagraph[];
   loading: boolean;
 }
 
@@ -21,7 +23,7 @@ export function TranscriptSkeleton() {
   );
 }
 
-export function TranscriptContent({ transcript, loading }: TranscriptContentProps) {
+export function TranscriptContent({ paragraphs, loading }: TranscriptContentProps) {
   return (
     <div
       data-transcript-loading={loading || undefined}
@@ -33,7 +35,21 @@ export function TranscriptContent({ transcript, loading }: TranscriptContentProp
           <TranscriptSkeleton />
         </>
       ) : (
-        <p className={cn(TRANSCRIPT_MEASURE, "text-foreground leading-relaxed whitespace-pre-line")}>{transcript}</p>
+        <div className={cn(TRANSCRIPT_MEASURE, "space-y-6 text-foreground leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]")}>
+          {paragraphs.length === 0 ? (
+            <p>{NO_TRANSCRIPT}</p>
+          ) : (
+            paragraphs.map(({ startTime, text }) => (
+              <div key={startTime}>
+                {/* Left out of copied text, but still read by screen readers. */}
+                <time dateTime={`PT${startTime}S`} className="block select-none text-sm tabular-nums text-muted-foreground">
+                  {formatDuration(startTime)}
+                </time>
+                <p>{text}</p>
+              </div>
+            ))
+          )}
+        </div>
       )}
     </div>
   );

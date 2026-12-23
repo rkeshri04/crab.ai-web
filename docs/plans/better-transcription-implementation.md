@@ -1,6 +1,6 @@
 # Plan: better transcription, timestamps and marked moments
 
-Status: **phases 1 to 3 done**, phases 4 to 6 not started. Decisions are proposals until agreed. Phases 1 to 4 need
+Status: **phases 1 to 4 done**, phases 5 and 6 not started. Decisions are proposals until agreed. Phases 1 to 4 need
 no database change; phase 5 adds a migration.
 
 Goals, without a new setting or question for the user:

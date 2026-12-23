@@ -12,8 +12,8 @@ import { formatRecordingDate } from "@/lib/dashboard";
 import type { RecordingDetail } from "@/server/queries";
 import { RecordingChat } from "./RecordingChat";
 
-function Transcript({ text }: { text: Promise<string> }) {
-  return <TranscriptContent transcript={use(text)} loading={false} />;
+function Transcript({ paragraphs }: { paragraphs: RecordingDetail["transcript"] }) {
+  return <TranscriptContent paragraphs={use(paragraphs)} loading={false} />;
 }
 
 /**
@@ -68,7 +68,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
         assistantRef={assistant}
         transcript={
           <Suspense fallback={transcriptPlaceholder}>
-            <Transcript text={transcript} />
+            <Transcript paragraphs={transcript} />
           </Suspense>
         }
         assistant={

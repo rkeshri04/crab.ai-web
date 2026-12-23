@@ -3,7 +3,7 @@ import { CHAT_PAGE_SIZE, readChats, type ChatDetail, type ChatPage, type ChatThr
 import { dashboardDataSchema, formatDuration, languageBadge, NO_TRANSCRIPT, type DashboardData, type ProfileSettings } from "@/lib/dashboard";
 import { PLANNER_ITEM_COLUMNS, PLANNER_LECTURE, toPlannerData, type PlannerData } from "@/lib/planner/view";
 import { createClient } from "@/lib/supabase/server";
-import { joinTranscript } from "@/lib/transcript";
+import { transcriptParagraphs, type TranscriptParagraph } from "@/lib/transcript";
 import { trashSchema, type TrashEntry } from "@/lib/trash";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { chatAnswerContextSchema, idSchema, parseChatMessages, storedMentionsSchema, type ChatMessage } from "@/lib/validation";
@@ -141,7 +141,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 export interface RecordingDetail {
   recording: { id: string; title: string; createdAt: string; duration: string; language: string };
   /** Still being read when the page is sent; neither promise rejects. */
-  transcript: Promise<string>;
+  transcript: Promise<TranscriptParagraph[]>;
   /** Null when the conversation couldn't be read, which must not look like an empty one. */
   messages: Promise<ChatMessage[] | null>;
 }
@@ -174,18 +174,18 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
   if (!user) return null;
   const supabase = await createClient();
 
-  // A chunk or conversation failure degrades to the placeholder text or a
+  // A chunk or conversation failure degrades to an empty transcript or a
   // retry in the chat instead of failing the whole page, so nothing here may reject.
   const failed = (error: unknown) => console.error("Failed to load transcript chunks", recordingId, error);
 
   const transcript = loadChunks(supabase, recordingId)
     .then(({ data, error }) => {
       if (error) failed(error);
-      return joinTranscript(data ?? []) || NO_TRANSCRIPT;
+      return transcriptParagraphs(data ?? []);
     })
     .catch((error: unknown) => {
       failed(error);
-      return NO_TRANSCRIPT;
+      return [];
     });
 
   const messages = loadConversation(supabase, recordingId, user.id);
