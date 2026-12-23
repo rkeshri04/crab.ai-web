@@ -22,7 +22,7 @@ vi.mock("@/lib/recording/indexedDb", () => ({
 vi.mock("@/lib/recording/handleLiveTranscribe", () => ({
   handleLiveTranscribe: (options: { onFlush: () => void }) => {
     onFlush = options.onFlush;
-    return { stop: async () => options.onFlush(), micSample: () => {}, reconnected: () => {} };
+    return { stop: async () => options.onFlush(), flush: async () => options.onFlush(), micSample: () => {}, reconnected: () => {} };
   },
 }));
 vi.mock("@/lib/recording/micLevel", () => ({ createMicLevelMeter: () => ({ open: () => {}, pause: () => {}, close: () => {} }) }));
@@ -110,5 +110,25 @@ describe("marking a moment", () => {
     recorder.mark();
     await recorder.save(async () => {});
     expect(uploadMarks).toHaveBeenCalledWith([0]);
+  });
+});
+
+describe("sending the latest text", () => {
+  const latest = { chunk_index: 0, transcript: "words", start_time: 0, end_time: 1 };
+
+  it("resolves once the server has it", async () => {
+    const recorder = start();
+    chunks.push(latest);
+    await recorder.sendLatest();
+    expect(upload).toHaveBeenCalledWith([latest]);
+    expect(chunks).toEqual([]);
+  });
+
+  it("says so when it doesn't get through", async () => {
+    upload.mockRejectedValue(new Error("offline"));
+    const recorder = start();
+    chunks.push(latest);
+    await expect(recorder.sendLatest()).rejects.toThrow("offline");
+    upload.mockResolvedValue(undefined);
   });
 });

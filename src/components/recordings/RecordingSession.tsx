@@ -6,8 +6,11 @@ import { startRecorder, type Recorder, type ResumePoint } from "@/lib/recording/
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
 import { createLevelFeed } from "@/lib/recording/levelFeed";
 import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
+import { MIN_CATCH_UP_CHARS } from "@/lib/recording/catchUp";
+import { useCatchUp } from "@/lib/recording/useCatchUp";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
-import type { FinalChunk } from "@/lib/validation";
+import { CATCH_UP_MINUTES, type CatchUpMinutes, type FinalChunk } from "@/lib/validation";
+import { CatchUpButton, CatchUpCard, CatchUpPill } from "@/components/recordings/CatchUpCard";
 import { RecordingControls } from "@/components/recordings/RecordingControls";
 import { RecordingHeader, type RecordingState } from "@/components/recordings/RecordingHeader";
 import { RecordingProblems } from "@/components/recordings/RecordingProblems";
@@ -106,9 +109,23 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
     };
   }, [recordingId, language, resume, onUpload, onUploadMarks, onHeartbeat, levels]);
 
+  const { catchUp, ask, close: closeCatchUp } = useCatchUp(recordingId, async () => recorderRef.current?.sendLatest());
+  /** The card has been open, so the phone's button takes the focus back when it returns. */
+  const [caughtUp, setCaughtUp] = useState(false);
+  const catchUpButton = useRef<HTMLButtonElement>(null);
+  const catchMeUp = (minutes: CatchUpMinutes) => {
+    setCaughtUp(true);
+    void ask(minutes, seconds);
+  };
+  const dismissCatchUp = () => {
+    closeCatchUp();
+    catchUpButton.current?.focus(); // does nothing on a phone, where this one is hidden
+  };
+
   async function save() {
     const recorder = recorderRef.current;
     if (!recorder) return;
+    closeCatchUp();
     setSaving({ phase: "running" });
     try {
       await recorder.save((chunks, duration) => onSave({ recordingId, seconds: duration, chunks }));
@@ -146,6 +163,8 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
     setMuted(!muted);
   };
 
+  const canCatchUp = !idle && transcript.final.length >= MIN_CATCH_UP_CHARS;
+
   const state: RecordingState =
     saving.phase === "running"
       ? "saving"
@@ -179,8 +198,26 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
             onExit={onExit}
           />
         </RecordingStatus>
-        <TranscriptArea final={transcript.final} interim={transcript.interim} muted={state === "muted"} />
-        <RecordingControls levels={levels} listening={state === "recording"} muted={muted} disabled={idle} onToggleMute={toggleMute} onMark={() => recorderRef.current?.mark()} />
+        <TranscriptArea
+          final={transcript.final}
+          interim={transcript.interim}
+          muted={state === "muted"}
+          action={canCatchUp && !catchUp && <CatchUpPill autoFocus={caughtUp} onClick={() => catchMeUp(CATCH_UP_MINUTES[0])} />}
+        />
+        {catchUp && <CatchUpCard catchUp={catchUp} onAsk={catchMeUp} onClose={dismissCatchUp} />}
+        <RecordingControls
+          levels={levels}
+          listening={state === "recording"}
+          muted={muted}
+          disabled={idle}
+          onToggleMute={toggleMute}
+          onMark={() => recorderRef.current?.mark()}
+          action={
+            canCatchUp && (
+              <CatchUpButton ref={catchUpButton} open={catchUp !== null} onClick={catchUp ? dismissCatchUp : () => catchMeUp(CATCH_UP_MINUTES[0])} />
+            )
+          }
+        />
         <StopRecordingDialog
           open={showConfirm}
           onOpenChange={setShowConfirm}

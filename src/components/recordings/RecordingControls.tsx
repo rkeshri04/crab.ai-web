@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Flag, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Waveform } from "@/components/recordings/Waveform";
@@ -20,10 +20,12 @@ interface RecordingControlsProps {
   onToggleMute: () => void;
   /** Marks this moment and returns it, in seconds into the recording. */
   onMark: () => number | undefined;
+  /** A button after the others, which stay where they are. */
+  action?: ReactNode;
 }
 
 /** The microphone's wave, centred, between the buttons to mark the moment and to mute. */
-export function RecordingControls({ levels, listening, muted, disabled, onToggleMute, onMark }: RecordingControlsProps) {
+export function RecordingControls({ levels, listening, muted, disabled, onToggleMute, onMark, action }: RecordingControlsProps) {
   const Icon = muted ? MicOff : Mic;
   // An object, so that marking the same second again restarts the time it is shown.
   const [marked, setMarked] = useState<{ atSeconds: number } | null>(null);
@@ -56,19 +58,22 @@ export function RecordingControls({ levels, listening, muted, disabled, onToggle
       <div className="col-start-2 rounded-full border border-border bg-card px-8 py-4 shadow-lg">
         <Waveform levels={levels} isActive={listening} />
       </div>
-      {/* One name, with aria-pressed saying which way it is, as for any toggle. */}
-      <Button
-        variant={muted ? "destructive" : "outline"}
-        size="icon"
-        aria-label="Mute microphone"
-        aria-pressed={muted}
-        title={muted ? "Unmute microphone" : "Mute microphone"}
-        disabled={disabled}
-        onClick={onToggleMute}
-        className={cn(SIDE_BUTTON, "justify-self-start", !muted && "bg-card")}
-      >
-        <Icon aria-hidden />
-      </Button>
+      <div className="flex items-center gap-3 justify-self-start">
+        {/* One name, with aria-pressed saying which way it is, as for any toggle. */}
+        <Button
+          variant={muted ? "destructive" : "outline"}
+          size="icon"
+          aria-label="Mute microphone"
+          aria-pressed={muted}
+          title={muted ? "Unmute microphone" : "Mute microphone"}
+          disabled={disabled}
+          onClick={onToggleMute}
+          className={cn(SIDE_BUTTON, !muted && "bg-card")}
+        >
+          <Icon aria-hidden />
+        </Button>
+        {action}
+      </div>
       {/* In the padding under the buttons, so that nothing moves. Always there, so that it is announced. */}
       <p role="status" className="absolute inset-x-0 bottom-0.5 text-center text-sm text-muted-foreground md:bottom-3">
         {marked && `Marked at ${formatTime(marked.atSeconds)}`}

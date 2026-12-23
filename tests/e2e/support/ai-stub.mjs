@@ -18,6 +18,7 @@
 // a failed question embedding must fall back): a vector is as long as the
 // database stores.
 // The vector of a text depends on its length alone (see stubVector in support/app.ts).
+// "Catch me up" has its own log under /__stub/catch-up/, told apart by its prompt.
 // Usage: node tests/e2e/support/ai-stub.mjs <port>   (secret from E2E_AI_STUB_SECRET)
 import { createServer } from "node:http";
 
@@ -30,6 +31,7 @@ const recording = channel();
 const chat = channel();
 const scan = channel();
 const index = channel();
+const catchUp = channel();
 /** The size of a stored vector (src/lib/recording-index EMBED_DIMENSIONS). */
 const VECTOR_SIZE = 1024;
 scan.config.reply = JSON.stringify({ items: [], hints: [] });
@@ -63,9 +65,9 @@ function send(res, status, body) {
 createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/__stub/health") return send(res, 200, { ok: true });
-    const control = /^\/__stub\/(chat\/|scan\/|index\/)?(config|requests|release)$/.exec(req.url ?? "");
+    const control = /^\/__stub\/(chat\/|scan\/|index\/|catch-up\/)?(config|requests|release)$/.exec(req.url ?? "");
     if (control) {
-      const target = { "chat/": chat, "scan/": scan, "index/": index }[control[1]] ?? recording;
+      const target = { "chat/": chat, "scan/": scan, "index/": index, "catch-up/": catchUp }[control[1]] ?? recording;
       if (req.method === "GET" && control[2] === "requests") return send(res, 200, target.requests);
       if (req.method === "POST" && control[2] === "release") {
         release();
@@ -99,7 +101,7 @@ createServer(async (req, res) => {
       const vectors = body.embed.texts.map((text) => Array.from({ length: VECTOR_SIZE }, (_, i) => Math.sin(i + text.length) / 10));
       return send(res, 200, { vectors });
     }
-    const { config, requests } = Array.isArray(body?.sources) ? chat : body?.scan ? scan : recording;
+    const { config, requests } = Array.isArray(body?.sources) ? chat : body?.scan ? scan : body?.message?.startsWith("I lost track of this lecture") ? catchUp : recording;
     requests.push({ userId: req.headers["x-crab-user-id"], ...body });
     if (config.status !== 200) return send(res, config.status, { error: "stubbed failure" });
     if (body?.stream) {

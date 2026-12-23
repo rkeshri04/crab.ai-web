@@ -52,6 +52,15 @@ export function joinTranscript(chunks: { transcript: string | null; start_time: 
     .join("\n\n");
 }
 
+/**
+ * The chunks holding the last `seconds` of speech. Counted back from the last
+ * words, not from now, so a break in the lecture doesn't use the time up.
+ */
+export function recentChunks<Chunk extends { end_time: number }>(chunks: Chunk[], seconds: number): Chunk[] {
+  const last = chunks.at(-1);
+  return last ? chunks.filter((chunk) => chunk.end_time > last.end_time - seconds) : [];
+}
+
 /** The times, in seconds, at which the paragraphs of a timed transcript start. One the word filter broke is left out. */
 export function paragraphTimes(timed: string): number[] {
   return Array.from(timed.matchAll(/\[(\d+):(\d{2})\]/g), ([, minutes, seconds]) => Number(minutes) * 60 + Number(seconds));

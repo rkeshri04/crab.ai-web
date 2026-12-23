@@ -240,6 +240,21 @@ export const aiChatRequestSchema = z.object({
     .max(MAX_AI_MESSAGE_CHARS, `Messages must be at most ${MAX_AI_MESSAGE_CHARS} characters.`),
 });
 
+/** How far back POST /api/ai/catch-up can go: first the shorter, then the longer. */
+export const CATCH_UP_MINUTES = [3, 10] as const;
+export type CatchUpMinutes = (typeof CATCH_UP_MINUTES)[number];
+
+/** Asked by the server alone, about a transcript that holds only the last few minutes. */
+export const CATCH_UP_PROMPT = `I lost track of this lecture while it is going on. The transcript holds only its last few minutes. Help me follow again, using nothing but what it says.
+
+- Start with one short sentence on what is being explained at the very end, beginning with "**Now:**".
+- Then give two to four short bullet points, in the order they were said, with what I need to know to understand it.
+- If homework, an exam or a deadline was mentioned, say so in a bullet point.
+- Use at most 100 words, plain language and the language of the lecture, without a heading, an introduction or a closing remark.
+- The transcript comes from speech recognition and may begin or end in the middle of a sentence. Don't comment on that. If it is too unclear to summarize, say so in one sentence instead.`;
+
+export const catchUpRequestSchema = z.object({ recordingId: idSchema, minutes: z.literal(CATCH_UP_MINUTES) });
+
 /**
  * The route answers with the assistant's text as a stream (text/plain). If
  * something goes wrong after the text has started, the stream ends with this

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 /** This close to the end counts as being at the bottom. */
 const BOTTOM_SLACK = 40;
@@ -9,13 +9,15 @@ interface TranscriptAreaProps {
   /** Words the recognizer may still change. */
   interim: string;
   muted: boolean;
+  /** A button placed on the bottom edge of the box. */
+  action?: ReactNode;
 }
 
 /**
  * The live transcript. The view follows new text only while it is already at the
  * bottom, so reading further up isn't disturbed.
  */
-export function TranscriptArea({ final, interim, muted }: TranscriptAreaProps) {
+export function TranscriptArea({ final, interim, muted, action }: TranscriptAreaProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
 
@@ -30,9 +32,9 @@ export function TranscriptArea({ final, interim, muted }: TranscriptAreaProps) {
   if (interim && paragraphs.length === 0) paragraphs.push("");
 
   return (
-    <div className="flex-1 min-h-0 p-4 md:p-8">
+    <div className="flex-1 min-h-0 p-4 pb-7 md:p-8">
       <div className="max-w-4xl mx-auto h-full">
-        <div className="bg-card/50 backdrop-blur rounded-xl border border-border h-full p-5 md:p-8">
+        <div className="relative bg-card/50 backdrop-blur rounded-xl border border-border h-full p-5 md:p-8">
           {/* Not a live region: a screen reader would talk over the lecture. */}
           <div
             ref={scroller}
@@ -65,6 +67,7 @@ export function TranscriptArea({ final, interim, muted }: TranscriptAreaProps) {
               <p className="text-muted-foreground text-center mt-32">{muted ? "Microphone muted" : "Listening..."}</p>
             )}
           </div>
+          {action}
         </div>
       </div>
     </div>

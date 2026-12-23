@@ -1,6 +1,6 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
-import { joinTranscript } from "@/lib/transcript";
+import { joinTranscript, recentChunks } from "@/lib/transcript";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -90,9 +90,27 @@ export async function filterChunks(supabase: Supabase, recordingId: string): Pro
   const chunks = await loadChunks(supabase, recordingId);
   if (chunks.error) throw new Error(`Failed to load transcript chunks: ${chunks.error.message}`);
   const raw = joinTranscript(chunks.data ?? []);
-  if (!raw) return null;
+  return raw ? filterWords(supabase, raw) : null;
+}
 
-  const filtered = await supabase.rpc("filter_inappropriate_words", { p_text: raw });
-  if (filtered.error) throw new Error(`Profanity filter failed: ${filtered.error.message}`);
-  return filtered.data ?? "";
+/** Far more chunks than the longest catch-up needs: one is written about every 5 seconds. */
+const MAX_RECENT_CHUNKS = 500;
+
+/** The last `seconds` of speech in a recording as the AI may see it; blank when there is none. Throws. */
+export async function filterRecentChunks(supabase: Supabase, recordingId: string, seconds: number): Promise<string> {
+  const { data, error } = await supabase
+    .from("chunks")
+    .select("transcript, start_time, end_time")
+    .eq("recording_id", recordingId)
+    .order("chunk_index", { ascending: false })
+    .limit(MAX_RECENT_CHUNKS);
+  if (error) throw new Error(`Failed to load transcript chunks: ${error.message}`);
+  const raw = joinTranscript(recentChunks(data.reverse(), seconds));
+  return raw && filterWords(supabase, raw);
+}
+
+async function filterWords(supabase: Supabase, text: string): Promise<string> {
+  const { data, error } = await supabase.rpc("filter_inappropriate_words", { p_text: text });
+  if (error) throw new Error(`Profanity filter failed: ${error.message}`);
+  return data ?? "";
 }

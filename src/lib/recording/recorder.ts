@@ -60,6 +60,8 @@ export interface Recorder {
   retryListening(): void;
   /** Marks this moment and returns it, in seconds into the recording. */
   mark(): number;
+  /** Uploads everything final so far, without waiting for the next flush. Throws if it doesn't get through. */
+  sendLatest(): Promise<void>;
   /** Stops listening and lets go of the recording. Text and marks not yet on the server stay queued locally. */
   stop(): Promise<void>;
   /**
@@ -175,6 +177,10 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
       const atSeconds = stoppedSeconds ?? elapsedSeconds(startMs, Date.now());
       marks.add(atSeconds);
       return atSeconds;
+    },
+    async sendLatest() {
+      await transcription.flush();
+      await sync();
     },
     setMuted(next) {
       muted = next;
