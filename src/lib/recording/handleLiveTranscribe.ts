@@ -1,10 +1,12 @@
 // Live transcription with the Web Speech API. Final text is saved in small timed
 // segments every few seconds. A recognizer that ends is replaced; one that fails
 // is reported, and retried unless only the user can fix it. One that hangs while
-// the microphone hears speech is replaced too. When the browser is offline or its
-// speech server can't be reached, it switches to on-device recognition, if that
-// is installed. It listens for the user's regional accent where that works.
+// the microphone hears speech, or never starts, is replaced too. When the browser
+// is offline, its speech server can't be reached or recognition keeps hanging, it
+// switches to on-device recognition, if that is installed. It listens for the
+// user's regional accent where that works.
 
+import { watchMicPermission } from "./micPermission";
 import { findLanguagePack } from "./onDeviceSpeech";
 import { speechLocale, speechRecognitionApi, type LiveLanguage, type SpeechRecognitionLike } from "./speechApi";
 import { createStallWatch } from "./stallWatch";
@@ -21,10 +23,18 @@ const RESTART_DELAY_MS = 100;
 /** Retries after a failure wait this long, then twice as long each time, up to the maximum. */
 const FIRST_RETRY_MS = 1_000;
 export const MAX_RETRY_MS = 30_000;
-/** A recognizer that has run this long without an error is working again. */
+/** A recognizer that has heard audio this long without an error is working again. */
 export const WORKING_AFTER_MS = 5_000;
+/** A recognizer with neither audio nor a result after this long never started. */
+export const START_TIMEOUT_MS = 10_000;
+/** A shorter failure isn't reported as a gap. */
+export const MIN_OUTAGE_MS = 3_000;
 /** This many network errors with no result in between, and the server counts as out of reach. */
 export const NETWORK_ERRORS_BEFORE_ON_DEVICE = 2;
+/** This many hangs with no result in between, and the engine in use counts as failing. */
+export const HANGS_BEFORE_ON_DEVICE = 2;
+/** How long after leaving a server that kept hanging it gets another try. No event would say when. */
+export const SERVER_RETRY_MS = 5 * 60_000;
 
 /** Why speech isn't being transcribed. */
 export type SpeechProblem =
@@ -63,6 +73,8 @@ export interface LiveTranscribeOptions {
   onListening?: () => void;
   /** The recognizer hung and is being replaced; speech between these times is missing. */
   onStall?: (fromMs: number, toMs: number) => void;
+  /** Speech recognition failed between these times, and works or isn't needed again. */
+  onOutage?: (fromMs: number, toMs: number) => void;
   /** Recognition moved to this device, or (false) back to the browser's server. */
   onEngine?: (onDevice: boolean) => void;
 }
@@ -92,7 +104,7 @@ export interface LiveTranscribeSession {
 
 /** Starts listening, or returns null when the browser has no speech recognition. */
 export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTranscribeSession | null {
-  const { saveSegment, onFlush, onTextUpdate, onProblem, onListening, onStall, onEngine } = options;
+  const { saveSegment, onFlush, onTextUpdate, onProblem, onListening, onStall, onOutage, onEngine } = options;
 
   const Recognition = speechRecognitionApi();
   if (!Recognition) {
@@ -114,8 +126,17 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   let onEnded: (() => void) | null = null;
   let nextStart: ReturnType<typeof setTimeout> | undefined;
   let workingCheck: ReturnType<typeof setTimeout> | undefined;
+  let startCheck: ReturnType<typeof setTimeout> | undefined;
+  let serverRetry: ReturnType<typeof setTimeout> | undefined;
   let problem: SpeechProblem | null = null;
+  /** When speech stopped being transcribed, until it is again. */
+  let lostSince: number | null = null;
   let failures = 0;
+  /** The running recognizer has given neither audio nor a result yet. */
+  let awaitingAudio = false;
+  let micAllowed = false;
+  /** A recognizer has had audio, so the microphone was allowed. */
+  let hadAudio = false;
   /** A stop or language change is in progress, so nothing else may start a recognizer. */
   let held = false;
   let stopped = false;
@@ -131,6 +152,10 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   let offline = false;
   /** Network errors since the last result. */
   let networkErrors = 0;
+  /** Recognizers that hung or never started since the last result. */
+  let hangs = 0;
+  /** The server has had its timed retry, and hasn't given a result since. */
+  let serverRetried = false;
   /** On-device recognition didn't work, so it isn't tried again until something changes. */
   let onDeviceFailed = false;
 
@@ -150,18 +175,34 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     onTextUpdate([accumulatedTranscript, interimTranscript].filter(Boolean).join(" ").trim());
   }
 
-  function setProblem(next: SpeechProblem | null) {
+  function setProblem(next: SpeechProblem | null, sinceMs = Date.now()) {
+    // While muted or changing over, nothing said is meant to be transcribed.
+    if (next && !muted && !held) lostSince ??= sinceMs;
     if (next === problem) return;
     problem = next;
     onProblem(next);
   }
 
-  function working() {
+  /** Stops showing a problem. An outage goes on until a recognizer works. */
+  function clearProblem() {
     failures = 0;
     setProblem(null);
   }
 
+  function endOutage(atMs: number) {
+    if (lostSince === null) return;
+    if (atMs - lostSince >= MIN_OUTAGE_MS) onOutage?.(lostSince, atMs);
+    lostSince = null;
+  }
+
+  /** The running recognizer works, and has been hearing since `sinceMs`. */
+  function working(sinceMs = Date.now()) {
+    clearProblem();
+    endOutage(sinceMs);
+  }
+
   function setOnDevice(next: boolean) {
+    if (!next) clearTimeout(serverRetry);
     if (next === onDevice) return;
     onDevice = next;
     onEngine?.(next);
@@ -169,21 +210,24 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
   /** Goes back to the browser's server, forgetting what went wrong with either engine. */
   function backToServer() {
-    networkErrors = 0;
-    onDeviceFailed = false;
+    networkErrors = hangs = 0;
+    onDeviceFailed = serverRetried = false;
     setOnDevice(false);
   }
 
   function giveUpOnDevice() {
     onDeviceFailed = true;
+    hangs = 0;
     setOnDevice(false);
   }
 
   const serverLocale = () => speechLocale(currentLanguage, useDefaultRegion ? [] : navigator.languages);
 
-  /** The browser's server can't be used, and on-device recognition hasn't been ruled out. */
+  const serverUnreachable = () => offline || networkErrors >= NETWORK_ERRORS_BEFORE_ON_DEVICE;
+
+  /** The browser's server isn't working, and on-device recognition hasn't been ruled out. */
   const needsOnDevice = () =>
-    (offline || networkErrors >= NETWORK_ERRORS_BEFORE_ON_DEVICE) && !onDevice && !onDeviceFailed && !(problem && needsUser(problem));
+    (serverUnreachable() || hangs >= HANGS_BEFORE_ON_DEVICE) && !onDevice && !onDeviceFailed && !(problem && needsUser(problem));
 
   async function switchToOnDevice() {
     if (!needsOnDevice()) return;
@@ -191,11 +235,42 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     const pack = await findLanguagePack(language);
     // Much may have happened while asking: results, a stop or another language.
     if (pack.availability !== "available" || held || stopped || language !== currentLanguage || !needsOnDevice()) return;
+    const onlyHangs = !serverUnreachable();
     abort(Date.now());
     packLocale = pack.locale;
+    hangs = 0; // the device gets its own count
     setOnDevice(true);
-    working();
+    clearProblem();
     start();
+    if (onlyHangs && !serverRetried) serverRetry = setTimeout(retryServer, SERVER_RETRY_MS);
+  }
+
+  /** Moves from the device back to the server, keeping the on-device engine's last words. */
+  function returnToServer(timedRetry = false) {
+    return transition(async () => {
+      if (stopped || !onDevice) return;
+      held = true;
+      await finishRecognition();
+      backToServer();
+      serverRetried = timedRetry;
+      clearProblem();
+      held = false;
+      start();
+      void switchToOnDevice(); // gone offline meanwhile: no event will say so again
+    });
+  }
+
+  function retryServer() {
+    if (!offline) void returnToServer(true); // offline, the `online` event will say when
+  }
+
+  /** Counts a recognizer that hung or never started. */
+  function countHang() {
+    // A region that has never given a result may be why.
+    if (!onDevice && !serverHeard) useDefaultRegion = true;
+    if (++hangs < HANGS_BEFORE_ON_DEVICE) return;
+    if (onDevice) giveUpOnDevice();
+    else void switchToOnDevice();
   }
 
   function scheduleStart(delayMs: number) {
@@ -210,9 +285,30 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     return delayMs;
   }
 
+  function stopAwaitingAudio() {
+    awaitingAudio = false;
+    clearTimeout(startCheck);
+    startCheck = undefined;
+  }
+
+  /** Times the running recognizer's start, but not while a permission prompt may be open. */
+  function watchStart() {
+    if (!awaitingAudio || startCheck !== undefined || !(micAllowed || hadAudio)) return;
+    startCheck = setTimeout(neverStarted, START_TIMEOUT_MS);
+  }
+
+  function neverStarted() {
+    console.warn("Speech recognition didn't start; replacing it.");
+    abort(Date.now());
+    setProblem("failed", Date.now() - START_TIMEOUT_MS);
+    retryLater();
+    countHang();
+  }
+
   /** Lets go of the running recognizer; its late events are ignored. */
   function detach() {
     clearTimeout(workingCheck);
+    stopAwaitingAudio();
     const old = recognition;
     recognition = null;
     if (old) old.onaudiostart = old.onresult = old.onerror = old.onend = null;
@@ -232,8 +328,16 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     let processed = 0; // results of this recognizer already kept as final
     let failure: SpeechProblem | null = null;
 
+    const heardAudio = () => {
+      hadAudio = true;
+      stopAwaitingAudio();
+    };
+
     rec.onaudiostart = () => {
+      heardAudio();
+      const since = Date.now();
       if (problem === "mic-blocked" || problem === "no-microphone") working();
+      else if (problem || lostSince !== null) workingCheck = setTimeout(working, WORKING_AFTER_MS, since);
       if (!muted) onListening?.();
     };
 
@@ -252,9 +356,13 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
         }
       }
 
+      heardAudio();
       working();
-      networkErrors = 0;
-      if (!local) serverHeard = true;
+      networkErrors = hangs = 0;
+      if (!local) {
+        serverHeard = true;
+        serverRetried = false;
+      }
       stallWatch.reset();
       if (newFinalText.trim() || interimTranscript.trim()) unsaved.heard(Date.now());
       if (newFinalText.trim()) keepFinal(newFinalText, Date.now());
@@ -305,7 +413,8 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     }
     recognition = rec;
     stallWatch.reset();
-    if (problem) workingCheck = setTimeout(working, WORKING_AFTER_MS);
+    awaitingAudio = true;
+    watchStart();
   }
 
   /** Drops the running recognizer at once. */
@@ -324,6 +433,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     clearTimeout(nextStart);
     const rec = recognition;
     if (!rec) return Promise.resolve();
+    stopAwaitingAudio(); // it is being stopped, so it mustn't be replaced
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timeout);
@@ -375,6 +485,9 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       clearInterval(flushIntervalId);
       void flush(); // what is final already, without waiting for the recognizer
       held = true;
+      endOutage(Date.now());
+      clearTimeout(serverRetry);
+      stopWatchingPermission();
       await finishRecognition();
       stopped = true;
       await flush();
@@ -384,13 +497,14 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     transition(async () => {
       if (stopped) return;
       held = true;
+      endOutage(Date.now());
       // The last words belong to the previous language.
       await finishRecognition();
       await flush();
       currentLanguage = lang;
       serverHeard = useDefaultRegion = false;
       backToServer(); // each language has its own pack, or none
-      working();
+      clearProblem();
       held = false;
       start();
       void switchToOnDevice(); // still offline: no event will say so again
@@ -398,6 +512,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
   const setMuted = (next: boolean) => {
     muted = next; // at once, so nothing starts a recognizer in the meantime
+    if (next) endOutage(Date.now());
     return transition(async () => {
       if (stopped) return;
       held = true;
@@ -406,7 +521,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       if (next) {
         await finishRecognition();
         await flush();
-        working(); // nothing is wrong with listening that isn't meant to happen
+        clearProblem(); // nothing is wrong with listening that isn't meant to happen
       }
       held = false;
       if (!muted && !recognition) {
@@ -434,19 +549,12 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
       retry();
       return;
     }
-    void transition(async () => {
-      if (stopped) return;
-      held = true;
-      await finishRecognition(); // the on-device engine's last words
-      backToServer();
-      working();
-      held = false;
-      start();
-    });
+    void returnToServer();
   };
 
   const restart = (heardUntilMs: number) => {
     if (held || stopped) return;
+    endOutage(heardUntilMs); // the sleep is reported on its own
     abort(heardUntilMs);
     failures = 0;
     start();
@@ -459,13 +567,18 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     const stalledSince = stallWatch.sample(speech, now);
     if (stalledSince === null) return;
     console.warn("Speech recognition stopped responding; replacing it.");
-    // A region that has never given a result may be why.
-    if (!onDevice && !serverHeard) useDefaultRegion = true;
     abort(stalledSince);
     // Not at once: a recognizer started right after a hung one often hangs too.
     const delayMs = retryLater();
-    onStall?.(stalledSince, now + delayMs);
+    // An outage already covers this stretch.
+    if (lostSince === null) onStall?.(stalledSince, now + delayMs);
+    countHang();
   };
+
+  const stopWatchingPermission = watchMicPermission((granted) => {
+    micAllowed = granted;
+    watchStart();
+  });
 
   // boot the recognition + periodic flusher immediately
   start();

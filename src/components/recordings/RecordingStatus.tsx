@@ -17,7 +17,7 @@ const SCREEN_TEXT: Record<ScreenAwakeStatus, string> = {
 interface RecordingStatusProps {
   /** Null once the recording has stopped, when sleep no longer matters. */
   screen: ScreenAwakeStatus | null;
-  /** The browser is transcribing on this device, as its speech server can't be reached. */
+  /** The browser is transcribing on this device, as its speech server isn't responding. */
   onDevice: boolean;
   gaps: RecordingGap[];
   onDismissGaps: () => void;
@@ -43,7 +43,7 @@ export function RecordingStatus({ screen, onDevice, gaps, onDismissGaps, childre
           {onDevice && (
             <p className="flex items-center justify-center gap-2">
               <WifiOff className="w-4 h-4 shrink-0" aria-hidden />
-              Can&apos;t reach the speech service, so this device is transcribing. It may be less accurate.
+              The speech service isn&apos;t responding, so this device is transcribing. It may be less accurate.
             </p>
           )}
         </div>

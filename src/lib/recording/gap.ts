@@ -4,8 +4,8 @@
 import { formatTime } from "@/lib/utils";
 import { elapsedSeconds } from "./transcriptBuffer";
 
-/** The page wasn't running (the computer slept or the tab was frozen), or recognition hung. */
-export type GapCause = "sleep" | "stall";
+/** The page wasn't running (the computer slept or the tab was frozen), recognition hung, or it failed. */
+export type GapCause = "sleep" | "stall" | "outage";
 
 export interface RecordingGap {
   cause: GapCause;
@@ -22,15 +22,16 @@ export function toGap(cause: GapCause, startMs: number, fromMs: number, toMs: nu
 const CAUSES: Record<GapCause, string> = {
   sleep: "the computer slept or the page was paused",
   stall: "speech recognition stopped responding",
+  outage: "speech recognition wasn't available",
 };
 
-/** A hang is only inferred from the microphone, so on its own it may have cost nothing. */
+/** Only sleep certainly loses speech: during a hang or failure nobody may have been speaking. */
 export function gapsTitle(gaps: RecordingGap[]): string {
   const certain = gaps.some((gap) => gap.cause === "sleep");
   return `Part of this recording ${certain ? "is" : "may be"} missing`;
 }
 
-/** "About": neither cause can say exactly which word was the last one heard. */
+/** "About": no cause can say exactly which word was the last one heard. */
 export function describeGap({ cause, atSeconds, durationSeconds }: RecordingGap): string {
   const length = durationSeconds < 60 ? `${durationSeconds} seconds` : `${Math.round(durationSeconds / 60)} min`;
   return `About ${length} at ${formatTime(atSeconds)}: ${CAUSES[cause]}`;

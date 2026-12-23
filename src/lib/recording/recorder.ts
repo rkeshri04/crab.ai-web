@@ -38,11 +38,11 @@ export interface RecorderOptions {
   onTextUpdate: (text: string) => void;
   /** Whether the screen is being kept awake. */
   onScreenAwake: (status: ScreenAwakeStatus) => void;
-  /** The computer slept, the page was frozen or recognition hung; recording has carried on since. */
+  /** The computer slept, the page was frozen, or recognition hung or failed; recording has carried on since. */
   onGap: (gap: RecordingGap) => void;
   /** Speech isn't being transcribed, for this reason, or (null) is again. */
   onSpeechProblem: (problem: SpeechProblem | "unsupported" | null) => void;
-  /** Speech is being transcribed on this device, as the browser's server can't be reached. */
+  /** Speech is being transcribed on this device, as the browser's server isn't responding. */
   onOnDevice: (onDevice: boolean) => void;
   /** The microphone's loudness, many times a second while it is listening. */
   onMicLevel: (level: number) => void;
@@ -91,6 +91,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     // Opened only now, so the meter never asks for the microphone a second time.
     onListening: meter.open,
     onStall: (fromMs, toMs) => reportGap("stall", fromMs, toMs),
+    onOutage: (fromMs, toMs) => reportGap("outage", fromMs, toMs),
     onEngine: onOnDevice,
   });
   if (!transcription) {

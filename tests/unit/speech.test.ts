@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   handleLiveTranscribe,
+  HANGS_BEFORE_ON_DEVICE,
   LAST_WORDS_TIMEOUT_MS,
   MAX_RETRY_MS,
+  MIN_OUTAGE_MS,
   NETWORK_ERRORS_BEFORE_ON_DEVICE,
+  SERVER_RETRY_MS,
+  START_TIMEOUT_MS,
   WORKING_AFTER_MS,
   type SpeechProblem,
 } from "@/lib/recording/handleLiveTranscribe";
@@ -83,6 +87,7 @@ function setup() {
   let shown = "";
   const onStall = vi.fn();
   const onListening = vi.fn();
+  const onOutage = vi.fn();
   const engines: boolean[] = [];
   const session = handleLiveTranscribe({
     language: "en",
@@ -92,10 +97,11 @@ function setup() {
     onProblem: (problem) => problems.push(problem),
     onStall,
     onListening,
+    onOutage,
     onEngine: (onDevice) => engines.push(onDevice),
   })!;
   const text = () => saved.map((s) => s.text).join(" | ");
-  return { session, saved, problems, text, onStall, onListening, engines, shown: () => shown };
+  return { session, saved, problems, text, onStall, onListening, onOutage, engines, shown: () => shown };
 }
 
 /** Runs `pending` to completion under fake timers. */
@@ -225,7 +231,13 @@ describe("recognizer problems", () => {
   it("clears the problem once a recognizer keeps running", async () => {
     const { problems } = setup();
     latest().fail("network");
-    await wait(1_000 + WORKING_AFTER_MS);
+    await wait(1_000);
+    await wait(WORKING_AFTER_MS);
+    expect(problems).toEqual(["network"]); // without audio, running proves nothing
+    latest().onaudiostart!();
+    await wait(WORKING_AFTER_MS - 1);
+    expect(problems).toEqual(["network"]);
+    await wait(1);
     expect(problems).toEqual(["network", null]);
   });
 
@@ -419,7 +431,7 @@ describe("falling back to on-device recognition", () => {
     await wait(1_000);
     latest().say("the server is fine");
     latest().fail("network");
-    await wait(MAX_RETRY_MS);
+    await wait(1_000);
     expect(engines).toEqual([]);
   });
 
@@ -722,5 +734,298 @@ describe("the user's accent", () => {
     session.disconnected();
     await wait(0);
     expect(latest()).toMatchObject({ lang: locale, processLocally: true });
+  });
+});
+
+const SAMPLE_MS = 200;
+type Setup = ReturnType<typeof setup>;
+
+/** Speaks into the microphone until the running recognizer is replaced for hanging. */
+async function hang(session: Setup["session"]) {
+  const old = latest();
+  for (let t = 0; !old.abort.mock.calls.length; t += SAMPLE_MS) {
+    if (t > STALL_SPEECH_MS * 2) throw new Error("The recognizer wasn't replaced");
+    await wait(SAMPLE_MS);
+    session.micSample(true);
+  }
+}
+/** Lets the replacement for a hung recognizer start. */
+async function hangAndRestart(session: Setup["session"]) {
+  await hang(session);
+  const count = FakeRecognition.all.length;
+  while (FakeRecognition.all.length === count) await wait(SAMPLE_MS);
+}
+
+describe("speech lost to a failure", () => {
+  it("is reported once it works again, up to when it started hearing", async () => {
+    const { onOutage } = setup();
+    await wait(2_000);
+    latest().fail("network");
+    await wait(10_000);
+    expect(onOutage).not.toHaveBeenCalled();
+    latest().onaudiostart!();
+    await wait(WORKING_AFTER_MS);
+    expect(onOutage.mock.calls).toEqual([[2_000, 12_000]]);
+  });
+
+  it("is one gap, however often the error changes or it is retried", async () => {
+    const { onOutage } = setup();
+    for (const error of ["network", "audio-capture", "network", "network"]) {
+      latest().fail(error);
+      await wait(MAX_RETRY_MS);
+    }
+    latest().say("back");
+    expect(onOutage.mock.calls).toEqual([[0, 4 * MAX_RETRY_MS]]);
+  });
+
+  it("isn't reported when it was short", async () => {
+    const { onOutage } = setup();
+    latest().fail("network");
+    await wait(MIN_OUTAGE_MS - 1);
+    latest().say("back");
+    expect(onOutage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["muting", (session: Setup["session"]) => session.setMuted(true)],
+    ["changing language", (session: Setup["session"]) => session.changeLanguage("es")],
+    ["stopping", (session: Setup["session"]) => session.stop()],
+  ])("ends with %s", async (_, change) => {
+    const { session, onOutage } = setup();
+    latest().fail("not-allowed");
+    await wait(10_000);
+    await finish(change(session));
+    expect(onOutage.mock.calls).toEqual([[0, 10_000]]);
+    await wait(MAX_RETRY_MS);
+    expect(onOutage).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends where the computer went to sleep", async () => {
+    const { session, onOutage } = setup();
+    latest().fail("network");
+    vi.setSystemTime(600_000);
+    session.restart(8_000);
+    expect(onOutage.mock.calls).toEqual([[0, 8_000]]);
+    latest().say("awake");
+    expect(onOutage).toHaveBeenCalledTimes(1);
+  });
+
+  it("covers a hang that happens during it", async () => {
+    const { session, onStall } = setup();
+    latest().fail("network");
+    await wait(1_000);
+    await hang(session);
+    expect(onStall).not.toHaveBeenCalled();
+  });
+});
+
+describe("repeated hangs", () => {
+  const available = vi.fn<(options: unknown) => Promise<string>>();
+  class OnDeviceRecognition extends FakeRecognition {
+    static available = available;
+    static install = vi.fn(async () => true);
+  }
+
+  beforeEach(() => {
+    available.mockReset().mockResolvedValue("available");
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: OnDeviceRecognition });
+  });
+
+  async function hangUntilSwitched(session: Setup["session"]) {
+    for (let i = 0; i < HANGS_BEFORE_ON_DEVICE; i++) await hangAndRestart(session);
+  }
+
+  it("move to the device after the second in a row", async () => {
+    const { session, engines } = setup();
+    await hangAndRestart(session);
+    expect(engines).toEqual([]);
+    await hang(session);
+    await wait(0);
+    expect(engines).toEqual([true]);
+    expect(latest().processLocally).toBe(true);
+  });
+
+  it("are counted again after a result", async () => {
+    const { session, engines } = setup();
+    for (let i = 0; i < 3; i++) {
+      await hangAndRestart(session);
+      latest().say("fine");
+    }
+    expect(engines).toEqual([]);
+  });
+
+  it("change nothing without a language pack", async () => {
+    available.mockResolvedValue("downloadable");
+    const { session, engines } = setup();
+    await hangUntilSwitched(session);
+    expect(latest().processLocally).toBeUndefined();
+    expect(engines).toEqual([]);
+  });
+
+  it("try the server once more after 5 minutes, keeping the last words", async () => {
+    const { session, engines, text } = setup();
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS - MAX_RETRY_MS);
+    expect(engines).toEqual([true]);
+    FakeRecognition.lastWords = "from the device";
+    await wait(MAX_RETRY_MS + 1_000);
+    await session.flush();
+    expect(engines).toEqual([true, false]);
+    expect(latest().processLocally).toBeUndefined();
+    expect(text()).toBe("from the device");
+  });
+
+  it("stay on the device when the server hangs twice again", async () => {
+    const { session, engines } = setup();
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS);
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS * 2);
+    expect(engines).toEqual([true, false, true]);
+    expect(latest().processLocally).toBe(true);
+  });
+
+  it("get a new retry once the server has worked again", async () => {
+    const { session, engines } = setup();
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS);
+    latest().say("the server is back");
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS);
+    expect(engines).toEqual([true, false, true, false]);
+  });
+
+  it("on the device too go back to the server, for good", async () => {
+    const { session, engines } = setup();
+    await hangUntilSwitched(session);
+    await hangUntilSwitched(session);
+    expect(latest().processLocally).toBeUndefined();
+    await hangUntilSwitched(session);
+    await wait(SERVER_RETRY_MS);
+    expect(engines).toEqual([true, false]);
+  });
+
+  it("don't time a retry after network errors", async () => {
+    const { session, engines } = setup();
+    session.disconnected();
+    await wait(0);
+    await wait(SERVER_RETRY_MS);
+    expect(engines).toEqual([true]);
+  });
+
+  it.each([
+    ["stopping", (session: Setup["session"]) => session.stop(), [true]],
+    ["changing language", (session: Setup["session"]) => session.changeLanguage("es"), [true, false]],
+  ])("forget the retry when %s", async (_, change, expected) => {
+    const { session, engines } = setup();
+    await hangUntilSwitched(session);
+    await finish(change(session));
+    const count = FakeRecognition.all.length;
+    await wait(SERVER_RETRY_MS);
+    expect(engines).toEqual(expected);
+    expect(FakeRecognition.all).toHaveLength(count);
+  });
+
+  it("start nothing when the retry comes while muted", async () => {
+    const { session } = setup();
+    await hangUntilSwitched(session);
+    await finish(session.setMuted(true));
+    const count = FakeRecognition.all.length;
+    await wait(SERVER_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(count);
+    await finish(session.setMuted(false));
+    expect(latest().processLocally).toBeUndefined();
+  });
+});
+
+describe("a recognizer that never starts", () => {
+  /** A microphone permission the test grants or withholds. */
+  function permission(state: PermissionState) {
+    const status = Object.assign(new EventTarget(), { state });
+    vi.stubGlobal("navigator", { languages: [], permissions: { query: async () => status } });
+    return (next: PermissionState) => {
+      status.state = next;
+      status.dispatchEvent(new Event("change"));
+    };
+  }
+
+  it("is dropped, shown as a problem and retried", async () => {
+    permission("granted");
+    const { problems, onOutage } = setup();
+    await wait(START_TIMEOUT_MS - 1);
+    expect(problems).toEqual([]);
+    await wait(1);
+    expect(FakeRecognition.all[0].abort).toHaveBeenCalled();
+    expect(problems).toEqual(["failed"]);
+    await wait(1_000);
+    expect(FakeRecognition.all).toHaveLength(2);
+    latest().say("here now");
+    expect(problems).toEqual(["failed", null]);
+    expect(onOutage.mock.calls).toEqual([[0, START_TIMEOUT_MS + 1_000]]);
+  });
+
+  it("is timed once an earlier one has had audio, without the Permissions API", async () => {
+    const { problems } = setup();
+    latest().onaudiostart!();
+    latest().onend!();
+    await wait(100 + START_TIMEOUT_MS);
+    expect(problems).toEqual(["failed"]);
+  });
+
+  it("is never timed out while the permission prompt is open", async () => {
+    const answer = permission("prompt");
+    const { problems } = setup();
+    await wait(SERVER_RETRY_MS);
+    expect(latest().abort).not.toHaveBeenCalled();
+    answer("granted");
+    await wait(START_TIMEOUT_MS);
+    expect(problems).toEqual(["failed"]);
+  });
+
+  it.each([
+    ["audio", () => latest().onaudiostart!()],
+    ["a result", () => latest().say("hello")],
+  ])("isn't suspected after %s", async (_, start) => {
+    permission("granted");
+    const { problems } = setup();
+    await wait(0);
+    start();
+    await wait(START_TIMEOUT_MS * 2);
+    expect(problems).toEqual([]);
+    expect(FakeRecognition.all).toHaveLength(1);
+  });
+
+  it("counts as a hang", async () => {
+    permission("granted");
+    class OnDeviceRecognition extends FakeRecognition {
+      static available = async () => "available";
+      static install = async () => true;
+    }
+    vi.stubGlobal("window", { setInterval, clearInterval, SpeechRecognition: OnDeviceRecognition });
+    const { engines } = setup();
+    await wait(START_TIMEOUT_MS * 2 + 1_000);
+    expect(engines).toEqual([true]);
+  });
+
+  it.each([
+    ["stopping", (session: Setup["session"]) => session.stop()],
+    ["muting", (session: Setup["session"]) => session.setMuted(true)],
+  ])("is no longer timed after %s", async (_, change) => {
+    permission("granted");
+    const { session, problems } = setup();
+    await wait(START_TIMEOUT_MS - 50);
+    await finish(change(session));
+    await wait(START_TIMEOUT_MS * 2);
+    expect(problems).toEqual([]);
+    expect(FakeRecognition.all).toHaveLength(1);
+  });
+
+  it("is timed afresh after a language change", async () => {
+    permission("granted");
+    const { session, problems } = setup();
+    await wait(START_TIMEOUT_MS - 1_000);
+    await finish(session.changeLanguage("es"));
+    await wait(1_000);
+    expect(problems).toEqual([]);
   });
 });

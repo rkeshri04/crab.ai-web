@@ -24,6 +24,12 @@ describe("describeGap", () => {
     );
   });
 
+  it("names a failure", () => {
+    expect(describeGap({ cause: "outage", atSeconds: 61, durationSeconds: 30 })).toBe(
+      "About 30 seconds at 01:01: speech recognition wasn't available",
+    );
+  });
+
   it.each([
     [59, "59 seconds"],
     [60, "1 min"],
@@ -36,10 +42,14 @@ describe("describeGap", () => {
 });
 
 describe("gapsTitle", () => {
-  const gap = (cause: "sleep" | "stall") => ({ cause, atSeconds: 0, durationSeconds: 5 });
+  const gap = (cause: "sleep" | "stall" | "outage") => ({ cause, atSeconds: 0, durationSeconds: 5 });
 
   it("only says something may be missing when recognition merely seemed to hang", () => {
     expect(gapsTitle([gap("stall"), gap("stall")])).toBe("Part of this recording may be missing");
+  });
+
+  it("says the same after a failure, as nobody may have been speaking", () => {
+    expect(gapsTitle([gap("outage")])).toBe("Part of this recording may be missing");
   });
 
   it("says it is missing once the computer has slept", () => {

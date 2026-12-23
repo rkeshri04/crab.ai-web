@@ -71,6 +71,33 @@ test("a network failure is shown and retried automatically", async ({ page }) =>
   await expect(alert).toHaveCount(0);
 });
 
+test("speech lost to a failure leaves a notice, announced once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "uma");
+  await startRecording(page, "Lost to a failure");
+  let now = await page.evaluate(() => Date.now());
+  const fail = async () => {
+    const before = await recognizers(page);
+    await failSpeech(page, "network");
+    // The page's clock stands still in tests. Both jumps together stay too short to look like sleep.
+    await page.clock.setFixedTime((now += 5_000));
+    await expect.poll(() => recognizers(page)).toBe(before + 1);
+    await say(page, "connected again");
+  };
+
+  await fail();
+  const gap = page.getByRole("group", { name: "Part of this recording may be missing" });
+  const lines = gap.getByRole("listitem");
+  await expect(lines).toHaveText([/^About 5 seconds at \d\d:\d\d: speech recognition wasn't available$/]);
+  const announced = problem(page, "Part of this recording may be missing");
+  const announcement = await announced.innerText();
+
+  await fail();
+  await expect(lines).toHaveCount(2);
+  expect(await announced.innerText()).toBe(announcement);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("a browser without speech recognition says so instead of pretending to record", async ({ page }) => {
   await login(page, "uma");
   await openFolder(page);
