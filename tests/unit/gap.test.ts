@@ -41,6 +41,12 @@ describe("describeGap", () => {
   });
 });
 
+it("says when a phone's page was hidden, which certainly lost speech", () => {
+  const away = { cause: "hidden", atSeconds: 60, durationSeconds: 12 } as const;
+  expect(describeGap(away)).toBe("About 12 seconds at 01:00: Crab.ai was in the background or the screen was locked");
+  expect(gapsTitle([away])).toBe("Part of this recording is missing");
+});
+
 describe("gapsTitle", () => {
   const gap = (cause: "sleep" | "stall" | "outage") => ({ cause, atSeconds: 0, durationSeconds: 5 });
 

@@ -20,15 +20,16 @@ vi.mock("@/lib/recording/indexedDb", () => ({
   }),
 }));
 vi.mock("@/lib/recording/handleLiveTranscribe", () => ({
+  MIN_OUTAGE_MS: 3_000,
   handleLiveTranscribe: (options: { onFlush: () => void }) => {
     onFlush = options.onFlush;
-    return { stop: async () => options.onFlush(), flush: async () => options.onFlush(), micSample: () => {}, reconnected: () => {} };
+    return { stop: async () => options.onFlush(), flush: async () => options.onFlush(), micSample: () => {}, pageVisible: () => {}, reconnected: () => {} };
   },
 }));
 vi.mock("@/lib/recording/micLevel", () => ({ createMicLevelMeter: () => ({ open: () => {}, pause: () => {}, close: () => {} }) }));
 vi.mock("@/lib/recording/recordingLock", () => ({ holdRecordingLock: () => () => {} }));
 vi.mock("@/lib/recording/screenWakeLock", () => ({ keepScreenAwake: () => () => {} }));
-vi.mock("@/lib/recording/sleepWatch", () => ({ watchForSleep: () => () => {} }));
+vi.mock("@/lib/recording/sleepWatch", () => ({ losesMicWhenHidden: () => false, watchForSleep: () => () => {} }));
 vi.mock("@/lib/recording/activity", () => ({ activityLog: { set: () => {}, remove: () => {} } }));
 
 const { startRecorder } = await import("@/lib/recording/recorder");

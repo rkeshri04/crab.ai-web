@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepScreenAwake, type ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
-import { HIDDEN_GAP_MS, VISIBLE_GAP_MS, watchForSleep } from "@/lib/recording/sleepWatch";
+import { HIDDEN_GAP_MS, losesMicWhenHidden, VISIBLE_GAP_MS, watchForSleep } from "@/lib/recording/sleepWatch";
 import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
 import { MAX_RECORDING_SECONDS } from "@/lib/validation";
 
@@ -129,9 +129,9 @@ describe("keepScreenAwake", () => {
 });
 
 describe("watchForSleep", () => {
-  function setup() {
+  function setup(hiddenIsGap?: boolean) {
     const onGap = vi.fn();
-    const stop = watchForSleep(onGap);
+    const stop = watchForSleep(onGap, hiddenIsGap);
     return { onGap, stop };
   }
   /** The clock moves on without any timer running, as during sleep. */
@@ -169,6 +169,52 @@ describe("watchForSleep", () => {
     show("visible");
     vi.advanceTimersByTime(10_000);
     expect(onGap).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchForSleep where a hidden page loses the microphone", () => {
+  function setup() {
+    const onGap = vi.fn();
+    watchForSleep(onGap, true);
+    return onGap;
+  }
+
+  it.each([500, 10_000, 60_000, 300_000])("reports %i ms away once, when the page is shown", (away) => {
+    const onGap = setup();
+    vi.advanceTimersByTime(3_000);
+    show("hidden");
+    vi.setSystemTime(3_000 + away);
+    show("visible");
+    vi.advanceTimersByTime(4_000);
+    expect(onGap.mock.calls).toEqual([[3_000, 3_000 + away]]);
+  });
+
+  it("waits for the page to be shown, also if its timers still run", () => {
+    const onGap = setup();
+    show("hidden");
+    vi.advanceTimersByTime(20_000);
+    vi.setSystemTime(200_000);
+    vi.advanceTimersByTime(2_000);
+    expect(onGap).not.toHaveBeenCalled();
+    show("visible");
+    expect(onGap.mock.calls).toEqual([[0, 202_000]]);
+  });
+
+  it("still notices a visible page that stopped running", () => {
+    const onGap = setup();
+    vi.setSystemTime(VISIBLE_GAP_MS);
+    vi.advanceTimersByTime(2_000);
+    expect(onGap).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5, true],
+    ["an iPad", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5, true],
+    ["a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0, false],
+    ["Windows with a touch screen", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10, false],
+  ])("knows %s", (_, userAgent, maxTouchPoints, expected) => {
+    vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
+    expect(losesMicWhenHidden()).toBe(expected);
   });
 });
 

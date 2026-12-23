@@ -4,8 +4,8 @@
 import { formatTime } from "@/lib/utils";
 import { elapsedSeconds } from "./transcriptBuffer";
 
-/** The page wasn't running (the computer slept or the tab was frozen), recognition hung, or it failed. */
-export type GapCause = "sleep" | "stall" | "outage";
+/** The page wasn't running (the computer slept or the tab was frozen), was hidden on a phone, recognition hung, or it failed. */
+export type GapCause = "sleep" | "hidden" | "stall" | "outage";
 
 export interface RecordingGap {
   cause: GapCause;
@@ -21,13 +21,14 @@ export function toGap(cause: GapCause, startMs: number, fromMs: number, toMs: nu
 
 const CAUSES: Record<GapCause, string> = {
   sleep: "the computer slept or the page was paused",
+  hidden: "Crab.ai was in the background or the screen was locked",
   stall: "speech recognition stopped responding",
   outage: "speech recognition wasn't available",
 };
 
-/** Only sleep certainly loses speech: during a hang or failure nobody may have been speaking. */
+/** Only sleep and being hidden certainly lose speech: during a hang or failure nobody may have been speaking. */
 export function gapsTitle(gaps: RecordingGap[]): string {
-  const certain = gaps.some((gap) => gap.cause === "sleep");
+  const certain = gaps.some((gap) => gap.cause === "sleep" || gap.cause === "hidden");
   return `Part of this recording ${certain ? "is" : "may be"} missing`;
 }
 

@@ -5,14 +5,14 @@ import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
 import { toGap, type GapCause, type RecordingGap } from "./gap";
-import { handleLiveTranscribe, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
+import { handleLiveTranscribe, MIN_OUTAGE_MS, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
 import { localChunkStore, localMarkStore } from "./indexedDb";
 import { createMarkQueue, type UploadMarks } from "./markQueue";
 import { createMicLevelMeter } from "./micLevel";
 import { holdRecordingLock } from "./recordingLock";
 import { createRecordingStore } from "./recordingStore";
 import { keepScreenAwake, type ScreenAwakeStatus } from "./screenWakeLock";
-import { watchForSleep } from "./sleepWatch";
+import { losesMicWhenHidden, watchForSleep } from "./sleepWatch";
 import { elapsedSeconds } from "./transcriptBuffer";
 
 /** How often a live recording tells the server it's still going, spoken or silent. */
@@ -123,17 +123,22 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   const heartbeatId = window.setInterval(beat, HEARTBEAT_INTERVAL_MS);
 
   const releaseScreen = keepScreenAwake(onScreenAwake);
+  const hiddenIsGap = losesMicWhenHidden();
   const stopWatching = watchForSleep((fromMs, toMs) => {
+    // Its stream can stay silent after iOS took the microphone. The new recognizer's audio opens it again.
+    if (hiddenIsGap) meter.pause();
     transcription.restart(fromMs);
     void transcription.flush();
     beat(); // tell other devices at once that this recording is still going
     // Nothing said while muted was going to be transcribed anyway.
-    if (!muted) reportGap("sleep", fromMs, toMs);
-  });
+    if (!muted && toMs - fromMs >= MIN_OUTAGE_MS) reportGap(hiddenIsGap ? "hidden" : "sleep", fromMs, toMs);
+  }, hiddenIsGap);
 
-  // A hidden page may be closed or frozen without further warning.
-  const flushIfHidden = () => {
-    if (document.visibilityState === "hidden") void transcription.flush();
+  const visibilityChanged = () => {
+    const visible = document.visibilityState !== "hidden";
+    transcription.pageVisible(visible);
+    // A hidden page may be closed or frozen without further warning.
+    if (!visible) void transcription.flush();
   };
   const flushNow = () => void transcription.flush();
   const reconnected = () => {
@@ -142,7 +147,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     void syncMarksInBackground();
   };
   const disconnected = () => transcription.disconnected();
-  document.addEventListener("visibilitychange", flushIfHidden);
+  document.addEventListener("visibilitychange", visibilityChanged);
   window.addEventListener("pagehide", flushNow);
   window.addEventListener("online", reconnected);
   window.addEventListener("offline", disconnected);
@@ -154,7 +159,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     stopWatching();
     meter.close();
     releaseScreen();
-    document.removeEventListener("visibilitychange", flushIfHidden);
+    document.removeEventListener("visibilitychange", visibilityChanged);
     window.removeEventListener("pagehide", flushNow);
     window.removeEventListener("online", reconnected);
     window.removeEventListener("offline", disconnected);

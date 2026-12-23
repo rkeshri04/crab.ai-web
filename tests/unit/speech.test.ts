@@ -6,6 +6,7 @@ import {
   MAX_RETRY_MS,
   MIN_OUTAGE_MS,
   NETWORK_ERRORS_BEFORE_ON_DEVICE,
+  RETURN_GRACE_MS,
   SERVER_RETRY_MS,
   START_TIMEOUT_MS,
   WORKING_AFTER_MS,
@@ -313,6 +314,76 @@ describe("restarting after sleep", () => {
     expect(FakeRecognition.all).toHaveLength(2);
     expect(saved).toEqual([{ text: "half a sentence", startTime: 0, endTime: 3 }]);
     expect(shown()).toBe("half a sentence");
+  });
+});
+
+describe("a page that was hidden", () => {
+  it("doesn't call the microphone blocked, and listens again as soon as it is shown", async () => {
+    const { session, problems, onOutage } = setup();
+    session.pageVisible(false);
+    latest().fail("not-allowed"); // Safari's answer to a page that isn't on screen
+    await wait(1_000);
+    latest().fail("not-allowed");
+    expect(problems).toEqual(["failed"]);
+
+    vi.setSystemTime(60_000);
+    const before = FakeRecognition.all.length;
+    session.pageVisible(true);
+    expect(FakeRecognition.all).toHaveLength(before + 1);
+    latest().say("back again");
+    expect(problems).toEqual(["failed", null]);
+    expect(onOutage).toHaveBeenCalledExactlyOnceWith(0, 60_000);
+  });
+
+  it("tries again when the refusal arrives, or the microphone is still away, after it is shown", async () => {
+    const { session, problems } = setup();
+    session.pageVisible(false);
+    vi.setSystemTime(60_000);
+    session.pageVisible(true);
+    latest().fail("not-allowed");
+    await wait(1_000);
+    latest().fail("not-allowed");
+    await wait(2_000);
+    latest().onaudiostart?.();
+    await wait(WORKING_AFTER_MS);
+    expect(problems).toEqual(["failed", null]);
+  });
+
+  it("still says that the microphone is blocked when it really is", async () => {
+    const { session, problems } = setup();
+    session.pageVisible(false);
+    vi.setSystemTime(60_000);
+    session.pageVisible(true);
+    for (let waited = 0; waited <= RETURN_GRACE_MS * 2; waited += 1_000) {
+      latest().onerror?.({ error: "not-allowed" });
+      latest().onend?.();
+      await wait(1_000);
+    }
+    expect(problems).toEqual(["failed", "mic-blocked"]);
+
+    // Known to be blocked: coming back, perhaps from the settings, tries once.
+    const before = FakeRecognition.all.length;
+    session.pageVisible(false);
+    session.pageVisible(true);
+    latest().fail("not-allowed");
+    await wait(MAX_RETRY_MS);
+    expect(FakeRecognition.all).toHaveLength(before + 1);
+    expect(problems.at(-1)).toBe("mic-blocked");
+  });
+
+  it("leaves a recognizer that kept running alone", () => {
+    const { session } = setup();
+    session.pageVisible(false);
+    session.pageVisible(true);
+    expect(FakeRecognition.all).toHaveLength(1);
+  });
+
+  it("stays muted", () => {
+    const { session } = setup();
+    void session.setMuted(true);
+    session.pageVisible(false);
+    session.pageVisible(true);
+    expect(FakeRecognition.all).toHaveLength(1);
   });
 });
 

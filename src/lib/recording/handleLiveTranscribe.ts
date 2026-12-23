@@ -30,6 +30,8 @@ export const WORKING_AFTER_MS = 5_000;
 export const START_TIMEOUT_MS = 10_000;
 /** A shorter failure isn't reported as a gap. */
 export const MIN_OUTAGE_MS = 3_000;
+/** For this long after a hidden page is shown, a refused microphone is only not back yet. */
+export const RETURN_GRACE_MS = 10_000;
 /** This many network errors with no result in between, and the server counts as out of reach. */
 export const NETWORK_ERRORS_BEFORE_ON_DEVICE = 2;
 /** This many hangs with no result in between, and the engine in use counts as failing. */
@@ -99,6 +101,8 @@ export interface LiveTranscribeSession {
    * it hadn't finalized are kept, as heard at `heardUntilMs`.
    */
   restart: (heardUntilMs: number) => void;
+  /** The page was hidden, or is shown again: starts listening if that had stopped. */
+  pageVisible: (visible: boolean) => void;
   /** Whether the microphone hears speech right now. Without these, hangs go unnoticed. */
   micSample: (speech: boolean) => void;
 }
@@ -153,6 +157,9 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   /** The server didn't manage the user's region, so it gets the default one. */
   let useDefaultRegion = false;
   let offline = false;
+  let hidden = false;
+  /** When the page was last shown after being hidden. */
+  let shownAt = -Infinity;
   /** Network errors since the last result. */
   let networkErrors = 0;
   /** Recognizers that hung or never started since the last result. */
@@ -333,6 +340,11 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
     let processed = 0; // results of this recognizer already kept as final
     let failure: SpeechProblem | null = null;
+    const startedAt = Date.now();
+
+    /** Safari refuses a page that isn't on screen with the same error as a blocked microphone. */
+    const refusedWhileAway = () =>
+      problem !== "mic-blocked" && (hidden || startedAt < shownAt || Date.now() - shownAt < RETURN_GRACE_MS);
 
     const heardAudio = () => {
       hadAudio = true;
@@ -394,6 +406,8 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
         failure = "failed";
       } else if (failure === "network") {
         networkErrors++;
+      } else if (failure === "mic-blocked" && refusedWhileAway()) {
+        failure = "failed";
       }
       setProblem(failure);
     };
@@ -566,6 +580,12 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
     start();
   };
 
+  const pageVisible = (visible: boolean) => {
+    if (visible && hidden) shownAt = Date.now();
+    hidden = !visible;
+    if (visible) retry();
+  };
+
   const micSample = (speech: boolean) => {
     // Nothing to judge while no recognizer is meant to be delivering results.
     if (held || stopped || !recognition) return;
@@ -590,5 +610,5 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   start();
   const flushIntervalId = window.setInterval(() => void flush(), FLUSH_INTERVAL_MS);
 
-  return { stop, changeLanguage, setMuted, flush, retry, disconnected, reconnected, restart, micSample };
+  return { stop, changeLanguage, setMuted, flush, retry, disconnected, reconnected, restart, pageVisible, micSample };
 }
