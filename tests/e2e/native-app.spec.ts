@@ -32,6 +32,15 @@ test("the app hears who is there and which page needs the whole screen, and the 
   await expect.poll(async () => (await sent(page, "broadcast")).findLast(({ name }) => name === "app-state")?.data).toMatchObject({ signedIn: true, fullScreen: false });
 });
 
+test("signed out, the form fits the first screen and asks for a saved password", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByPlaceholder("Email")).toHaveAttribute("autocomplete", "username");
+  await expect(page.getByPlaceholder("Password")).toHaveAttribute("autocomplete", "current-password");
+});
+
 test("a card asks the app for a new screen and leaves this page where it is", async ({ page }) => {
   await login(page, "alice");
   await folderCard(page, "Lectures").click();
