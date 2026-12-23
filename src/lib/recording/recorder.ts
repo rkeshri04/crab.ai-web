@@ -34,8 +34,8 @@ export interface RecorderOptions {
   upload: UploadChunks;
   /** Marks the recording as active on the server and resolves with the time it stored. */
   heartbeat: () => Promise<string>;
-  /** The transcript so far, including words the recognizer may still change. */
-  onTextUpdate: (text: string) => void;
+  /** The transcript so far: final text in paragraphs, and the words that may still change. */
+  onTextUpdate: (final: string, interim: string) => void;
   /** Whether the screen is being kept awake. */
   onScreenAwake: (status: ScreenAwakeStatus) => void;
   /** The computer slept, the page was frozen, or recognition hung or failed; recording has carried on since. */

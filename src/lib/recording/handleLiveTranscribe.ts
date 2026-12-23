@@ -6,6 +6,7 @@
 // switches to on-device recognition, if that is installed. It listens for the
 // user's regional accent where that works.
 
+import { startsParagraph } from "@/lib/transcript";
 import { watchMicPermission } from "./micPermission";
 import { findLanguagePack } from "./onDeviceSpeech";
 import { speechLocale, speechRecognitionApi, type LiveLanguage, type SpeechRecognitionLike } from "./speechApi";
@@ -65,8 +66,8 @@ export interface LiveTranscribeOptions {
   saveSegment: (segment: TranscriptSegment) => Promise<void>;
   /** Called after each flush, whether or not there was new text. */
   onFlush: () => void;
-  /** The transcript so far, final and interim text together. */
-  onTextUpdate: (text: string) => void;
+  /** The transcript so far: final text in paragraphs, and the words that may still change. */
+  onTextUpdate: (final: string, interim: string) => void;
   /** Speech stopped being transcribed for this reason, or (null) is working again. */
   onProblem: (problem: SpeechProblem | null) => void;
   /** The recognizer is running and hearing the microphone, so access to it is granted. */
@@ -114,7 +115,9 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
 
   let currentLanguage: LiveLanguage = options.language;
   let interimTranscript = "";
-  let accumulatedTranscript = options.earlier?.transcript ?? "";
+  let finalTranscript = options.earlier?.transcript ?? "";
+  /** When the last paragraph began; null before the first new one, so resumed text starts below the earlier. */
+  let paragraphStart: number | null = null;
   // Segment times continue from where the earlier part ended.
   const unsaved = createTranscriptBuffer(Date.now() - (options.earlier?.seconds ?? 0) * 1000);
   let flushing: Promise<void> = Promise.resolve();
@@ -160,8 +163,11 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   let onDeviceFailed = false;
 
   function keepFinal(text: string, atMs: number) {
-    unsaved.addFinal(text, atMs);
-    accumulatedTranscript = (accumulatedTranscript + " " + text).trim();
+    const startTime = unsaved.addFinal(text, atMs);
+    if (startTime === null) return;
+    const newParagraph = startsParagraph(startTime, paragraphStart);
+    if (newParagraph) paragraphStart = startTime;
+    finalTranscript = [finalTranscript, text.trim()].filter(Boolean).join(newParagraph ? "\n\n" : " ");
   }
 
   /** Words a recognizer never finalized would be lost with it. */
@@ -172,7 +178,7 @@ export function handleLiveTranscribe(options: LiveTranscribeOptions): LiveTransc
   }
 
   function showTranscript() {
-    onTextUpdate([accumulatedTranscript, interimTranscript].filter(Boolean).join(" ").trim());
+    onTextUpdate(finalTranscript, interimTranscript.trim());
   }
 
   function setProblem(next: SpeechProblem | null, sinceMs = Date.now()) {

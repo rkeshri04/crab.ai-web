@@ -81,19 +81,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(earlier?: { seconds: number; transcript: string }) {
   const saved: TranscriptSegment[] = [];
   const problems: (SpeechProblem | null)[] = [];
   let shown = "";
+  let parts = { final: "", interim: "" };
   const onStall = vi.fn();
   const onListening = vi.fn();
   const onOutage = vi.fn();
   const engines: boolean[] = [];
   const session = handleLiveTranscribe({
     language: "en",
+    earlier,
     saveSegment: async (segment) => void saved.push(segment),
     onFlush: () => {},
-    onTextUpdate: (text) => (shown = text),
+    onTextUpdate: (final, interim) => {
+      shown = [final, interim].filter(Boolean).join(" ");
+      parts = { final, interim };
+    },
     onProblem: (problem) => problems.push(problem),
     onStall,
     onListening,
@@ -101,7 +106,7 @@ function setup() {
     onEngine: (onDevice) => engines.push(onDevice),
   })!;
   const text = () => saved.map((s) => s.text).join(" | ");
-  return { session, saved, problems, text, onStall, onListening, onOutage, engines, shown: () => shown };
+  return { session, saved, problems, text, onStall, onListening, onOutage, engines, shown: () => shown, parts: () => parts };
 }
 
 /** Runs `pending` to completion under fake timers. */
@@ -109,6 +114,43 @@ async function finish(pending: Promise<void>, ms = 1_000) {
   await wait(ms);
   await pending;
 }
+
+describe("the live transcript", () => {
+  it("hands over final and interim text apart", () => {
+    const { parts } = setup();
+    latest().say("settled");
+    latest().say("still changing ", false);
+    expect(parts()).toEqual({ final: "settled", interim: "still changing" });
+    latest().say("still changed");
+    expect(parts()).toEqual({ final: "settled still changed", interim: "" });
+  });
+
+  it("starts a paragraph after about 30 seconds of speech", async () => {
+    const { parts } = setup();
+    latest().say("one");
+    await wait(29_000);
+    latest().say("two");
+    await wait(1_000);
+    latest().say("three");
+    expect(parts().final).toBe("one two\n\nthree");
+  });
+
+  it("places text by when it began, not by when it became final", async () => {
+    const { parts } = setup();
+    latest().say("one");
+    await wait(20_000);
+    latest().say("tw", false);
+    await wait(15_000);
+    latest().say("two");
+    expect(parts().final).toBe("one two");
+  });
+
+  it("keeps the paragraphs of a resumed recording, and starts below them", () => {
+    const { parts } = setup({ seconds: 40, transcript: "first\n\nsecond" });
+    latest().say("third");
+    expect(parts().final).toBe("first\n\nsecond\n\nthird");
+  });
+});
 
 describe("stopping", () => {
   it("saves the words the recognizer delivers while stopping", async () => {

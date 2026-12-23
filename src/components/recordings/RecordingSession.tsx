@@ -42,7 +42,7 @@ type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error:
 
 export function RecordingSession({ title, language, recordingId, resume, onSaved, onExit, onUpload, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
-  const [transcript, setTranscript] = useState(resume?.transcript ?? "");
+  const [transcript, setTranscript] = useState({ final: resume?.transcript ?? "", interim: "" });
   const [saving, setSaving] = useState<Saving>({ phase: "no" });
   const [showConfirm, setShowConfirm] = useState(false);
   const [currentLanguage, setCurrentLanguage] = useState<LiveLanguage>(language as LiveLanguage);
@@ -83,7 +83,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         resume,
         upload: (chunks) => onUpload(recordingId, chunks),
         heartbeat: () => onHeartbeat(recordingId),
-        onTextUpdate: setTranscript,
+        onTextUpdate: (final, interim) => setTranscript({ final, interim }),
         onScreenAwake: setScreenAwake,
         onGap: (gap) => setGaps((earlier) => [...earlier, gap]),
         onSpeechProblem: setSpeechProblem,
@@ -176,7 +176,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
             onExit={onExit}
           />
         </RecordingStatus>
-        <TranscriptArea transcript={transcript} muted={state === "muted"} />
+        <TranscriptArea final={transcript.final} interim={transcript.interim} muted={state === "muted"} />
         <RecordingControls levels={levels} listening={state === "recording"} muted={muted} disabled={idle} onToggleMute={toggleMute} />
         <StopRecordingDialog
           open={showConfirm}

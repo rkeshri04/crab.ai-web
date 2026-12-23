@@ -12,8 +12,8 @@ export interface TranscriptSegment {
 export interface TranscriptBuffer {
   /** Speech is being heard (final or not): marks where the next segment starts. */
   heard(nowMs: number): void;
-  /** Adds text the recognizer won't change anymore. */
-  addFinal(text: string, nowMs: number): void;
+  /** Adds text the recognizer won't change anymore, and returns when it began, or null if it was blank. */
+  addFinal(text: string, nowMs: number): number | null;
   /** Removes and returns the unsaved text, or null when there is none. */
   take(): TranscriptSegment | null;
   /** Returns a taken segment that couldn't be saved, ahead of anything newer. */
@@ -42,11 +42,12 @@ export function createTranscriptBuffer(recordingStartMs: number): TranscriptBuff
     },
     addFinal(text, nowMs) {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      if (!trimmed) return null;
       const now = secondsAt(nowMs);
       const segment = { text: trimmed, startTime: heardSince ?? now, endTime: now };
       pending = pending ? join(pending, segment) : segment;
       heardSince = null;
+      return segment.startTime;
     },
     take() {
       const segment = pending;
