@@ -36,6 +36,9 @@ node_modules
 # Real lectures and questions for the lecture routing evaluation, and its reports
 /tests/routing-eval/cases/
 
+# Questions about real lectures for the evaluation of cited times, and its report
+/tests/times-eval/cases/
+
 # Next.js
 /.next/
 /.next-e2e/

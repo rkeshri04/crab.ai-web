@@ -1,6 +1,8 @@
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import { Citation } from "@/components/chat/Citation";
-import { remarkCitations, type Citations } from "@/lib/chat/citations";
+import { TimeLink } from "@/components/chat/TimeLink";
+import { useMoments } from "@/context/MomentsContext";
+import { remarkCitations, remarkTimes, type Citations } from "@/lib/chat/citations";
 import { safeLink } from "@/lib/safe-link";
 
 /**
@@ -25,6 +27,8 @@ const components: Components = {
   },
   // Only remarkCitations() makes these, from the recordings stored with the answer.
   cite: ({ id, node, children }) => <Citation id={id!} recordingId={String(node!.properties.dataRecording)} title={String(children)} />,
+  // Only remarkTimes() makes these.
+  time: ({ node }) => <TimeLink atSeconds={Number(node!.properties.dataSeconds)} />,
 };
 
 interface AiMarkdownProps {
@@ -35,9 +39,15 @@ interface AiMarkdownProps {
   citationIds?: string;
 }
 
+/** An answer. In a recording's own chat, the times it cites go to their moment. */
 export function AiMarkdown({ children, citations, citationIds = "citation" }: AiMarkdownProps) {
+  const moments = useMoments();
+  const plugins: Options["remarkPlugins"] = [];
+  if (citations?.size) plugins.push([remarkCitations, citations, citationIds]);
+  if (moments) plugins.push([remarkTimes, moments.endSeconds]);
+
   return (
-    <ReactMarkdown components={components} remarkPlugins={citations?.size ? [[remarkCitations, citations, citationIds]] : []}>
+    <ReactMarkdown components={components} remarkPlugins={plugins}>
       {children}
     </ReactMarkdown>
   );

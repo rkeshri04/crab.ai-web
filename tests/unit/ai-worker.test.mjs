@@ -137,6 +137,29 @@ describe("AI worker", () => {
     expect(a[0]).toEqual(b[0]); // same system prompt, so the cached prefix is reused
   });
 
+  describe("times", () => {
+    const promptFor = async (transcript) => {
+      const env = makeEnv();
+      await call(env, { body: { transcript, message: "Q" } });
+      return env.WORKER_AI_BIND.run.mock.calls[0][1].messages[0].content;
+    };
+
+    it.each(["[0:00] Cells divide. [0:31] They grow.", "[75:10] Late start.", "[:00] A filtered number."])(
+      "asks for them when the transcript has them: %s",
+      async (transcript) => {
+        const prompt = await promptFor(transcript);
+        expect(prompt).toContain("in square brackets and copied exactly from the transcript");
+        expect(prompt.endsWith(`Transcript:\n${transcript}`)).toBe(true);
+      },
+    );
+
+    it("says nothing about them otherwise, as before", async () => {
+      for (const transcript of ["Cells divide.", "At [0:31] they grow.", ""]) {
+        expect(await promptFor(transcript)).not.toMatch(/square brackets|\[12:34\]/);
+      }
+    });
+  });
+
   it("rejects a bad recordingId", async () => {
     const env = makeEnv();
     expect((await call(env, { body: { message: "Q", recordingId: "nope" } })).status).toBe(400);

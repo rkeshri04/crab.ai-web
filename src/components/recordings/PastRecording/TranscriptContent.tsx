@@ -1,14 +1,20 @@
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Flag, X } from "lucide-react";
 import { LoadingStatus } from "@/components/loading/LoadingStatus";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDuration, NO_TRANSCRIPT } from "@/lib/dashboard";
-import { marksByParagraph, type TranscriptParagraph } from "@/lib/transcript";
+import { marksByParagraph, paragraphAt, type TranscriptParagraph } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 import { TRANSCRIPT_TEXT, TranscriptParagraphView } from "./TranscriptParagraphView";
 
+export interface TranscriptHandle {
+  /** Scrolls to the paragraph being spoken at a time, focuses it and outlines it. */
+  goTo: (atSeconds: number) => void;
+}
+
 interface TranscriptContentProps {
+  ref?: Ref<TranscriptHandle>;
   paragraphs: TranscriptParagraph[];
   loading: boolean;
   /** Marked moments, in seconds into the recording, earliest first. */
@@ -32,7 +38,7 @@ export function TranscriptSkeleton() {
   );
 }
 
-export function TranscriptContent({ paragraphs, loading, marks = [], onRemoveMark, markError }: TranscriptContentProps) {
+export function TranscriptContent({ ref, paragraphs, loading, marks = [], onRemoveMark, markError }: TranscriptContentProps) {
   const id = useId();
   const text = useRef<HTMLDivElement>(null);
   const paragraphRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -43,13 +49,15 @@ export function TranscriptContent({ paragraphs, loading, marks = [], onRemoveMar
   const [chosen, setChosen] = useState<number | null>(null);
 
   function goTo(atSeconds: number) {
-    const index = grouped.findIndex((group) => group.includes(atSeconds));
+    const index = paragraphAt(paragraphs, atSeconds);
     const paragraph = paragraphRefs.current[index];
     paragraph?.focus({ preventScroll: true });
     paragraph?.scrollIntoView({ block: "start" });
     // After the focus: leaving the paragraph chosen before clears the outline.
     setChosen(paragraphs[index]?.startTime ?? null);
   }
+
+  useImperativeHandle(ref, () => ({ goTo }));
 
   function remove(index: number) {
     // Moved first: the button that has focus is about to go.
@@ -142,6 +150,7 @@ export function TranscriptContent({ paragraphs, loading, marks = [], onRemoveMar
                 ref={(element) => void (paragraphRefs.current[index] = element)}
                 paragraph={paragraph}
                 marks={grouped[index]}
+                focusable
                 chosen={chosen === paragraph.startTime}
                 onBlur={() => setChosen(null)}
               />

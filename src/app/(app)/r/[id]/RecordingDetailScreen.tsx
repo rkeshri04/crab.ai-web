@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Suspense, use, useEffect, useRef, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { RecordingBreadcrumbs } from "@/components/folder/RecordingBreadcrumbs";
 import { assistantPlaceholder, RecordingDetailView, transcriptPlaceholder } from "@/components/recordings/PastRecording/RecordingDetailView";
 import type { RecordingTab } from "@/components/recordings/PastRecording/RecordingTabs";
-import { TranscriptContent } from "@/components/recordings/PastRecording/TranscriptContent";
+import { TranscriptContent, type TranscriptHandle } from "@/components/recordings/PastRecording/TranscriptContent";
 import { useLayoutPreference } from "@/context/LayoutPreferenceContext";
+import { MomentsContext } from "@/context/MomentsContext";
 import { useUserData } from "@/context/UserDataContext";
 import { useIsClient } from "@/hooks/use-is-client";
 import { formatRecordingDate } from "@/lib/dashboard";
@@ -18,13 +20,14 @@ import { RecordingChat } from "./RecordingChat";
 const REMOVE_FAILED = "Couldn't remove the mark. Try again.";
 
 interface TranscriptProps {
+  ref: Ref<TranscriptHandle>;
   recordingId: string;
   paragraphs: RecordingDetail["transcript"];
   marks: RecordingDetail["marks"];
 }
 
 /** The transcript with its marked moments, which can be removed. */
-function Transcript({ recordingId, paragraphs, marks }: TranscriptProps) {
+function Transcript({ ref, recordingId, paragraphs, marks }: TranscriptProps) {
   const router = useRouter();
   const saved = use(marks);
   // Gone from view at once, and back again if the server refuses.
@@ -51,6 +54,7 @@ function Transcript({ recordingId, paragraphs, marks }: TranscriptProps) {
 
   return (
     <TranscriptContent
+      ref={ref}
       paragraphs={use(paragraphs)}
       loading={false}
       marks={saved.filter((mark) => !removed.has(mark))}
@@ -69,8 +73,13 @@ function inView(assistant: HTMLElement) {
   return visibility !== "hidden" && pointerEvents !== "none";
 }
 
+interface RecordingDetailScreenProps extends RecordingDetail {
+  /** The moment to open at, in seconds into the recording. */
+  startAt: number | null;
+}
+
 /** The recording detail screen, with the data the server read and is still reading. */
-export function RecordingDetailScreen({ recording, transcript, marks, messages }: RecordingDetail) {
+export function RecordingDetailScreen({ recording, transcript, marks, messages, startAt }: RecordingDetailScreenProps) {
   const isClient = useIsClient();
   const { recordings } = useUserData();
   const known = recordings.some((r) => r.id === recording.id);
@@ -78,6 +87,40 @@ export function RecordingDetailScreen({ recording, transcript, marks, messages }
   const [unread, setUnread] = useState(false);
   const [thinking, setThinking] = useState(false);
   const assistant = useRef<HTMLDivElement>(null);
+
+  const transcriptView = useRef<TranscriptHandle>(null);
+  /** The time to go to once the transcript is there. */
+  const pending = useRef(startAt !== null && startAt <= recording.seconds ? startAt : null);
+  /** Where the last paragraph starts: undefined while the transcript is read, null if there is none or it failed. */
+  const [lastStart, setLastStart] = useState<number | null>();
+
+  useEffect(() => {
+    let current = true;
+    const know = (start: number | null) => current && setLastStart(start);
+    // Not .catch(): from the server, this is React's own kind of promise, whose then() returns nothing.
+    void transcript.then(
+      (paragraphs) => know(paragraphs.at(-1)?.startTime ?? null),
+      () => know(null),
+    );
+    return () => void (current = false);
+  }, [transcript]);
+
+  const attachTranscript = useCallback((view: TranscriptHandle | null) => {
+    transcriptView.current = view;
+    if (!view || pending.current === null) return;
+    view.goTo(pending.current);
+    pending.current = null;
+  }, []);
+
+  function goTo(atSeconds: number) {
+    // Rendered at once, because nothing hidden can take the focus.
+    flushSync(() => setTab("transcript"));
+    if (transcriptView.current) transcriptView.current.goTo(atSeconds);
+    else pending.current = atSeconds;
+  }
+
+  // A recording still in progress has no length yet, but may have text.
+  const moments = lastStart === null ? null : { endSeconds: Math.max(recording.seconds, lastStart ?? 0), goTo };
 
   const { panelOpen } = useLayoutPreference().layout;
 
@@ -112,12 +155,14 @@ export function RecordingDetailScreen({ recording, transcript, marks, messages }
         assistantRef={assistant}
         transcript={
           <Suspense fallback={transcriptPlaceholder}>
-            <Transcript recordingId={recording.id} paragraphs={transcript} marks={marks} />
+            <Transcript ref={attachTranscript} recordingId={recording.id} paragraphs={transcript} marks={marks} />
           </Suspense>
         }
         assistant={
           <Suspense fallback={assistantPlaceholder}>
-            <RecordingChat recordingId={recording.id} messages={messages} onAsk={() => setThinking(true)} onAnswer={onAnswer} />
+            <MomentsContext.Provider value={moments}>
+              <RecordingChat recordingId={recording.id} messages={messages} onAsk={() => setThinking(true)} onAnswer={onAnswer} />
+            </MomentsContext.Provider>
           </Suspense>
         }
       />

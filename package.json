@@ -13,6 +13,7 @@
     "test:db": "supabase test db tests/database",
     "eval:planner": "vitest run --config tests/planner-eval/vitest.config.ts",
     "eval:routing": "vitest run --config tests/routing-eval/vitest.config.ts",
+    "eval:times": "vitest run --config tests/times-eval/vitest.config.ts",
     "e2e": "playwright test --config tests/playwright.config.ts",
     "e2e:loading": "playwright test --config tests/playwright.loading.config.ts",
     "e2e:baseline": "playwright test --config tests/playwright.config.ts --update-snapshots=all",

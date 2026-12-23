@@ -139,7 +139,8 @@ export async function findFolderId(folderId: string): Promise<string | null> {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export interface RecordingDetail {
-  recording: { id: string; title: string; createdAt: string; duration: string; language: string };
+  /** `seconds` is the length that `duration` shows; 0 until the recording is saved. */
+  recording: { id: string; title: string; createdAt: string; duration: string; seconds: number; language: string };
   /** Still being read when the page is sent, like the rest; no promise here rejects. */
   transcript: Promise<TranscriptParagraph[]>;
   /** Marked moments in seconds into the recording, earliest first; none when they can't be read. */
@@ -221,6 +222,7 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
       title: rec.title,
       createdAt: rec.created_at,
       duration: formatDuration(rec.duration ?? 0),
+      seconds: rec.duration ?? 0,
       language: languageBadge(rec.language),
     },
     transcript,
@@ -253,6 +255,8 @@ export async function loadTranscript(supabase: Supabase, recordingId: string, us
 export interface AiContext {
   /** The transcript with inappropriate words removed ("" when nothing is left). */
   transcript: string;
+  /** The same with each paragraph's time before it, or null when no such copy is stored. */
+  timedTranscript: string | null;
   /** The cached summary, if one was generated. */
   summary: string | null;
   /** The stored conversation. */
@@ -283,12 +287,13 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
   if (cache.error) throw new Error(`Failed to load the AI cache: ${cache.error.message}`);
   if (messages === null) throw new Error("Failed to load the AI conversation");
 
-  if (cache.data?.timed_transcript != null) {
-    return { transcript: withoutTimes(cache.data.timed_transcript), summary: cache.data.summary, messages };
+  const timedTranscript = cache.data?.timed_transcript;
+  if (timedTranscript != null) {
+    return { transcript: withoutTimes(timedTranscript), timedTranscript, summary: cache.data!.summary, messages };
   }
 
   const filtered = await filterChunks(supabase, recordingId);
-  return { transcript: filtered ?? NO_TRANSCRIPT, summary: null, messages };
+  return { transcript: filtered ?? NO_TRANSCRIPT, timedTranscript: null, summary: null, messages };
 }
 
 /** A page of the caller's chats, most recently used first, starting after the first `offset`. */

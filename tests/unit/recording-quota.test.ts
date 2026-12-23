@@ -95,6 +95,35 @@ describe("POST /api/ai/chat limits", () => {
   });
 });
 
+describe("POST /api/ai/chat times", () => {
+  const sent = () => JSON.parse(model.mock.calls[0][1]?.body as string).transcript;
+  const context = { transcript: "atp is energy", timedTranscript: "[0:00] atp is [0:31] energy", summary: null, messages: [] };
+
+  it("sends a question the times", async () => {
+    getAiContext.mockResolvedValue(context);
+    await (await ask()).text();
+    expect(sent()).toBe(context.timedTranscript);
+  });
+
+  it("makes a summary from the text without them", async () => {
+    getAiContext.mockResolvedValue(context);
+    await (await summarize()).text();
+    expect(sent()).toBe(context.transcript);
+  });
+
+  it("sends the plain text when there is no other", async () => {
+    getAiContext.mockResolvedValue({ ...context, timedTranscript: null });
+    await (await ask()).text();
+    expect(sent()).toBe(context.transcript);
+  });
+
+  it("doesn't take times alone for a transcript", async () => {
+    getAiContext.mockResolvedValue({ ...context, transcript: "", timedTranscript: "[0:00] " });
+    expect(await (await ask()).text()).toMatch(/Content removed/);
+    expect(model).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/ai/chat saving", () => {
   const earlier = [
     { role: "user", message: "What is a cell?" },

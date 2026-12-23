@@ -25,6 +25,12 @@ export function transcriptParagraphs(chunks: { transcript: string | null; start_
   return paragraphs;
 }
 
+/** The index of the paragraph being spoken at a time: the last one begun by then, or the first. -1 when there are none. */
+export function paragraphAt(paragraphs: TranscriptParagraph[], atSeconds: number): number {
+  const after = paragraphs.findIndex((paragraph) => paragraph.startTime > atSeconds);
+  return after === -1 ? paragraphs.length - 1 : Math.max(after - 1, 0);
+}
+
 /**
  * The marked moments of each paragraph: those from its start up to the next
  * one's, with earlier ones going to the first. Marks must be in order.

@@ -73,7 +73,8 @@ export async function POST(request: Request) {
   const result = await askWorker({
     userId,
     recordingId,
-    transcript: context.transcript,
+    // A summary is stored and shown without times, so it is made without them.
+    transcript: action === "summarize" ? context.transcript : (context.timedTranscript ?? context.transcript),
     history: action === "summarize" ? [] : context.messages,
     message,
   });

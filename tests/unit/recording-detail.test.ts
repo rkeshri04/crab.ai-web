@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const getCurrentUser = vi.fn();
 const loadChunks = vi.fn();
 const loadMarks = vi.fn();
+const filterChunks = vi.fn();
 const conversation = vi.fn();
 const recording = vi.fn();
 const cache = vi.fn();
@@ -23,7 +24,7 @@ const from = vi.fn((table: string) => query(table === "recordings" ? recording :
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from }) }));
-vi.mock("@/server/chunks", () => ({ loadChunks, loadMarks, filterChunks: vi.fn() }));
+vi.mock("@/server/chunks", () => ({ loadChunks, loadMarks, filterChunks }));
 vi.mock("next/server", async (original) => ({ ...(await original()), after: vi.fn() }));
 const { getAiContext, getRecordingDetail } = await import("@/server/queries");
 const { getTranscript, reloadConversation } = await import("@/server/actions/recordings");
@@ -102,8 +103,19 @@ describe("getRecordingDetail", () => {
 });
 
 describe("getAiContext", () => {
-  it("gives the transcript and the conversation", async () => {
-    expect(await getAiContext("rec")).toEqual({ transcript: "cells divide", summary: null, messages: MESSAGES });
+  it("gives the transcript, with and without times, and the conversation", async () => {
+    expect(await getAiContext("rec")).toEqual({
+      transcript: "cells divide",
+      timedTranscript: "[0:00] cells [0:31] divide",
+      summary: null,
+      messages: MESSAGES,
+    });
+  });
+
+  it("has no times for a recording without a stored transcript", async () => {
+    cache.mockResolvedValue({ data: null, error: null });
+    filterChunks.mockResolvedValue("cells divide");
+    expect(await getAiContext("rec")).toMatchObject({ transcript: "cells divide", timedTranscript: null });
   });
 
   it("fails rather than pass off an unread conversation as an empty one", async () => {

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { formatDuration } from "@/lib/dashboard";
 import { adminClient } from "./recording";
 
 /** Arranging and operating folders and recordings, for the specs that change them. */
@@ -37,7 +38,7 @@ export async function arrange(anchorId: string, anchorTable: "folders" | "record
       const { data } = await admin.from("folders").insert({ user_id, parent_id, name }).select("id").single().throwOnError();
       return data!.id;
     },
-    async recording(title: string, folder_id: string | null, values: { status?: string; updated_at?: string } = {}) {
+    async recording(title: string, folder_id: string | null, values: { status?: string; updated_at?: string; duration?: number } = {}) {
       const { data } = await admin
         .from("recordings")
         .insert({ user_id, folder_id, title, language: "en", status: "ready", duration: 60, ...values })
@@ -49,6 +50,18 @@ export async function arrange(anchorId: string, anchorTable: "folders" | "record
     /** Gives a recording a transcript. */
     async transcript(recordingId: string, text: string) {
       await admin.from("chunks").insert({ recording_id: recordingId, chunk_index: 0, transcript: text, start_time: 0, end_time: 30 }).throwOnError();
+    },
+    /** Gives a recording one paragraph for each start time, and the timed copy of them that the AI reads. */
+    async paragraphs(recordingId: string, spoken: [startTime: number, text: string][]) {
+      const chunks = spoken.map(([start_time, transcript], chunk_index) => ({ chunk_index, transcript, start_time, end_time: start_time + 5 }));
+      await admin.from("chunks").insert(chunks.map((chunk) => ({ recording_id: recordingId, ...chunk }))).throwOnError();
+      const timed_transcript = spoken.map(([startTime, text]) => `[${formatDuration(startTime)}] ${text}`).join(" ");
+      await admin.from("recording_ai").upsert({ recording_id: recordingId, timed_transcript }).throwOnError();
+    },
+    /** Gives a recording a saved conversation, starting with a question. */
+    async conversation(recordingId: string, messages: string[]) {
+      const saved = messages.map((message, i) => ({ role: i % 2 ? "assistant" : "user", message }));
+      await admin.from("ai_conversations").insert({ recording_id: recordingId, user_id, messages: saved }).throwOnError();
     },
     /** A saved chat holding `messages`, in order, starting with a question. */
     async chat(title: string, messages: string[] = []) {

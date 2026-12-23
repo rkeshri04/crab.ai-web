@@ -5,7 +5,12 @@ import type { Route } from "next";
 /** A folder's page; null is the top level, which is the dashboard at "/". */
 export const folderHref = (folderId: string | null) => (folderId === null ? "/" : `/f/${encodeURIComponent(folderId)}`) as Route;
 
-export const recordingHref = (recordingId: string) => `/r/${encodeURIComponent(recordingId)}` as Route;
+/** A recording's page, going to a moment of it if one is given. */
+export const recordingHref = (recordingId: string, atSeconds?: number) =>
+  `/r/${encodeURIComponent(recordingId)}${atSeconds === undefined ? "" : `?t=${atSeconds}`}` as Route;
+
+/** The moment in a recording's "?t=", in seconds, or null if there is none or it isn't a time. */
+export const momentFromParam = (t: string | string[] | undefined) => (typeof t === "string" && /^\d{1,5}$/.test(t) ? Number(t) : null);
 
 export const PLANNER_HREF = "/planner" as Route;
 

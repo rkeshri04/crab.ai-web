@@ -28,6 +28,9 @@
  * It never streams. An embed holds at most MAX_EMBED_TEXTS texts, each of at most
  * MAX_EMBED_TEXT_CHARS characters; a vector has EMBED_DIMENSIONS numbers.
  *
+ * A transcript whose paragraphs start with their times ("[12:34] ...") gets answers that
+ * cite them the same way; one without times is answered without.
+ *
  * recordingId becomes the x-session-affinity header, so follow-up questions about the
  * same recording land on the same model instance and reuse its cached prompt prefix
  * (cheaper and faster time to first token). The transcript goes first in the prompt
@@ -240,6 +243,16 @@ function parseEmbed({ embed }) {
   return { embed: texts };
 }
 
+/** A paragraph's time at the start of the transcript. The word filter can leave it without its minutes or seconds. */
+const STARTS_WITH_TIME = /^\s*\[\d*:\d*\]/;
+
+const TIME_RULES = `
+
+Each paragraph of the transcript starts with the time it was said, in minutes and seconds, like [12:34].
+- When a statement in your answer comes from one part of the lecture, end it with the time of the paragraph it comes from, in square brackets and copied exactly from the transcript, like [12:34]. For several paragraphs, give each time its own brackets, like [12:34][15:02].
+- Leave the time out when you are unsure of it, or when the statement covers the whole lecture. Never work out or guess a time.
+- Don't repeat the times when you quote or clean up the text.`;
+
 function recordingPrompt(transcript) {
   const shown = transcript.slice(0, MAX_TRANSCRIPT_CHARS);
   const cutNote =
@@ -247,7 +260,7 @@ function recordingPrompt(transcript) {
       ? `\n\n[Note: this transcript is very long. Only the first ${shown.length} of ${transcript.length} characters are shown, so the end is missing. Say so if the answer depends on it.]`
       : "";
 
-  return `You are Crab.ai, an AI assistant for lecture recordings. Use the provided transcript to answer user questions, summarize, extract action items, or clean up the text. If you don't know, say so. Be concise and helpful. When asked to summarize or generate notes, make sure to include key thematic sections, capturing all the specific data points, names, and other information.
+  return `You are Crab.ai, an AI assistant for lecture recordings. Use the provided transcript to answer user questions, summarize, extract action items, or clean up the text. If you don't know, say so. Be concise and helpful. When asked to summarize or generate notes, make sure to include key thematic sections, capturing all the specific data points, names, and other information.${STARTS_WITH_TIME.test(transcript) ? TIME_RULES : ""}
 
 Transcript:
 ${shown ? shown + cutNote : "No transcript provided."}`;

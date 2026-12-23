@@ -12,24 +12,26 @@ interface TranscriptParagraphViewProps {
   paragraph: TranscriptParagraph;
   /** The marked moments in it, in seconds into the recording. */
   marks?: number[];
+  /** Whether it can be gone to, and so take the focus. */
+  focusable?: boolean;
   /** Outlined, as the one just gone to. */
   chosen?: boolean;
   onBlur?: () => void;
 }
 
 /** One paragraph of a transcript, under the time it was spoken. */
-export function TranscriptParagraphView({ ref, paragraph: { startTime, text }, marks = [], chosen, onBlur }: TranscriptParagraphViewProps) {
+export function TranscriptParagraphView({ ref, paragraph: { startTime, text }, marks = [], focusable, chosen, onBlur }: TranscriptParagraphViewProps) {
   const id = useId();
   const marked = marks.length > 0;
 
   return (
     <div
       ref={ref}
-      // Focusable only to be jumped to from the marks above the transcript.
-      {...(marked && { tabIndex: -1, role: "group", "aria-labelledby": `${id}-time ${id}-marks` })}
+      {...(focusable && { tabIndex: -1, role: "group", "aria-labelledby": marked ? `${id}-time ${id}-marks` : `${id}-time` })}
       onBlur={onBlur}
       className={cn(
-        marked && "flex scroll-mt-3 flex-wrap items-center gap-x-3 rounded-md",
+        focusable && "scroll-mt-3 rounded-md",
+        marked && "flex flex-wrap items-center gap-x-3",
         chosen && "outline outline-2 outline-offset-4 outline-ring",
       )}
     >

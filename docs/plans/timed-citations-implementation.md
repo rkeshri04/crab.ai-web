@@ -1,8 +1,8 @@
 # Plan: answers that point to the moment
 
-Status: **phases 1 and 2 done** (the phase 2 migration,
-`20261223000000_timed_transcript.sql`, is not pushed yet), phases 3 to 5 not
-started. Their decisions are proposals until agreed. Phases 1 and 3 need no
+Status: **phases 1 and 2 done**, **phase 3 done** (not deployed yet; its
+evaluation passes, once places the questions had missed were added), phases 4 and 5
+not started. Their decisions are proposals until agreed. Phases 1 and 3 need no
 migration; phase 2 adds one. Phases 3, 4 and 5 change the AI worker.
 
 Goals:

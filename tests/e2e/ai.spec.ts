@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { failAi, login, stubAi } from "./support/app";
+import { arrange, main } from "./support/arrange";
 import { ids, transcripts } from "./support/data";
 import { openAssistant } from "./support/layout";
 
@@ -58,6 +59,36 @@ test("AI assistant: quick actions, free text, markdown replies, history persists
   // (Scoped to <main>: right after a reload React briefly keeps a hidden streamed copy.)
   await expect(page.getByRole("main").getByText("What produces ATP?")).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { name: "Summary" })).toHaveCount(2); // both stubbed replies
+});
+
+test("AI assistant: an answer's time goes to that moment beside it, and only questions send times", async ({ page }) => {
+  const data = await arrange(ids.nina.folder);
+  const id = await data.recording(data.named("Timed lecture"), ids.nina.folder, { duration: 300 });
+  const filler = "The membrane lets some things through. ".repeat(40).trim();
+  await data.paragraphs(id, [[0, filler], [60, filler], [120, "Osmosis moves water."], [180, filler]]);
+  const requests = await stubAi("Water moves by osmosis [2:00].");
+  await login(page, "nina");
+  await page.goto(`/r/${id}`);
+  await openAssistant(page);
+
+  await main(page).getByRole("textbox", { name: "Ask about this transcript" }).fill("How does water move?");
+  await page.keyboard.press("Enter");
+  const time = main(page).getByRole("button", { name: "Go to 2:00", exact: true });
+  await expect(page.getByText("AI is thinking...")).toHaveCount(0);
+  const paragraph = main(page).getByRole("group", { name: "2:00", exact: true });
+  await expect(paragraph).not.toBeInViewport();
+  await time.click();
+  await expect(paragraph).toBeFocused();
+  await expect(paragraph).toBeInViewport();
+  await expect(paragraph).toHaveCSS("outline-style", "solid");
+  await expect(time).toBeVisible(); // the panel stays open
+
+  await main(page).getByRole("button", { name: "Summarize" }).click();
+  await expect.poll(async () => (await requests()).length).toBe(2);
+  const [question, summary] = await requests();
+  expect(question.transcript).toContain("[2:00] Osmosis moves water. [3:00]");
+  expect(summary.transcript).toContain("Osmosis moves water.");
+  expect(summary.transcript).not.toMatch(/\[\d+:\d+\]/);
 });
 
 test("AI assistant: Send shows only once something is typed, and Shift+Enter adds a line", async ({ page }) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createChunkSync, MAX_BATCH_CHARS, MAX_BATCH_CHUNKS, toBatches, type ChunkStore } from "@/lib/recording/chunkSync";
 import { createTranscriptBuffer } from "@/lib/recording/transcriptBuffer";
-import { joinTranscript, marksByParagraph, transcriptParagraphs, withoutTimes } from "@/lib/transcript";
+import { joinTranscript, marksByParagraph, paragraphAt, transcriptParagraphs, withoutTimes } from "@/lib/transcript";
 import type { FinalChunk } from "@/lib/validation";
 
 const chunk = (index: number, transcript = `t${index}`): FinalChunk => ({ chunk_index: index, transcript, start_time: index, end_time: index + 1 });
@@ -110,6 +110,22 @@ describe("createChunkSync", () => {
     await Promise.all([first, second]);
     expect(sent).toEqual([[0], [1]]);
   });
+});
+
+describe("paragraphAt", () => {
+  const paragraphs = [3, 40, 75].map((startTime) => ({ startTime, text: "x" }));
+
+  it.each([
+    [0, 0],
+    [3, 0],
+    [39, 0],
+    [40, 1],
+    [74, 1],
+    [75, 2],
+    [9_999, 2],
+  ])("finds what was being said at %i s", (atSeconds, index) => expect(paragraphAt(paragraphs, atSeconds)).toBe(index));
+
+  it("finds nothing in an empty transcript", () => expect(paragraphAt([], 5)).toBe(-1));
 });
 
 describe("marksByParagraph", () => {

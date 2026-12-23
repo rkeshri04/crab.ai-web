@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, isDashboardPath, plannerItemHref, recordingHref, recordingIdFromPath } from "@/lib/routes";
+import { chatHref, chatIdFromPath, folderHref, folderIdFromPath, isDashboardPath, momentFromParam, plannerItemHref, recordingHref, recordingIdFromPath } from "@/lib/routes";
 
 const id = "a1000000-0000-4000-8000-000000000001";
 
@@ -12,6 +12,14 @@ describe("routes", () => {
     expect(folderHref(id)).toBe(`/f/${id}`);
     expect(folderHref(null)).toBe("/");
     expect(recordingHref(id)).toBe(`/r/${id}`);
+  });
+
+  it("links to a moment of a recording and reads it back", () => {
+    expect(recordingHref(id, 754)).toBe(`/r/${id}?t=754`);
+    expect(recordingHref(id, 0)).toBe(`/r/${id}?t=0`);
+    expect(momentFromParam("754")).toBe(754);
+    expect(momentFromParam("0")).toBe(0);
+    for (const t of [undefined, "", "-5", "1.5", "12:34", "1e3", " 5", "999999", ["5", "6"]]) expect(momentFromParam(t)).toBeNull();
   });
 
   it("reads the id back from a path", () => {

@@ -1,8 +1,10 @@
+import { formatDuration } from "@/lib/dashboard";
 import type { ChatAnswerContext } from "@/lib/validation";
 
 /**
- * The numbers an answer cites its lectures by. They become the names of the
- * recordings stored with the answer, never an address or a name the model wrote.
+ * What an answer cites. Across recordings that is lectures by number, which
+ * become the names of the recordings stored with the answer, never an address or
+ * a name the model wrote. In a recording's own chat it is times of the lecture.
  */
 
 export interface Citation {
@@ -33,8 +35,14 @@ interface Node {
   data?: { hName: string; hProperties: Record<string, string>; hChildren: { type: "text"; value: string }[] };
 }
 
+/** Splits a text at what it cites; without a citation it comes back as one text node. */
+type Reader = (text: string) => Node[];
+
 /** "[2]", or several at once: "[1, 3]". */
 const CITED = /\[\s*\d{1,3}(?:\s*,\s*\d{1,3})*\s*\]/g;
+
+/** "[12:34]", or several at once: "[0:31, 75:10]". Written as formatDuration() does, so minutes go past 59. */
+export const TIMED = /\[\s*\d{1,4}:[0-5]\d(?:\s*,\s*\d{1,4}:[0-5]\d)*\s*\]/g;
 
 // A <cite> element, which markdown can't otherwise produce: raw HTML is skipped.
 const citationNode = ({ recordingId, title }: Citation): Node => ({
@@ -46,24 +54,36 @@ const citationNode = ({ recordingId, title }: Citation): Node => ({
   },
 });
 
-function citeText(text: string, citations: Citations): Node[] {
-  const nodes: Node[] = [];
-  let done = 0;
-  const plain = (value: string) => value && nodes.push({ type: "text", value });
+// A <time> element, which markdown can't otherwise produce either.
+const timeNode = (atSeconds: number): Node => ({
+  type: "time",
+  data: {
+    hName: "time",
+    hProperties: { dataSeconds: String(atSeconds) },
+    hChildren: [{ type: "text", value: formatDuration(atSeconds) }],
+  },
+});
 
-  for (const match of text.matchAll(CITED)) {
-    const refs = match[0].match(/\d+/g)!.map(Number);
-    if (!refs.some((ref) => citations.has(ref))) continue;
-    plain(text.slice(done, match.index));
-    for (const ref of refs) {
-      const citation = citations.get(ref);
-      if (citation) nodes.push(citationNode(citation));
-      else plain(`[${ref}]`);
+/** Reads the brackets that `pattern` finds. `nodeOf` gives what one entry in them stands for, or null to leave it as text. */
+function reader(pattern: RegExp, nodeOf: (entry: string) => Node | null): Reader {
+  return (text) => {
+    const nodes: Node[] = [];
+    let done = 0;
+    const plain = (value: string) => value && nodes.push({ type: "text", value });
+
+    for (const match of text.matchAll(pattern)) {
+      const entries = match[0].match(/[\d:]+/g)!.map((entry) => ({ entry, node: nodeOf(entry) }));
+      if (entries.every(({ node }) => !node)) continue;
+      plain(text.slice(done, match.index));
+      for (const { entry, node } of entries) {
+        if (node) nodes.push(node);
+        else plain(`[${entry}]`);
+      }
+      done = match.index + match[0].length;
     }
-    done = match.index + match[0].length;
-  }
-  plain(text.slice(done));
-  return nodes;
+    plain(text.slice(done));
+    return nodes;
+  };
 }
 
 const isCitation = (node: Node | undefined) => node?.type === "citation";
@@ -86,18 +106,17 @@ function joinCitations(nodes: Node[]): Node[] {
   return joined;
 }
 
-function cite(node: Node, citations: Citations) {
+function cite(node: Node, read: Reader) {
   if (!node.children) return;
   const children = node.children.flatMap((child) => {
-    if (child.type === "text") return citeText(child.value ?? "", citations);
-    // "[1]" with an address defined for it elsewhere in the answer is still our number.
+    if (child.type === "text") return read(child.value ?? "");
+    // "[1]" with an address defined for it elsewhere in the answer is still our citation.
     if (child.type === "linkReference" && child.referenceType === "shortcut") {
-      const ref = Number(child.identifier);
-      const citation = citations.get(ref);
-      if (citation) return [citationNode(citation)];
+      const cited = read(`[${child.identifier}]`);
+      if (cited.some((part) => part.type !== "text")) return cited;
     }
     // A link can't hold another.
-    if (child.type !== "link" && child.type !== "linkReference") cite(child, citations);
+    if (child.type !== "link" && child.type !== "linkReference") cite(child, read);
     return [child];
   });
   node.children = joinCitations(children);
@@ -114,8 +133,22 @@ function identify(node: Node, idPrefix: string, count = 0): number {
 
 /** A remark plugin that turns the cited numbers in an answer's text into names. Code is left alone. */
 export function remarkCitations(citations: Citations, idPrefix: string) {
+  const read = reader(CITED, (entry) => {
+    const citation = citations.get(Number(entry));
+    return citation ? citationNode(citation) : null;
+  });
   return (tree: Node) => {
-    cite(tree, citations);
+    cite(tree, read);
     identify(tree, idPrefix);
   };
+}
+
+/** A remark plugin that turns the times in an answer's text into <time> elements, up to the end of the recording. Code is left alone. */
+export function remarkTimes(endSeconds: number) {
+  const read = reader(TIMED, (entry) => {
+    const [minutes, seconds] = entry.split(":").map(Number);
+    const atSeconds = minutes * 60 + seconds;
+    return atSeconds <= endSeconds ? timeNode(atSeconds) : null;
+  });
+  return (tree: Node) => cite(tree, read);
 }
