@@ -247,6 +247,12 @@ describe("POST /api/chat", () => {
 
     const finishedContext = () => finished()[0]?.p_context;
 
+    it("asks for the lectures with their times", async () => {
+      await (await ask()).text();
+      const { p_requests } = rpc.mock.calls.find(([name]) => name === "get_chat_texts")![1];
+      expect(p_requests).toEqual([{ id: OLD, head: expect.any(Number), tail: expect.any(Number), timed: true }]);
+    });
+
     it("sends the lecture nearest the question whole, instead of the newest", async () => {
       await (await ask()).text();
       expect(read()).toEqual([OLD]);

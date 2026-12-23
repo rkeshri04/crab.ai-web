@@ -26,14 +26,25 @@ const components: Components = {
     );
   },
   // Only remarkCitations() makes these, from the recordings stored with the answer.
-  cite: ({ id, node, children }) => <Citation id={id!} recordingId={String(node!.properties.dataRecording)} title={String(children)} />,
+  cite: ({ id, node, children }) => {
+    const { dataRecording, dataSeconds, dataContinued } = node!.properties;
+    return (
+      <Citation
+        id={id!}
+        recordingId={String(dataRecording)}
+        title={String(children)}
+        atSeconds={dataSeconds === undefined ? undefined : Number(dataSeconds)}
+        continued={dataContinued !== undefined}
+      />
+    );
+  },
   // Only remarkTimes() makes these.
   time: ({ node }) => <TimeLink atSeconds={Number(node!.properties.dataSeconds)} />,
 };
 
 interface AiMarkdownProps {
   children: string;
-  /** The lectures its numbers stand for. */
+  /** The lectures its numbers stand for. Not given where answers don't cite any by number. */
   citations?: Citations;
   /** What the ids of its citations start with; needed when a page has several answers. */
   citationIds?: string;
@@ -43,7 +54,7 @@ interface AiMarkdownProps {
 export function AiMarkdown({ children, citations, citationIds = "citation" }: AiMarkdownProps) {
   const moments = useMoments();
   const plugins: Options["remarkPlugins"] = [];
-  if (citations?.size) plugins.push([remarkCitations, citations, citationIds]);
+  if (citations) plugins.push([remarkCitations, citations, citationIds]);
   if (moments) plugins.push([remarkTimes, moments.endSeconds]);
 
   return (

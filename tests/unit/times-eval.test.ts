@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { withoutTimes } from "@/lib/transcript";
 import { placesOf, spokenEvenly, timedText, type Question } from "../times-eval/cases";
-import { buildReport, judge, scoreAnswers, summaryLines, type Score } from "../times-eval/score";
+import { sourcesFor, type AcrossQuestion } from "../times-eval/across";
+import { buildReport, judge, resultLine, scoreAcross, scoreAnswers, summaryLines, type Score } from "../times-eval/score";
 
 vi.mock("server-only", () => ({}));
-const { asker, localWorker } = await import("../times-eval/model");
+const { acrossAsker, asker, localWorker } = await import("../times-eval/model");
 
 const paragraphs = ["Welcome to biology.", "Salk used formal", "dehyde to kill it.", "It was a success.", "Goodbye."].map((text, i) => ({
   startTime: i * 30,
@@ -75,12 +76,68 @@ describe("scoring", () => {
     expect([run(worse, 1), run(worse, 2)]).toEqual([true, false]);
   });
 
+  it("says how each question went, and why it failed", () => {
+    const line = (timed: string | null) => resultLine(scoreAnswers(question, lecture, { timed, plain: "" }));
+    expect(line("Formaldehyde [1:30]")).toBe("PASS How?");
+    expect(line("Formaldehyde [1:30][0:00]")).toBe("FAIL How? (1 of 2 times wrong: 0:00)");
+    expect(line("Heat")).toBe("FAIL How? (answer not found; cites no time)");
+  });
+
   it("reports what to look at first", () => {
     const good = scoreAnswers(question, lecture, { timed: "Formaldehyde [1:30]", plain: "Formaldehyde" });
     const none = scoreAnswers({ ...question, question: "Why?" }, lecture, { timed: null, plain: null });
     const report = buildReport(summaryLines(judge([good, none]), 2), [good, none]);
     expect(report).toContain("Verdict: FAIL");
     expect(report.indexOf("Check: Why?")).toBeLessThan(report.indexOf("## How?"));
+  });
+});
+
+describe("questions across lectures", () => {
+  // Paragraphs of about 30 seconds: a minute holds two.
+  const spoken = (name: string, remark: string) => ({
+    name,
+    title: name,
+    folder: [],
+    date: "2026-10-01",
+    language: "en" as const,
+    minutes: 5,
+    transcript: `${"some other words here ".repeat(40)}${remark} ${"and more words after ".repeat(40)}`,
+    summary: null,
+  });
+  const library = ["bio-1", "bio-2", "bio-3", "bio-4", "bio-5", "bio-6"].map((name) => spoken(name, name === "bio-5" ? "formaldehyde" : "nothing"));
+  const across: AcrossQuestion = { question: "How?", places: [{ lecture: "bio-5", match: ["formaldehyde"] }], answer: ["formaldehyde"] };
+  const { sources, lectures } = sourcesFor(across, library);
+  const refOf = (name: string) => [...lectures].find(([, l]) => l.name === name)![0];
+
+  it("are sent with the lectures next to theirs, timed as the app sends them", () => {
+    expect([...lectures.values()].map((l) => l.name).sort()).toEqual(["bio-1", "bio-2", "bio-5", "bio-6"]);
+    expect(sources).toHaveLength(4);
+    for (const { text } of sources) expect(text).toMatch(/^\[0:00\] .*\[2:\d\d\] /s);
+  });
+
+  it("take a time for right only in the lecture that says it", () => {
+    const [time] = /\d+:\d+$/.exec(scoreAcross(across, lectures, { timed: "", plain: "" }).places)!;
+    const [right, wrong] = [refOf("bio-5"), refOf("bio-6")];
+    const score = scoreAcross(across, lectures, { timed: `Formaldehyde [${right} @ ${time}][${wrong} @ ${time}] [${right} @ 0:00] [9 @ ${time}] [${right}]`, plain: `Formaldehyde [${right}]` });
+    expect(score.times.map((t) => [t.time, t.right])).toEqual([
+      [`bio-5 ${time}`, true],
+      [`bio-6 ${time}`, false],
+      ["bio-5 0:00", false],
+      [`source 9 ${time}`, false],
+    ]);
+    expect([score.timedAnswered, score.plainAnswered]).toEqual([true, true]);
+  });
+
+  it("are asked through the chat's own prompt", async () => {
+    vi.stubEnv("CRAB_AI_WORKER_URL", "http://localhost/");
+    vi.stubEnv("CRAB_AI_WORKER_SECRET", "s".repeat(40));
+    const model = vi.fn<typeof fetch>(async () => new Response('data: {"response":"Heat [1 @ 0:31]"}\n\ndata: [DONE]\n\n'));
+    const ask = acrossAsker({ fetchImpl: localWorker({ accountId: "acc", apiToken: "tok", fetchImpl: model }) });
+    expect(await ask(sources, "Lectures covered: 4.", "Why?")).toBe("Heat [1 @ 0:31]");
+    const prompt = JSON.parse(model.mock.calls[0][1]!.body as string).messages[0].content;
+    expect(prompt).toContain("[2 @ 12:34]");
+    expect(prompt).toContain("<<<PLANNER>>>");
+    vi.unstubAllEnvs();
   });
 });
 

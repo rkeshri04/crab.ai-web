@@ -100,21 +100,21 @@ describe("the database's rules, copied", () => {
   it("lists the newest first, ties by name, counting characters as Postgres does", () => {
     const sources = chatSources([lecture("b", "𠀋𠀋", { date: day(1) }), lecture("a", "x", { date: day(1) }), lecture("c", "x", { date: day(2) })]);
     expect(sources.recordings.map((r) => r.id)).toEqual(["c", "a", "b"]);
-    expect(sources.recordings[2].chars).toBe(2);
+    expect(sources.recordings[2].chars).toBe("[0:00] ".length + 2);
   });
 
   it("sends a short transcript whole, cuts a long one at both ends, and skips a missing summary", () => {
     const library = [lecture("short", "abc"), lecture("long", "0123456789")];
     expect(
       chatTexts(library, [
-        { id: "short", head: 2, tail: 1 },
-        { id: "long", head: 3, tail: 0 },
+        { id: "short", head: 5, tail: 5, timed: true },
+        { id: "long", head: 10, tail: 0, timed: true },
         { id: "long", summary: true },
-        { id: "gone", head: 1, tail: 1 },
+        { id: "gone", head: 1, tail: 1, timed: true },
       ]),
     ).toEqual([
-      { id: "short", head: "abc", tail: "", cut: false },
-      { id: "long", head: "012", tail: "", cut: true },
+      { id: "short", head: "[0:00] abc", tail: "", cut: false },
+      { id: "long", head: "[0:00] 012", tail: "", cut: true },
     ]);
   });
 });

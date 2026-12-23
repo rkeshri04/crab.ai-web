@@ -32,6 +32,31 @@ async function citedChat({ name = "Cells", before = "" } = {}) {
   return { data, cells, trade, path: `/c/${chat}` };
 }
 
+/**
+ * A saved chat of chet's about one lecture of ten minutes, whose question mentions it.
+ * Its answer cites the lecture as `[1]`. Each paragraph says when it starts.
+ */
+async function timedChat(answer: string) {
+  const data = await arrange(ids.chet.recording, "recordings");
+  const admin = adminClient();
+  const title = data.named("Osmosis and how water moves");
+  const id = await data.recording(title, null, { duration: 600 });
+  const spoken = Array.from({ length: 15 }, (_, i): [number, string] => [i * 40, `Said at second ${i * 40}. ${"Water moves on. ".repeat(12)}`]);
+  await data.paragraphs(id, spoken);
+  const chat = await data.chat(data.named("Timed"), ["How does water move?", answer]);
+  const context = { used: 1, shortened: 0, leftOut: 0, sources: { "1": id } };
+  await admin.from("chat_messages").update({ context }).eq("chat_id", chat).eq("role", "assistant").throwOnError();
+  const mentions = [{ type: "recording", id, name: title }];
+  await admin.from("chat_messages").update({ mentions }).eq("chat_id", chat).eq("role", "user").throwOnError();
+  return { id, title, path: `/c/${chat}` };
+}
+
+/** The paragraph the box opened at. */
+const citedParagraph = (page: Page) => box(page).locator("[aria-current=true]");
+/** How far a paragraph is below the top of the box's text. */
+const belowTop = (page: Page) =>
+  citedParagraph(page).evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest("[role=region]")!.getBoundingClientRect().top));
+
 /** Makes the page's Server Actions fail, as without a connection, until the returned function is called. */
 async function breakActions(page: Page) {
   const pattern = /\/c\//;
@@ -243,6 +268,70 @@ test("an answer still being written doesn't close the box", async ({ page }) => 
   await expect(cited).toBeFocused();
 });
 
+test("a cited time opens the box at its moment, and the lecture there too", async ({ page }) => {
+  // 5:30 is within the paragraph that starts at 5:20.
+  const { id, title, path } = await timedChat("It moves [1 @ 5:30][1 @ 8:00], as a whole [1], never so [1 @ 10:01] or [7 @ 0:40].");
+  await login(page, "chet");
+  await page.goto(path);
+  await expect(conversation(page).getByText(`It moves ${title} · 5:30 8:00, as a whole ${title}, never so ${title} or [7].`)).toBeVisible();
+
+  // Copied, it reads as it does here.
+  const copied = await conversation(page).locator("p", { hasText: "It moves" }).evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    const text = getSelection()!.toString();
+    getSelection()!.removeAllRanges();
+    return text;
+  });
+  expect(copied).not.toContain("\n");
+
+  // A preview opens there as well, without moving the chat.
+  const chatTop = () => main(page).locator("[data-chat-scroll]").evaluate((el) => el.scrollTop);
+  const before = await chatTop();
+  await citation(page, `${title} · 5:30`).hover();
+  await expect(citedParagraph(page)).toContainText("Said at second 320.");
+  await expect(citedParagraph(page)).toBeInViewport();
+  expect(await belowTop(page)).toBe(12);
+  expect(await chatTop()).toBe(before);
+
+  // The other time of the same lecture, from the keyboard and already read.
+  await citation(page, `${title} · 8:00`).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page, title)).toBeFocused();
+  await expect(citedParagraph(page)).toContainText("Said at second 480.");
+  await expect(citedParagraph(page)).toBeInViewport();
+
+  await dialog(page, title).getByRole("link", { name: "Open lecture" }).click();
+  await expect(page).toHaveURL(`/r/${id}?t=480`);
+  const paragraph = main(page).getByRole("group", { name: "8:00", exact: true });
+  await expect(paragraph).toBeFocused();
+  await expect(paragraph).toBeInViewport();
+});
+
+test("a lecture cited without a time opens at its start", async ({ page }) => {
+  const { id, title, path } = await timedChat("It moves [1].");
+  await login(page, "chet");
+  await page.goto(path);
+  await citation(page, title).click();
+  await expect(dialog(page, title).getByText("Said at second 0.")).toBeInViewport();
+  await expect(citedParagraph(page)).toHaveCount(0);
+  await expect(dialog(page, title).getByRole("link", { name: "Open lecture" })).toHaveAttribute("href", `/r/${id}`);
+});
+
+test("a question sends the lecture's times, and the answer's lead to them", async ({ page }) => {
+  const { title, path } = await timedChat("It moves.");
+  const ai = await stubChatAi({ reply: "Water moves [1 @ 2:40]." });
+  await login(page, "chet");
+  await page.goto(path);
+  await composer(page).fill("When?");
+  await composer(page).press("Enter");
+
+  await citation(page, `${title} · 2:40`).click();
+  await expect(citedParagraph(page)).toContainText("Said at second 160.");
+  const sent = (await ai.requests()).flatMap((request) => request.sources).filter((source) => source.title === title);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].text).toContain("[2:40] Said at second 160.");
+});
+
 test("opening a menu from the keyboard closes the box, which would cover it", async ({ page }) => {
   const { cells, path } = await citedChat();
   await login(page, "chet");
@@ -277,5 +366,20 @@ test.describe("on a phone", () => {
 
     await main(page).getByRole("heading", { level: 1 }).tap();
     await expect(box(page)).toHaveCount(0);
+  });
+
+  test("a long name is cut short before its time", async ({ page }) => {
+    const { title, path } = await timedChat("It moves [1 @ 5:30].");
+    await login(page, "chet");
+    await page.goto(path);
+    const cited = citation(page, `${title} · 5:30`);
+    const [button, time] = [(await cited.boundingBox())!, (await cited.getByText("5:30", { exact: true }).boundingBox())!];
+    expect(await cited.locator("span").first().evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(time.x + time.width).toBeLessThanOrEqual(button.x + button.width);
+
+    await cited.tap();
+    await expect(citedParagraph(page)).toContainText("Said at second 320.");
+    await expect(citedParagraph(page)).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

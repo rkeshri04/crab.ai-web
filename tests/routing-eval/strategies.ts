@@ -8,6 +8,7 @@ import {
   type ChatTexts,
 } from "@/lib/chat/chat-context";
 import { PASSAGE_OVERLAP, PASSAGE_SIZE, cosineDistance, cutPassages, rankSources, routingOrder } from "@/lib/chat/chat-routing";
+import { spokenEvenly, timedText } from "../times-eval/cases";
 import type { Lecture, Question } from "./cases";
 import path from "node:path";
 import { cacheDir, deployedWorkerModel, workersAiModel, type RoutingModel } from "./model";
@@ -39,6 +40,15 @@ const MAX_END = 1_000_000 - 200;
 /** Postgres counts characters, not UTF-16 units, so text is cut by code points as it is. */
 const codePoints = (text: string) => Array.from(text);
 
+const timedTexts = new WeakMap<Lecture, string>();
+
+/** The transcript as the app stores it, with the times it would have if it had been spoken evenly. */
+function timedTranscript(lecture: Lecture): string {
+  let timed = timedTexts.get(lecture);
+  if (timed === undefined) timedTexts.set(lecture, (timed = timedText(spokenEvenly(lecture.transcript, lecture.minutes * 60))));
+  return timed;
+}
+
 /** What get_chat_sources() returns for the library: newest first, ties by id. */
 export function chatSources(library: readonly Lecture[]): ChatSources {
   const recordings = [...library]
@@ -50,13 +60,13 @@ export function chatSources(library: readonly Lecture[]): ChatSources {
       created_at: `${l.date}T12:00:00.000Z`,
       duration: Math.round(l.minutes * 60),
       language: l.language,
-      chars: codePoints(l.transcript).length,
+      chars: codePoints(timedTranscript(l)).length,
       summary_chars: l.summary ? codePoints(l.summary).length : 0,
     }));
   return { total: recordings.length, recordings: recordings.slice(0, MAX_LISTED) };
 }
 
-/** What get_chat_texts() returns: a transcript's two ends, whole when it is short enough, or the summary. */
+/** What get_chat_texts() returns: a timed transcript's two ends, whole when it is short enough, or the summary. */
 export function chatTexts(library: readonly Lecture[], requests: readonly ChatTextRequest[]): ChatTexts {
   const byName = new Map(library.map((l) => [l.name, l]));
   return requests.flatMap((request): ChatTexts => {
@@ -66,8 +76,9 @@ export function chatTexts(library: readonly Lecture[], requests: readonly ChatTe
 
     const head = Math.min(Math.max(request.head, 0), MAX_END);
     const tail = Math.min(Math.max(request.tail, 0), MAX_END);
-    const chars = codePoints(lecture.transcript);
-    if (chars.length <= head + tail) return [{ id: lecture.name, head: lecture.transcript, tail: "", cut: false }];
+    const transcript = timedTranscript(lecture);
+    const chars = codePoints(transcript);
+    if (chars.length <= head + tail) return [{ id: lecture.name, head: transcript, tail: "", cut: false }];
     return [{ id: lecture.name, head: chars.slice(0, head).join(""), tail: chars.slice(chars.length - tail).join(""), cut: true }];
   });
 }

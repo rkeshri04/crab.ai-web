@@ -37,10 +37,31 @@ them **before** the first run:
 Ask about something said in one part of the lecture, since every answer is
 expected to have a time.
 
+### Across lectures
+
+`tests/times-eval/cases/questions-across.json` has the questions of the chat across
+recordings. Each is asked with the lectures that hold its answer and the three next to
+them by name, which are often of the same course. A time is right only in a lecture
+that holds the answer, so list every one of them that could be sent:
+
+```json
+[
+  {
+    "question": "Why did the Olive Branch Petition fail?",
+    "places": [
+      { "lecture": "rev-10", "match": "Olive Branch Petition" },
+      { "lecture": "rev-11", "match": "Olive Branch Petition" }
+    ],
+    "answer": ["king", "George"]
+  }
+]
+```
+
 ## 2. Run
 
 It sends the lectures to Workers AI and uses your account's allocation: two calls
-for each question.
+for each question. `TIMES_EVAL_CHAT=across` asks the questions across lectures, which
+send about four times as much text; without it, those of a recording's chat are asked.
 
 With the worker's code in this project, before it is deployed. It needs a
 Cloudflare API token with the **Workers AI** permission; don't put it in a file in
@@ -56,11 +77,16 @@ when it is told to:
 
 ```bash
 TIMES_EVAL_TARGET=worker pnpm eval:times
+TIMES_EVAL_TARGET=worker TIMES_EVAL_CHAT=across pnpm eval:times
 ```
 
 ## 3. Read the result
 
-`cases/report.md` (`report-worker.md` for the deployed worker) has both answers to
+Each question shows PASS or FAIL, and why, as soon as it is answered. The verdict comes
+at the end and is judged over all of them, so a run can pass with some that failed.
+
+`cases/report.md` (`report-across.md` across lectures, and `-worker` after either for
+the deployed worker) has both answers to
 every question, those to look at first. A time counted as wrong can be right when
 the answer is also said, or adds something from, elsewhere in the lecture. Read the
 transcript there: if it does say so, add its words to `match`.

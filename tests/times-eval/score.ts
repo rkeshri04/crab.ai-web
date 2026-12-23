@@ -1,7 +1,9 @@
-import { TIMED } from "@/lib/chat/citations";
+import { CITED, readCited, TIMED } from "@/lib/chat/citations";
 import { formatDuration } from "@/lib/dashboard";
 import { normalizeForMatch } from "@/lib/planner/quote";
 import { paragraphAt } from "@/lib/transcript";
+import type { Lecture as LibraryLecture } from "../routing-eval/cases";
+import { spokenLecture, type AcrossQuestion } from "./across";
 import { placesOf, type Lecture, type Question } from "./cases";
 
 export const NEEDED = {
@@ -20,12 +22,18 @@ export interface Answers {
   plain: string | null;
 }
 
+interface CitedTime {
+  time: string;
+  right: boolean;
+  /** It is the time of a paragraph, as the prompt asks. One within a paragraph still leads there. */
+  copied: boolean;
+}
+
 export interface Score extends Answers {
-  question: Question;
-  /** Where the answer is, as the times of its paragraphs. */
-  places: string[];
-  /** `copied`: it is the time of a paragraph, as the prompt asks. One within a paragraph still leads there. */
-  times: { time: string; right: boolean; copied: boolean }[];
+  question: string;
+  /** Where the answer is: the lectures, and the times of their paragraphs. */
+  places: string;
+  times: CitedTime[];
   timedAnswered: boolean;
   plainAnswered: boolean;
 }
@@ -33,24 +41,56 @@ export interface Score extends Answers {
 const holds = (answer: string | null, words: readonly string[]) =>
   words.some((word) => normalizeForMatch(answer ?? "").includes(normalizeForMatch(word)));
 
-export function scoreAnswers(question: Question, { paragraphs, seconds }: Lecture, { timed, plain }: Answers): Score {
-  const places = placesOf(question.match, paragraphs);
+/** Whether a time is right in a lecture whose answer is in the paragraphs `places`. */
+function judgeTime(atSeconds: number, { paragraphs, seconds }: Lecture, places: readonly number[]) {
+  const paragraph = paragraphAt(paragraphs, atSeconds);
+  return {
+    copied: paragraphs[paragraph]?.startTime === atSeconds,
+    right: atSeconds <= seconds && places.some((place) => Math.abs(place - paragraph) <= 1),
+  };
+}
+
+const describePlaces = (lecture: string, { paragraphs }: Lecture, places: readonly number[]) =>
+  `${lecture} at ${places.map((place) => formatDuration(paragraphs[place].startTime)).join(", ")}`;
+
+export function scoreAnswers(question: Question, lecture: Lecture, { timed, plain }: Answers): Score {
+  const places = placesOf(question.match, lecture.paragraphs);
   const cited = [...(timed ?? "").matchAll(TIMED)].flatMap(([brackets]) => brackets.match(/\d+:\d+/g)!);
   const times = cited.map((time) => {
-    const [minutes, rest] = time.split(":").map(Number);
-    const atSeconds = minutes * 60 + rest;
-    const paragraph = paragraphAt(paragraphs, atSeconds);
-    const copied = paragraphs[paragraph]?.startTime === atSeconds;
-    return { time, copied, right: atSeconds <= seconds && places.some((place) => Math.abs(place - paragraph) <= 1) };
+    const [minutes, seconds] = time.split(":").map(Number);
+    return { time, ...judgeTime(minutes * 60 + seconds, lecture, places) };
   });
   return {
-    question,
+    question: question.question,
     timed,
     plain,
-    places: places.map((place) => formatDuration(paragraphs[place].startTime)),
+    places: describePlaces(question.lecture, lecture, places),
     times,
     timedAnswered: holds(timed?.replace(TIMED, "") ?? null, question.answer),
     plainAnswered: holds(plain, question.answer),
+  };
+}
+
+/** The same across lectures, where `lectures` are those sent, by number. A time is right only in a lecture that holds the answer. */
+export function scoreAcross(question: AcrossQuestion, lectures: ReadonlyMap<number, LibraryLecture>, { timed, plain }: Answers): Score {
+  const byName = new Map([...lectures.values()].map((lecture) => [lecture.name, spokenLecture(lecture)]));
+  const places = new Map(question.places.map(({ lecture, match }) => [lecture, placesOf(match, byName.get(lecture)!.paragraphs)]));
+  const cited = [...(timed ?? "").matchAll(CITED)].flatMap(([brackets]) => readCited(brackets));
+
+  const times = cited.flatMap(({ ref, atSeconds }): CitedTime[] => {
+    if (atSeconds === null) return [];
+    const name = lectures.get(ref)?.name;
+    const time = `${name ?? `source ${ref}`} ${formatDuration(atSeconds)}`;
+    return [name === undefined ? { time, right: false, copied: false } : { time, ...judgeTime(atSeconds, byName.get(name)!, places.get(name) ?? []) }];
+  });
+  return {
+    question: question.question,
+    timed,
+    plain,
+    places: [...places].map(([name, found]) => describePlaces(name, byName.get(name)!, found)).join("; "),
+    times,
+    timedAnswered: holds(timed?.replace(CITED, "") ?? null, question.answer),
+    plainAnswered: holds(plain?.replace(CITED, "") ?? null, question.answer),
   };
 }
 
@@ -96,17 +136,33 @@ export const summaryLines = (verdict: Verdict, questions: number) =>
     `Right answers: ${verdict.timedAnswered} with times, ${verdict.plainAnswered} without (at most ${ALLOWED_WORSE} fewer)`,
   ].join("\n");
 
+/** What is wrong with an answer that has times; empty when nothing is. */
+function problemsOf({ timedAnswered, times }: Score): string[] {
+  const wrong = times.filter((t) => !t.right).map((t) => t.time);
+  return [
+    !timedAnswered && "answer not found",
+    times.length === 0 && "cites no time",
+    wrong.length > 0 && `${wrong.length} of ${times.length} times wrong: ${wrong.join(", ")}`,
+  ].filter((problem): problem is string => Boolean(problem));
+}
+
+/** One question's result, to show as soon as it is known. The run is judged over all of them. */
+export function resultLine(score: Score): string {
+  const problems = problemsOf(score);
+  return problems.length === 0 ? `PASS ${score.question}` : `FAIL ${score.question} (${problems.join("; ")})`;
+}
+
 const quoted = (answer: string | null) => (answer ?? "(no answer)").replace(/^/gm, "> ");
 
 /** Every question with both answers, those to look at first. */
 export function buildReport(summary: string, scores: readonly Score[]): string {
-  const fine = (s: Score) => s.timedAnswered && s.times.length > 0 && s.times.every((t) => t.right);
+  const fine = (s: Score) => problemsOf(s).length === 0;
   const sections = [...scores]
     .sort((a, b) => Number(fine(a)) - Number(fine(b)))
     .map((s) =>
       [
-        `## ${fine(s) ? "" : "Check: "}${s.question.question}`,
-        `${s.question.lecture}, said at ${s.places.join(", ")}. Cited: ${s.times.map((t) => `${t.time}${t.right ? "" : " (wrong)"}${t.copied ? "" : " (not a time of the transcript)"}`).join(", ") || "nothing"}.`,
+        `## ${fine(s) ? "" : "Check: "}${s.question}`,
+        `Said in ${s.places}. Cited: ${s.times.map((t) => `${t.time}${t.right ? "" : " (wrong)"}${t.copied ? "" : " (not a time of the transcript)"}`).join(", ") || "nothing"}.`,
         `With times${s.timedAnswered ? "" : " (answer not found)"}:\n\n${quoted(s.timed)}`,
         `Without${s.plainAnswered ? "" : " (answer not found)"}:\n\n${quoted(s.plain)}`,
       ].join("\n\n"),

@@ -5,6 +5,8 @@ export interface PeekSource {
   id: string;
   recordingId: string;
   title: string;
+  /** The moment it cites, which the box opens at; without one it opens at the start. */
+  atSeconds?: number;
 }
 
 /**

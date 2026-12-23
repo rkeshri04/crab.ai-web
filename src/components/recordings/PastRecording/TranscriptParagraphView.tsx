@@ -27,10 +27,13 @@ export function TranscriptParagraphView({ ref, paragraph: { startTime, text }, m
   return (
     <div
       ref={ref}
-      {...(focusable && { tabIndex: -1, role: "group", "aria-labelledby": marked ? `${id}-time ${id}-marks` : `${id}-time` })}
+      tabIndex={focusable ? -1 : undefined}
+      {...((focusable || chosen) && { role: "group", "aria-labelledby": marked ? `${id}-time ${id}-marks` : `${id}-time` })}
+      aria-current={chosen || undefined}
       onBlur={onBlur}
       className={cn(
-        focusable && "scroll-mt-3 rounded-md",
+        focusable && "scroll-mt-3",
+        (focusable || chosen) && "rounded-md",
         marked && "flex flex-wrap items-center gap-x-3",
         chosen && "outline outline-2 outline-offset-4 outline-ring",
       )}

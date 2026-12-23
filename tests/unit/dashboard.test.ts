@@ -43,6 +43,7 @@ describe("toRecordingItem", () => {
       date: "",
       time: "",
       duration: "12:34",
+      seconds: 754,
       status: "ready",
       language: "English",
       transcript: "Welcome to introduction to biology.",

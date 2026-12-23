@@ -67,7 +67,7 @@ describe("editing the text", () => {
 });
 
 const folder = (id: string, name: string, parent_id: string | null = null) => ({ id, name, parent_id, created_at: "", updated_at: "" });
-const recording = (id: string, title: string, folder_id: string | null = null) => ({ id, title, folder_id });
+const recording = (id: string, title: string, folder_id: string | null = null) => ({ id, title, folder_id, seconds: 60 });
 
 const catalog = buildMentionCatalog(
   buildFolderTree([folder("school", "School"), folder("bio", "Biology", "school"), folder("art", "Art")]),

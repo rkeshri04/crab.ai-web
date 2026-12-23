@@ -44,6 +44,8 @@ export interface RecordingData {
   date: string;
   time: string;
   duration: string;
+  /** The length that `duration` shows. */
+  seconds: number;
   status: RecordingStatus;
   language: string;
   transcript: string;
@@ -84,6 +86,7 @@ export function toRecordingItem(rec: DashboardRecording, localDates: boolean): R
     preview,
     ...formatRecordingDate(rec.created_at, localDates),
     duration: formatDuration(rec.duration || 0),
+    seconds: rec.duration || 0,
     status: rec.status,
     language: languageBadge(rec.language),
     transcript: rec.preview,

@@ -7,7 +7,7 @@ import { transcriptParagraphs, type TranscriptParagraph } from "@/lib/transcript
 
 /** Lectures with a time for each paragraph, and questions whose place in them is known. See README.md. */
 
-const words = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).transform((m) => [m].flat());
+export const words = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).transform((m) => [m].flat());
 
 const questionsSchema = z
   .array(

@@ -294,6 +294,26 @@ describe("assembleChatContext", () => {
     expect(catalog).toBe(plan.catalog);
   });
 
+  it("asks for transcripts with their times, and for summaries as they are", () => {
+    expect(plan.included.map(({ request }) => request)).toEqual(plan.included.map(() => expect.objectContaining({ timed: true })));
+    const tight = planChatContext(sources([recording(1, { chars: 2_000 }), recording(2, { chars: 2_000, summary_chars: 100 })]), CHAT_PLANNER_BUDGET + 3_000, [id(1)]);
+    expect(tight.included.map(({ request }) => request)).toContainEqual({ id: id(2), summary: true });
+  });
+
+  it("drops a time that the cut went through", () => {
+    const cut = (head: string, tail: string) => assembleChatContext(plan, [{ id: id(2), head, tail, cut: true }]).sources[0].text;
+    const joined = `[0:00] start\n\n${CUT_MARKER}\n\nend [80:00] of it`;
+    for (const [head, tail] of [
+      ["[", "79:30] "],
+      ["[79", ":30] "],
+      ["[79:", "30] "],
+      ["[79:30", "] "],
+    ]) {
+      expect(cut(`[0:00] start${head}`, `${tail}end [80:00] of it`)).toBe(joined);
+    }
+    expect(cut("[0:00] start", "[79:30] end")).toBe(`[0:00] start\n\n${CUT_MARKER}\n\n[79:30] end`);
+  });
+
   it("keeps the report that lectures were chosen, and takes older reports without it", () => {
     const report = { used: 1, shortened: 0, leftOut: 4, sources: { 1: id(1) } };
     expect(chatAnswerContextSchema.parse({ ...report, routed: true })).toEqual({ ...report, routed: true });

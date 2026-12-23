@@ -60,7 +60,7 @@ export const chatTextsSchema = z.array(z.object({ id: z.string(), head: z.string
 export type ChatTexts = z.infer<typeof chatTextsSchema>;
 
 /** One entry of get_chat_texts()'s argument. */
-export type ChatTextRequest = { id: string; head: number; tail: number } | { id: string; summary: true };
+export type ChatTextRequest = { id: string; head: number; tail: number; timed: true } | { id: string; summary: true };
 
 /** One lecture as the worker receives it. */
 export interface ChatSource {
@@ -233,8 +233,8 @@ function inPriorityOrder(recordings: readonly Recording[], order: readonly strin
   return [...recordings].sort((a, b) => (place.get(a.id) ?? last) - (place.get(b.id) ?? last));
 }
 
-/** Asks for a transcript's start and end, `chars` in all; one that short comes back whole. */
-const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2) });
+/** Asks for a transcript's start and end with their times, `chars` in all; one that short comes back whole. */
+const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2), timed: true });
 
 /**
  * Whether every covered lecture can be sent whole within `total`. Only then does
@@ -282,6 +282,10 @@ export function planChatContext(sources: ChatSources, total = CHAT_BUDGET, order
   };
 }
 
+/** Joins the two ends of a cut transcript. A time that a cut went through would read as another one, so it goes. */
+const joinEnds = (head: string, tail: string) =>
+  `${head.replace(/\[\d*:?\d*$/, "")}\n\n${CUT_MARKER}\n\n${tail.replace(/^\d*:?\d*\] ?/, "")}`;
+
 /** Numbers the lectures that have text and reports what was used. */
 export function assembleChatContext(plan: ChatContextPlan, texts: ChatTexts) {
   const byId = new Map(texts.map((t) => [t.id, t]));
@@ -297,7 +301,7 @@ export function assembleChatContext(plan: ChatContextPlan, texts: ChatTexts) {
     const text = summary
       ? `${SUMMARY_NOTE}\n${found.head}`
       : found.cut
-        ? `${found.head}\n\n${CUT_MARKER}\n\n${found.tail}`
+        ? joinEnds(found.head, found.tail)
         : found.head;
     const ref = sources.length + 1;
     sources.push({ ref, title: recording.title, folder: folderLabel(recording.path), date: dateLabel(recording.created_at), text });

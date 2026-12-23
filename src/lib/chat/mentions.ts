@@ -12,6 +12,8 @@ const MAX_QUERY_CHARS = 100;
 export interface MentionItem extends StoredMention {
   /** The folders it is in, from the top; empty for Home. */
   path: Folder[];
+  /** A recording's length. */
+  seconds?: number;
 }
 
 /** Everything that can be mentioned. */
@@ -29,11 +31,11 @@ export const mentionKey = ({ type, id }: ChatMention) => `${type}:${id}`;
 
 export function buildMentionCatalog(
   tree: FolderTree,
-  recordings: readonly { id: string; title: string; folder_id?: string | null }[],
+  recordings: readonly { id: string; title: string; seconds: number; folder_id?: string | null }[],
   complete = true,
 ): MentionCatalog {
   const folders = listFolders(tree).map(({ folder, path }): MentionItem => ({ type: "folder", id: folder.id, name: folder.name, path: path.slice(0, -1) }));
-  const items = recordings.map((r): MentionItem => ({ type: "recording", id: r.id, name: r.title, path: pathTo(tree, r.folder_id ?? null) }));
+  const items = recordings.map((r): MentionItem => ({ type: "recording", id: r.id, name: r.title, path: pathTo(tree, r.folder_id ?? null), seconds: r.seconds }));
   return { folders, recordings: items, byKey: new Map([...folders, ...items].map((item) => [mentionKey(item), item])), complete };
 }
 

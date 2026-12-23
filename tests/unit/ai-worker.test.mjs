@@ -200,6 +200,20 @@ describe("AI worker", () => {
       expect(env.WORKER_AI_BIND.run.mock.calls[0][2]).toEqual({ extraHeaders: { "x-session-affinity": CHAT } });
     });
 
+    it("asks for times only when a source has them", async () => {
+      const promptFor = async (...sources) => {
+        const env = makeEnv();
+        await call(env, { body: chat({ sources }) });
+        return systemPrompt(env);
+      };
+      const timed = source({ ref: 2, text: "[0:00] Cells divide. [0:31] They grow." });
+      expect(await promptFor(source(), timed)).toContain("Write [2 @ 12:34], never [12:34]");
+      expect(await promptFor(source(), timed)).toContain("\n\n[0:00] Cells divide. [0:31] They grow.\n<<<END SOURCE 2>>>");
+      for (const text of ["Cells divide.", "At [0:31] they grow.", "[Only a summary of this lecture is included.]\nCells."]) {
+        expect(await promptFor(source({ text }))).not.toMatch(/@|12:34/);
+      }
+    });
+
     it("accepts what the app sends", async () => {
       vi.stubEnv("CRAB_AI_WORKER_URL", "https://worker.test");
       vi.stubEnv("CRAB_AI_WORKER_SECRET", SECRET);

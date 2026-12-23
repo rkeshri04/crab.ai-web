@@ -1,5 +1,6 @@
 import { weightedLength } from "@/lib/chat/chat-context";
 import { normalizeForMatch } from "@/lib/planner/quote";
+import { withoutTimes } from "@/lib/transcript";
 import type { Lecture, Question } from "./cases";
 import type { Sent } from "./strategies";
 
@@ -25,7 +26,8 @@ export function scoreQuestion(question: Question, sent: readonly Sent[]): Questi
     const source = sent.find((s) => s.lecture === lecture);
     if (!source) return { lecture, how: "left out", found: false };
     if (!match) return { lecture, how: source.how, found: source.how !== "summary" };
-    const text = normalizeForMatch(source.text);
+    // A time can stand in the middle of the words.
+    const text = normalizeForMatch(withoutTimes(source.text));
     return { lecture, how: source.how, found: match.some((w) => text.includes(normalizeForMatch(w))) };
   });
   return {

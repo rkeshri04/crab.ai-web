@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 import { AppLink } from "@/components/layout/AppLink";
 import { LoadingStatus } from "@/components/loading/LoadingStatus";
@@ -9,7 +9,7 @@ import type { PeekSource } from "@/context/TranscriptPeekContext";
 import { placePeek } from "@/lib/chat/peek-position";
 import { NO_TRANSCRIPT } from "@/lib/dashboard";
 import { recordingHref } from "@/lib/routes";
-import type { TranscriptParagraph } from "@/lib/transcript";
+import { paragraphAt, type TranscriptParagraph } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 
 export type PeekTranscript =
@@ -31,14 +31,26 @@ interface TranscriptPeekProps {
   onClose: () => void;
 }
 
+/** Kept above the cited paragraph, for its outline. */
+const ABOVE_CITED_PX = 12;
+
 const px = (value: number | null) => (value === null ? "auto" : `${value}px`);
 
-/** A cited lecture's transcript in a small box beside its citation. The chat behind it stays usable. */
+/** A cited lecture's transcript in a small box beside its citation, open at the moment it cites. The chat behind it stays usable. */
 export function TranscriptPeek({ ref, source, pinned, transcript, leaveAfterMs, onPin, onRetry, onClose }: TranscriptPeekProps) {
   const titleId = useId();
-  const title = transcript.status === "ready" ? transcript.title : source.title;
+  const text = useRef<HTMLDivElement>(null);
+  const cited = useRef<HTMLDivElement>(null);
+  const ready = transcript.status === "ready";
+  const title = ready ? transcript.title : source.title;
+  const citedIndex = ready && source.atSeconds !== undefined ? paragraphAt(transcript.paragraphs, source.atSeconds) : -1;
 
   useKeptBeside(ref, source.id);
+  // After the box is shown, as nothing in it has a place before. Only the text is scrolled: scrollIntoView() could move the chat.
+  useLayoutEffect(() => {
+    if (!ready || !text.current || !cited.current) return;
+    text.current.scrollTop += cited.current.getBoundingClientRect().top - text.current.getBoundingClientRect().top - ABOVE_CITED_PX;
+  }, [ready]);
   useDismissal(ref, source.id, pinned, leaveAfterMs, onClose);
 
   useLayoutEffect(() => {
@@ -61,13 +73,14 @@ export function TranscriptPeek({ ref, source, pinned, transcript, leaveAfterMs, 
           {title}
         </h2>
         <Button asChild variant="link" size="sm" className="shrink-0 px-2">
-          <AppLink href={recordingHref(source.recordingId)}>Open lecture</AppLink>
+          <AppLink href={recordingHref(source.recordingId, source.atSeconds)}>Open lecture</AppLink>
         </Button>
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="size-9 shrink-0">
           <X aria-hidden />
         </Button>
       </header>
       <div
+        ref={text}
         // Focusable, so that the keyboard can scroll it.
         tabIndex={0}
         role="region"
@@ -103,7 +116,14 @@ export function TranscriptPeek({ ref, source, pinned, transcript, leaveAfterMs, 
             {transcript.paragraphs.length === 0 ? (
               <p>{NO_TRANSCRIPT}</p>
             ) : (
-              transcript.paragraphs.map((paragraph) => <TranscriptParagraphView key={paragraph.startTime} paragraph={paragraph} />)
+              transcript.paragraphs.map((paragraph, index) => (
+                <TranscriptParagraphView
+                  key={paragraph.startTime}
+                  ref={index === citedIndex ? cited : undefined}
+                  paragraph={paragraph}
+                  chosen={index === citedIndex}
+                />
+              ))
             )}
           </div>
         )}

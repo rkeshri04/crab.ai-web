@@ -14,7 +14,9 @@ It needs no database. The `today` strategy (the app as it is) needs no model eit
 Put them in `tests/routing-eval/cases/library/` (the whole `cases/` folder is
 ignored by git). Each lecture is two or three files with the same name:
 
-- `bio-07.txt`: the transcript, as plain text. Copy it from the recording page.
+- `bio-07.txt`: the transcript, as plain text. Copy it from the recording page. What is
+  sent gets the times it would have if it had been spoken evenly over its `minutes`, as
+  the app sends them.
 - `bio-07.json`: what the app knows about it.
 - `bio-07.summary.md` (optional): its stored summary, from Summarize. Without
   one, `today` can't fall back to a summary for that lecture, as the app

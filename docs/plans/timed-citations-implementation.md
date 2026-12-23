@@ -1,9 +1,10 @@
 # Plan: answers that point to the moment
 
-Status: **phases 1 and 2 done**, **phase 3 done** (not deployed yet; its
-evaluation passes, once places the questions had missed were added), phases 4 and 5
-not started. Their decisions are proposals until agreed. Phases 1 and 3 need no
-migration; phase 2 adds one. Phases 3, 4 and 5 change the AI worker.
+Status: **phases 1, 2 and 3 done** (phase 3's evaluation passes, once places the
+questions had missed were added), **phase 4 built, its worker deployed**, with
+[one evaluation run still to do](#still-to-do-the-evaluation). Phase 5 is not started
+and can go ahead. Its decisions are proposals until agreed. Phases 1, 3 and 4 need no migration; phase 2
+adds one. Phases 3, 4 and 5 change the AI worker.
 
 Goals:
 
@@ -204,8 +205,8 @@ Assistant tab at 390 px; `?t=`; keyboard; Summarize unchanged.
 
 - A lecture sent only as its summary has no times, so it is cited by name alone.
 - When a time is past the end of its lecture, only the time is dropped.
-- Times are estimated to add 2 to 3% of text, so slightly less fits in a library
-  that is already too big. Measure it with `pnpm eval:routing`.
+- Times add about 2% of text (1.9% over the evaluation's library), so slightly less
+  fits in a library that is already too big. Check its effect with `pnpm eval:routing`.
 - `[2 @ 12:34]` must never reach the reader as it is: if the source is gone, it
   shows as `[2]`.
 - The Planner's `"source": 1` in offered items doesn't change.
@@ -216,6 +217,27 @@ Browser tests: the box opens at the moment, "Open lecture" lands there, a summar
 only has a name, old answers still work.
 
 **Done when** those, the evaluations and the full verification pass.
+
+### Still to do: the evaluation
+
+`TIMES_EVAL_CHAT=across pnpm eval:times` ran once, before the last change to the
+prompt, and failed:
+
+| Check | Result | Needed |
+| --- | --- | --- |
+| Cited times that are right | 84% | 90% |
+| Answers that cite a time | 81% | 80% |
+| Right answers, with times and without | 27 and 26 | at most 1 fewer |
+
+- All 9 wrong times came from one broad question, on asymmetric information. They
+  weren't checked against the transcripts. The question was kept.
+- In 3 of 27 answers the model left out the lecture's number (`[22:31]`), which stays
+  plain text. `sourcesPrompt()` now forbids that with examples. This is expected to
+  help, but **the new prompt hasn't been tried on the real model**: the day's free
+  Workers AI allocation was used up.
+- Run it again when there is allocation. The PDGF, Rand and phobias questions should
+  then cite times. The broad question alone may still keep the first check under 90%.
+- The full test suite and `pnpm eval:routing` haven't been run for this phase either.
 
 ## Phase 5: marks
 

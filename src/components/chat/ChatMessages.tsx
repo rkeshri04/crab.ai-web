@@ -31,7 +31,10 @@ interface AnswerProps {
 function Answer({ index, text, context, catalog, note, renderSuggestions }: AnswerProps) {
   const { text: shown, suggestions } = splitSuggestions(text);
   // Recordings deleted since aren't in the catalog, so their numbers stay numbers.
-  const citations = citationsOf(context, (id) => catalog.byKey.get(mentionKey({ type: "recording", id }))?.name);
+  const citations = citationsOf(context, (id) => {
+    const recording = catalog.byKey.get(mentionKey({ type: "recording", id }));
+    return recording && { title: recording.name, seconds: recording.seconds ?? 0 };
+  });
   const used = context && describeAnswerContext(context);
 
   return (
