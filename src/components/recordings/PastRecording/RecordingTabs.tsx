@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ThinkingDots } from "./ThinkingDots";
 
 export type RecordingTab = "transcript" | "assistant";
 
@@ -17,13 +18,15 @@ interface RecordingTabsProps {
   onChange: (tab: RecordingTab) => void;
   /** An answer arrived while the Assistant tab wasn't shown. */
   unread?: boolean;
+  /** A question is being answered. Shown only while the Assistant tab isn't. */
+  thinking?: boolean;
   /** On a loading screen, where a choice would be lost. */
   disabled?: boolean;
   className?: string;
 }
 
 /** Which part of a recording a narrow page shows. */
-export function RecordingTabs({ value, onChange, unread, disabled, className }: RecordingTabsProps) {
+export function RecordingTabs({ value, onChange, unread, thinking, disabled, className }: RecordingTabsProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowLeft: -1, Home: -TABS.length, End: TABS.length }[event.key];
     if (step === undefined) return;
@@ -53,6 +56,12 @@ export function RecordingTabs({ value, onChange, unread, disabled, className }: 
           onClick={() => onChange(tab)}
         >
           {label}
+          {tab === "assistant" && thinking && value !== tab && (
+            <>
+              <ThinkingDots className="ml-2 gap-0.5 text-primary" dotClassName="h-1.5 w-1.5" />
+              <span className="sr-only">, thinking</span>
+            </>
+          )}
           {tab === "assistant" && unread && (
             <>
               <span aria-hidden data-unread className="ml-1.5 h-2 w-2 rounded-full bg-primary" />

@@ -10,12 +10,14 @@ interface RecordingChatProps {
   recordingId: string;
   /** The saved conversation; suspends until it has been read. */
   messages: Promise<ChatMessage[]>;
-  /** A question has been answered, or has failed. */
+  /** A question has been sent. */
+  onAsk: () => void;
+  /** It has been answered, or has failed. */
   onAnswer: () => void;
 }
 
 /** The assistant of one recording, holding its conversation, draft and the answer being written. */
-export function RecordingChat({ recordingId, messages, onAnswer }: RecordingChatProps) {
+export function RecordingChat({ recordingId, messages, onAsk, onAnswer }: RecordingChatProps) {
   const saved = use(messages);
   const [chatInput, setChatInput] = useState("");
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>(saved);
@@ -26,6 +28,7 @@ export function RecordingChat({ recordingId, messages, onAnswer }: RecordingChat
   // transcript and history itself and saves the conversation.
   async function handleSend(message: string, action?: "summarize") {
     setAiLoading(true);
+    onAsk();
     setAiError(null);
     const newHistory: ChatMessage[] = [...chatHistory, { role: "user", message }];
     setChatHistory(newHistory);

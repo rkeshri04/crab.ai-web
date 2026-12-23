@@ -25,6 +25,8 @@ interface RecordingFrameProps {
   /** Without it the tabs are held back, as on a loading screen. */
   onTabChange?: (tab: RecordingTab) => void;
   unread?: boolean;
+  /** A question is being answered. */
+  thinking?: boolean;
   assistantRef?: Ref<HTMLDivElement>;
 }
 
@@ -38,7 +40,7 @@ interface RecordingFrameProps {
  * laid out and the one not shown is made invisible, which keeps its scroll
  * position, draft and measurements.
  */
-export function RecordingFrame({ meta, transcript, assistant, tab, onTabChange, unread, assistantRef }: RecordingFrameProps) {
+export function RecordingFrame({ meta, transcript, assistant, tab, onTabChange, unread, thinking, assistantRef }: RecordingFrameProps) {
   const { panelOpen } = useLayoutPreference().layout;
 
   return (
@@ -52,6 +54,7 @@ export function RecordingFrame({ meta, transcript, assistant, tab, onTabChange, 
           onChange={onTabChange ?? (() => {})}
           disabled={!onTabChange}
           unread={unread}
+          thinking={thinking}
           className="mb-2 wide-page:hidden"
         />
         <div
@@ -68,7 +71,7 @@ export function RecordingFrame({ meta, transcript, assistant, tab, onTabChange, 
           {transcript}
         </div>
       </div>
-      <AssistantPanel tab={tab} unread={unread} disabled={!onTabChange} panelRef={assistantRef}>
+      <AssistantPanel tab={tab} unread={unread} thinking={thinking} disabled={!onTabChange} panelRef={assistantRef}>
         {assistant}
       </AssistantPanel>
       <p role="status" className="sr-only">

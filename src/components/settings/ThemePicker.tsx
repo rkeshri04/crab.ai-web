@@ -10,6 +10,7 @@ const MODE_OPTIONS: { value: Mode; label: string }[] = [
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: "crab", label: "Crab" },
+  { value: "quiet", label: "Quiet" },
   { value: "catppuccin", label: "Catppuccin" },
   { value: "rose-pine", label: "Rosé Pine" },
   { value: "tokyo-night", label: "Tokyo Night" },
@@ -123,7 +124,7 @@ export function ThemePicker({ value, onChange }: { value: Theme | null; onChange
       options={THEME_OPTIONS}
       value={value}
       onChange={onChange}
-      className="max-w-3xl grid-cols-2 sm:grid-cols-4"
+      className="max-w-3xl grid-cols-2 sm:grid-cols-5"
       preview={(theme) => <SplitPreview theme={theme} />}
     />
   );

@@ -16,6 +16,15 @@ function Transcript({ text }: { text: Promise<string> }) {
   return <TranscriptContent transcript={use(text)} loading={false} />;
 }
 
+/**
+ * Asked of the page itself: what shows the assistant depends on the room there is.
+ * A panel sliding out is still visible but no longer takes the pointer, and counts as gone.
+ */
+function inView(assistant: HTMLElement) {
+  const { visibility, pointerEvents } = getComputedStyle(assistant);
+  return visibility !== "hidden" && pointerEvents !== "none";
+}
+
 /** The recording detail screen, with the data the server read and is still reading. */
 export function RecordingDetailScreen({ recording, transcript, messages }: RecordingDetail) {
   const isClient = useIsClient();
@@ -23,14 +32,14 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
   const known = recordings.some((r) => r.id === recording.id);
   const [tab, setTab] = useState<RecordingTab>("transcript");
   const [unread, setUnread] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const assistant = useRef<HTMLDivElement>(null);
 
   const { panelOpen } = useLayoutPreference().layout;
 
-  // Asked of the page itself: what shows the assistant depends on the room there is.
-  const hidden = () => !!assistant.current && getComputedStyle(assistant.current).visibility === "hidden";
   const onAnswer = () => {
-    if (hidden()) setUnread(true);
+    setThinking(false);
+    if (assistant.current && !inView(assistant.current)) setUnread(true);
   };
 
   // The answer is seen once the assistant is: by its tab, by opening the panel,
@@ -40,7 +49,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
     const element = assistant.current;
     if (!unread || !element) return;
     const observer = new ResizeObserver(() => {
-      if (getComputedStyle(element).visibility !== "hidden") setUnread(false);
+      if (inView(element)) setUnread(false);
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -55,6 +64,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
         tab={tab}
         onTabChange={setTab}
         unread={unread}
+        thinking={thinking}
         assistantRef={assistant}
         transcript={
           <Suspense fallback={transcriptPlaceholder}>
@@ -63,7 +73,7 @@ export function RecordingDetailScreen({ recording, transcript, messages }: Recor
         }
         assistant={
           <Suspense fallback={assistantPlaceholder}>
-            <RecordingChat recordingId={recording.id} messages={messages} onAnswer={onAnswer} />
+            <RecordingChat recordingId={recording.id} messages={messages} onAsk={() => setThinking(true)} onAnswer={onAnswer} />
           </Suspense>
         }
       />

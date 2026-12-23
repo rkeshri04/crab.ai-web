@@ -2,9 +2,10 @@
  * The themes a signed-in user can choose besides Crab, whose colours are in globals.css.
  *
  * `data-theme` names the theme and the `dark` class picks its dark half, so every theme follows
- * light, dark or system. Based on the official palettes of Catppuccin (Latte and Mocha), Rosé Pine
- * (Dawn and main) and Tokyo Night (Day and Night). Some shades are moved so that text stays readable
- * where this app puts it, which tests/unit/theme-colors.test.ts checks.
+ * light, dark or system. Quiet is our own. The others are based on the official palettes of
+ * Catppuccin (Latte and Mocha), Rosé Pine (Dawn and main) and Tokyo Night (Day and Night), with some
+ * shades moved so that text stays readable where this app puts it, which
+ * tests/unit/theme-colors.test.ts checks.
  */
 
 /* What follows from a theme's own colours. */
@@ -26,6 +27,66 @@
   --sidebar-accent-foreground: var(--primary-text);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+/* Crab's blue on nearly one flat surface: cards and the sidebar are barely lighter than the page,
+   and thin borders separate them. */
+[data-theme="quiet"] {
+  --background: 216 20% 97.6%;
+  --foreground: 216 18% 17%;
+
+  --card: 0 0% 100%;
+  --popover: 0 0% 100%;
+
+  --muted: 216 16% 94.5%;
+  --muted-foreground: 216 9% 40%;
+
+  --border: 216 14% 88%;
+  --input: 216 12% 81%;
+  --dot-color: 216 14% 86%;
+
+  --primary: 225 73% 57%;
+  --primary-foreground: 0 0% 100%;
+  --primary-text: 226.4 61.6% 51%;
+
+  --destructive: 0 64.8% 52.2%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-text: 0 63% 44%;
+
+  --success: 143.7 59.5% 30%;
+  --recording-red: 0 84% 60%;
+
+  --sidebar-background: 0 0% 100%;
+  --sidebar-accent: 216 16% 94.5%;
+}
+
+.dark[data-theme="quiet"] {
+  --background: 216 13.5% 7.25%;
+  --foreground: 216 12% 91%;
+
+  --card: 216 12.5% 8.4%;
+  --popover: 216 12% 9.5%;
+
+  --muted: 216 10% 13.5%;
+  --muted-foreground: 216 8% 65%;
+
+  --border: 216 9% 17.5%;
+  --input: 216 9% 24%;
+  --dot-color: 216 9% 16.5%;
+
+  --primary: 225 73% 58%;
+  --primary-foreground: 0 0% 100%;
+  --primary-text: 225 90% 74%;
+
+  --destructive: 0 65% 52%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-text: 0 84% 70%;
+
+  --success: 142 71% 45%;
+  --recording-red: 0 84% 60%;
+
+  --sidebar-background: 216 12.5% 8.4%;
+  --sidebar-accent: 216 10% 13.5%;
 }
 
 [data-theme="catppuccin"] {

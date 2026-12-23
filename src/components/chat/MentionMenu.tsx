@@ -82,7 +82,7 @@ export function MentionMenu({ id, results, active, emptyText, onActivate, onChoo
       ref={menu}
       // A press here must not take the focus, and the caret, from the text box.
       onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 z-20 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+      className="absolute inset-x-0 z-20 overflow-y-auto overscroll-contain rounded-xl border border-border dark:border-input bg-popover p-1 text-popover-foreground shadow-lg"
     >
       {groups.length === 0 ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</p>

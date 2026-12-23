@@ -7,6 +7,7 @@ import { useLayoutPreference } from "@/context/LayoutPreferenceContext";
 import { clampWidth, panelLimits } from "@/lib/layout-preference";
 import { cn } from "@/lib/utils";
 import { panelId, tabId, type RecordingTab } from "./RecordingTabs";
+import { ThinkingDots } from "./ThinkingDots";
 
 /** The page area, whose width limits the panel's (see the route's layout). */
 const areaOf = (element: Element | null) => element?.closest<HTMLElement>("[data-recording-area]") ?? null;
@@ -15,6 +16,8 @@ interface AssistantPanelProps {
   /** The part a narrow page shows. */
   tab: RecordingTab;
   unread?: boolean;
+  /** A question is being answered. */
+  thinking?: boolean;
   /** On a loading screen, where a choice would be lost. */
   disabled?: boolean;
   panelRef?: Ref<HTMLDivElement>;
@@ -27,7 +30,7 @@ interface AssistantPanelProps {
  * button in its corner. It is one element either way, so what is in it survives
  * a change of layout.
  */
-export function AssistantPanel({ tab, unread, disabled, panelRef, children }: AssistantPanelProps) {
+export function AssistantPanel({ tab, unread, thinking, disabled, panelRef, children }: AssistantPanelProps) {
   const { layout, updateLayout } = useLayoutPreference();
   const { panelOpen, panelWidth } = layout;
   const root = useRef<HTMLDivElement>(null);
@@ -97,6 +100,8 @@ export function AssistantPanel({ tab, unread, disabled, panelRef, children }: As
           "wide-page:absolute wide-page:inset-y-0 wide-page:right-0 wide-page:z-10 wide-page:w-[var(--panel)] wide-page:border-l wide-page:border-border wide-page:bg-card",
           // A closing panel stays in view until it has slid out.
           panelOpen || sliding === "out" ? "wide-page:visible wide-page:opacity-100" : "wide-page:invisible wide-page:opacity-0",
+          // The duration would also apply to its visibility, which then starts out hidden and can't take the focus.
+          sliding && "wide-page:transition-none",
           sliding === "in" && "wide-page:motion-safe:animate-in wide-page:motion-safe:slide-in-from-right wide-page:duration-200",
           sliding === "out" &&
             "wide-page:pointer-events-none wide-page:animate-out wide-page:slide-out-to-right wide-page:duration-200 wide-page:fill-mode-forwards",
@@ -120,7 +125,7 @@ export function AssistantPanel({ tab, unread, disabled, panelRef, children }: As
         {/* The tab already says what this is. */}
         <div className="hidden items-center justify-between gap-2 border-b border-border py-3 pl-6 pr-3 wide-page:flex">
           <h2 className="truncate text-lg font-semibold text-foreground">AI Assistant</h2>
-          <Button ref={closeButton} variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Close AI assistant" title="Close" onClick={close} disabled={disabled}>
+          <Button ref={closeButton} variant="ghost" size="icon" className="h-8 w-8 shrink-0 transition-colors" aria-label="Close AI assistant" title="Close" onClick={close} disabled={disabled}>
             <X aria-hidden />
           </Button>
         </div>
@@ -129,7 +134,7 @@ export function AssistantPanel({ tab, unread, disabled, panelRef, children }: As
       <Button
         ref={openButton}
         size="icon"
-        aria-label={unread ? "Open AI assistant, new answer" : "Open AI assistant"}
+        aria-label={`Open AI assistant${thinking ? ", thinking" : unread ? ", new answer" : ""}`}
         aria-controls={panelId("assistant")}
         aria-expanded={false}
         title="Open AI assistant"
@@ -137,7 +142,7 @@ export function AssistantPanel({ tab, unread, disabled, panelRef, children }: As
         disabled={disabled}
         className={cn("absolute bottom-6 right-6 z-10 hidden h-14 w-14 rounded-full [&_svg]:size-6", !panelOpen && "wide-page:inline-flex", sliding === "out" && "animate-in fade-in")}
       >
-        <MessageCircle aria-hidden />
+        {thinking ? <ThinkingDots className="gap-1" dotClassName="h-2 w-2" /> : <MessageCircle aria-hidden />}
         {unread && <span aria-hidden data-unread className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full border-2 border-background bg-destructive" />}
       </Button>
     </>

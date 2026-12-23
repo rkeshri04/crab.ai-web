@@ -9,7 +9,7 @@ export const MODES = ["light", "dark", "system"] as const;
 export type Mode = (typeof MODES)[number];
 
 /** Each has a light and a dark half: Crab's are in globals.css, the others' in themes.css. */
-export const THEMES = ["crab", "catppuccin", "rose-pine", "tokyo-night"] as const;
+export const THEMES = ["crab", "quiet", "catppuccin", "rose-pine", "tokyo-night"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const DEFAULT_MODE: Mode = "system";

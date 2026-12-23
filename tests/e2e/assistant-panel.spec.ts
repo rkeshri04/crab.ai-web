@@ -154,7 +154,7 @@ test("gives way to tabs in a small window, and comes back as it was", async ({ p
   await expect.poll(() => panelWidth(page)).toBe(752);
 });
 
-test("an answer finishing while the panel is closed puts a dot on its button", async ({ page }) => {
+test("the button of a closed panel shows that an answer is being written, then that it is there", async ({ page }) => {
   const [path] = await lectures();
   await login(page, "nina");
   await openLecture(page, path);
@@ -171,10 +171,16 @@ test("an answer finishing while the panel is closed puts a dot on its button", a
   await textBox(page).press("Enter");
   await expect(main(page).getByText("AI is thinking...")).toBeVisible();
   await closeButton(page).click();
-  await expect(openButton(page)).toHaveAccessibleName("Open AI assistant");
+  await expect(openButton(page)).toHaveAccessibleName("Open AI assistant, thinking");
+  await expect(openButton(page).locator("[data-thinking]")).toBeVisible();
+  // One after the other, not all at once.
+  const delays = await openButton(page).locator("[data-thinking] > span").evaluateAll((dots) => dots.map((dot) => getComputedStyle(dot).animationDelay));
+  expect(delays).toEqual(["0s", "0.15s", "0.3s"]);
 
+  // Usually while the panel is still sliding out, which must not count as having seen the answer.
   release();
   await expect(openButton(page)).toHaveAccessibleName("Open AI assistant, new answer");
+  await expect(openButton(page).locator("[data-thinking]")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "New answer from the assistant" })).toHaveCount(1);
 
   await openAssistant(page);

@@ -73,15 +73,15 @@
     /* Also darkens what the browser draws: scrollbars and form controls. */
     color-scheme: dark;
 
-    /* Greys with a little of the accent's blue, stacked as in light: the page at the back,
-       the sidebar and cards on it, menus and dialogs above those. The page is #101215. */
+    /* Greys with a little of the accent's blue. The page is #101215, and what lies on it is sunk
+       into it rather than raised: a lighter grey looked washed out. Borders mark the edges. */
     --background: 216 13.5% 7.25%;
     --foreground: 216 12% 91%;
 
-    --card: 216 12% 9.75%;
+    --card: 216 14% 6%;
     --card-foreground: 216 12% 91%;
 
-    --popover: 216 11% 11.5%;
+    --popover: 216 14% 6.6%;
     --popover-foreground: 216 12% 91%;
 
     --primary: 225 73% 58%;
@@ -89,10 +89,10 @@
     /* The fill has to be dark enough for white text, which makes it too dark to be text itself. */
     --primary-text: 225 90% 74%;
 
-    --secondary: 216 9% 16%;
+    --secondary: 216 10% 12.5%;
     --secondary-foreground: 216 12% 91%;
 
-    --muted: 216 9% 16%;
+    --muted: 216 10% 12.5%;
     --muted-foreground: 216 8% 65%;
 
     --accent: 225 73% 58%;
@@ -106,14 +106,14 @@
     --success-foreground: 0 0% 100%;
 
     --border: 216 9% 19%;
-    --input: 216 9% 24%;
+    --input: 216 9% 26%;
     --ring: 225 73% 60%;
 
-    --sidebar-background: 216 12% 9.75%;
+    --sidebar-background: 216 14% 6%;
     --sidebar-foreground: 216 8% 65%;
     --sidebar-primary: 225 73% 58%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 216 9% 16%;
+    --sidebar-accent: 216 10% 12.5%;
     --sidebar-accent-foreground: 225 90% 74%;
     --sidebar-border: 216 9% 19%;
     --sidebar-ring: 225 73% 60%;

@@ -72,11 +72,19 @@ describe("dark layers", () => {
     expect(color(crabDark, "background").map((v) => Math.round(v * 255))).toEqual([0x10, 0x12, 0x15]);
   });
 
-  it.each([{ name: "crab dark", own: crabDark }, ...added.filter(({ name }) => name.endsWith("dark"))])(
+  const rising = (own: Tokens, layers: string[]) => {
+    const values = layers.map((token) => luminance(own, token));
+    expect(values).toEqual([...new Set(values)].sort((a, b) => a - b));
+  };
+
+  it("Crab sinks cards and dialogs into the page, and marks them with lighter borders", () => {
+    rising(crabDark, ["card", "popover", "background", "muted", "border", "input"]);
+  });
+
+  it.each([...added.filter(({ name }) => name.endsWith("dark"))])(
     "$name makes each layer lighter than the one under it",
     ({ own }) => {
-      const layers = ["background", "card", "popover", "muted", "border"].map((token) => luminance(own, token));
-      expect(layers).toEqual([...new Set(layers)].sort((a, b) => a - b));
+      rising(own, ["background", "card", "popover", "muted", "border", "input"]);
     },
   );
 });

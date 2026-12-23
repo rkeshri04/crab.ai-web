@@ -66,7 +66,7 @@ test("switching keeps the draft and both scroll positions", async ({ page }) => 
   expect(await conversation(page).evaluate((el) => el.scrollTop)).toBe(100);
 });
 
-test("an answer finishing behind the transcript puts a dot on the Assistant tab", async ({ page }) => {
+test("the Assistant tab shows, behind the transcript, that an answer is being written, then that it is there", async ({ page }) => {
   await openLongRecording(page);
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
@@ -80,11 +80,15 @@ test("an answer finishing behind the transcript puts a dot on the Assistant tab"
   await textBox(page).fill("Why do cells divide?");
   await textBox(page).press("Enter");
   await expect(main(page).getByText("AI is thinking...")).toBeVisible();
+  // The conversation itself says so while it is shown.
+  await expect(tab(page, /Assistant/).locator("[data-thinking]")).toHaveCount(0);
   await tab(page, "Transcript").click();
+  await expect(tab(page, /Assistant.*thinking/).locator("[data-thinking]")).toBeVisible();
   await expect(page.locator("[data-unread]")).toHaveCount(0);
 
   release();
   await expect(tab(page, /Assistant/).locator("[data-unread]")).toBeVisible();
+  await expect(tab(page, /Assistant/).locator("[data-thinking]")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "New answer from the assistant" })).toHaveCount(1);
 
   await tab(page, /Assistant.*new answer/).click();
