@@ -39,16 +39,24 @@ export function SettingsSection({ title, comingSoon, className, children }: Sett
 interface SettingsRowProps {
   title: string;
   description: string;
+  /** A line under the description about what the control just did. Pass "" while there is nothing to say. */
+  status?: string;
   /** The control, beside the words, or under them on a phone. */
   children?: ReactNode;
 }
 
-export function SettingsRow({ title, description, children }: SettingsRowProps) {
+export function SettingsRow({ title, description, status, children }: SettingsRowProps) {
   return (
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
         <h3 className="font-medium text-foreground">{title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        {/* In the page from the start, or screen readers can miss what appears in it. */}
+        {status !== undefined && (
+          <p role="status" className={cn("text-sm text-muted-foreground", status && "mt-2")}>
+            {status}
+          </p>
+        )}
       </div>
       {children && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{children}</div>}
     </div>

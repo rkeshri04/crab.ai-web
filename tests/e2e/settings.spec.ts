@@ -188,6 +188,35 @@ test("the export is downloaded by keyboard on a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("an export says it is being prepared and ignores clicks meanwhile", async ({ page }) => {
+  await login(page, "xena");
+  await page.goto("/settings");
+  await expect(exportLink(page)).toHaveAttribute("href", /timeZone=/);
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  const data = page.getByRole("region", { name: "Your data" });
+  const notice = "Preparing your export. It will appear in your downloads.";
+
+  await download(page, () => exportLink(page).click());
+  await expect(data.getByRole("status")).toHaveText(notice);
+  await expect(exportLink(page)).toBeDisabled();
+  // Forced, as Playwright waits for a link marked disabled to be enabled.
+  await exportLink(page).click({ force: true });
+
+  // The delete dialog's link shares the pause.
+  await data.getByRole("button", { name: "Delete account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete account" });
+  const dialogLink = dialog.getByRole("link", { name: "Export your transcripts and summaries" });
+  await expect(dialog.getByRole("status")).toHaveText(notice);
+  await dialogLink.click({ force: true });
+
+  // Once it is over, the link works again.
+  await expect(dialog.getByRole("status")).toBeEmpty();
+  expect(downloads).toBe(1);
+  await download(page, () => dialogLink.click());
+  await expect(dialog.getByRole("status")).toHaveText(notice);
+});
+
 test("nobody signed out can export", async ({ request }) => {
   const response = await request.get("/api/export");
   expect(response.status()).toBe(401);
