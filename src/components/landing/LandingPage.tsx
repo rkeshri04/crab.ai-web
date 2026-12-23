@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FileText, NotebookPen, Sparkles } from "lucide-react";
+import logo from "@/assets/icons/crab-logo/logo.svg";
 import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,8 +36,16 @@ const WAVE_BARS = [35, 60, 85, 50, 95, 70, 40, 80, 55, 90, 45, 75, 30, 65, 50, 8
 
 const SUBMIT_LABELS = { signIn: "Sign in", signUp: "Create account", reset: "Send reset link" };
 
+/** What the form says at the top on a phone. */
+const PHONE_INTRO = {
+  signIn: { title: "Welcome to Crab.ai", body: "Sign in to pick up where you left off." },
+  signUp: { title: "Create your account", body: "Record a lecture, then ask it anything." },
+  reset: { title: "Reset your password", body: "We'll email you a link to set a new one." },
+} satisfies Record<keyof typeof SUBMIT_LABELS, { title: string; body: string }>;
+
 const BUSY_LABELS = { signIn: "Signing in…", signUp: "Creating account…", reset: "Sending…" } satisfies Record<keyof typeof SUBMIT_LABELS, string>;
 
+/** The landing page. On a phone it is only the sign-in form, filling one screen. */
 export function LandingPage() {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, requestPasswordReset } = useAuth();
   const [email, setEmail] = useState("");
@@ -90,20 +100,20 @@ export function LandingPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col dotted-background overflow-hidden">
+    <div className="relative flex min-h-screen flex-col dotted-background overflow-hidden max-md:min-h-dvh max-md:bg-none">
       {/* Soft glow behind the hero */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-40 -left-40 h-[36rem] w-[36rem] rounded-full bg-primary/10 blur-3xl"
+        className="pointer-events-none absolute -top-40 -left-40 h-[36rem] w-[36rem] rounded-full bg-primary/10 blur-3xl max-md:hidden"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-primary/5 blur-3xl"
+        className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-primary/5 blur-3xl max-md:hidden"
       />
 
-      <div className="relative mx-auto grid flex-1 w-full max-w-7xl grid-cols-1 lg:grid-cols-2">
+      <div className="relative mx-auto grid flex-1 w-full max-w-7xl grid-cols-1 lg:grid-cols-2 max-md:flex max-md:max-w-md max-md:flex-col">
         {/* Left: brand + product story */}
-        <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
+        <section className="flex flex-col px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12 max-md:hidden">
           <Brand size="hero" />
 
           <div className="py-12 lg:my-auto lg:py-0">
@@ -166,15 +176,20 @@ export function LandingPage() {
         </section>
 
         {/* Right: auth */}
-        <section className="flex flex-col items-center justify-center px-6 pb-12 sm:px-10 lg:py-12">
-            <Card className="w-full max-w-md shadow-xl border-border/50">
-              <CardContent className="p-8 space-y-6">
-                
+        <section className="flex flex-col items-center justify-center px-6 pb-12 sm:px-10 lg:py-12 max-md:flex-1 max-md:px-6 max-md:pt-12 max-md:pb-4">
+            <Card className="w-full max-w-md shadow-xl border-border/50 max-md:flex max-md:flex-1 max-md:flex-col max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+              <CardContent className="p-8 space-y-6 max-md:flex max-md:flex-1 max-md:flex-col max-md:p-0">
+                <div className="md:hidden">
+                  <Image src={logo} alt="" priority className="size-16" />
+                  <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground">{PHONE_INTRO[mode].title}</h1>
+                  <p className="mt-2 text-base text-muted-foreground">{PHONE_INTRO[mode].body}</p>
+                </div>
 
-                <h2 className="text-2xl font-bold text-center text-foreground mb-2">
+                {/* First in browsers, so it takes no space-y margin from the phone's hidden heading above. */}
+                <h2 className="!mt-0 text-2xl font-bold text-center text-foreground mb-2 max-md:hidden">
                   Welcome to Crab.ai
                 </h2>
-                <p className="text-center text-muted-foreground mb-8">
+                <p className="text-center text-muted-foreground mb-8 max-md:hidden">
                   {mode === "reset"
                     ? "Enter your email and we'll send you a link to set a new password."
                     : "Your personal AI assistant for live translation and transcription. Sign in to start your session."}
@@ -186,6 +201,7 @@ export function LandingPage() {
                     type="email"
                     aria-label="Email"
                     autoComplete="email"
+                    className="max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card max-md:px-4"
                     placeholder="Email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -196,6 +212,7 @@ export function LandingPage() {
                       type="password"
                       aria-label="Password"
                       autoComplete={mode === "signUp" ? "new-password" : "current-password"}
+                      className="max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card max-md:px-4"
                       placeholder="Password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -206,7 +223,7 @@ export function LandingPage() {
                     <div className="flex justify-end">
                       <button
                         type="button"
-                        className="text-xs text-muted-foreground hover:text-foreground"
+                        className="text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 max-md:text-sm"
                         onClick={() => switchTo("reset")}
                       >
                         Forgot password?
@@ -214,9 +231,9 @@ export function LandingPage() {
                     </div>
                   )}
                   {/* Both stay in the page, or screen readers can miss what appears in them. */}
-                  <p role="alert" className={error ? "text-xs text-destructive" : "sr-only"}>{error}</p>
-                  <p role="status" className={message ? "text-xs text-success" : "sr-only"}>{message}</p>
-                  <Button type="submit" className="w-full h-10 text-sm font-medium" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
+                  <p role="alert" className={error ? "text-xs text-destructive max-md:text-sm" : "sr-only"}>{error}</p>
+                  <p role="status" className={message ? "text-xs text-success max-md:text-sm" : "sr-only"}>{message}</p>
+                  <Button type="submit" className="w-full h-10 text-sm font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:text-base max-md:font-semibold max-md:shadow-none" busy={submitting} busyLabel={BUSY_LABELS[mode]}>
                     {SUBMIT_LABELS[mode]}
                   </Button>
                 </form>
@@ -224,7 +241,7 @@ export function LandingPage() {
                 {mode === "reset" ? (
                   <button
                     type="button"
-                    className="w-full text-xs text-muted-foreground hover:text-foreground"
+                    className="w-full text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 max-md:text-sm"
                     onClick={() => switchTo("signIn")}
                   >
                     Back to sign in
@@ -239,7 +256,7 @@ export function LandingPage() {
 
                     <Button
                       variant="outline"
-                      className="w-full h-12 text-base font-medium"
+                      className="w-full h-12 text-base font-medium max-md:h-[3.25rem] max-md:rounded-xl max-md:bg-card"
                       onClick={signInWithGoogle}
                     >
                       <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
@@ -265,7 +282,7 @@ export function LandingPage() {
 
                     <button
                       type="button"
-                      className="w-full text-xs text-muted-foreground hover:text-foreground mt-2"
+                      className="w-full text-xs text-muted-foreground hover:text-foreground mt-2 max-md:min-h-11 max-md:text-sm"
                       onClick={() => setMode(mode === "signUp" ? "signIn" : "signUp")}
                     >
                       {mode === "signUp" ? "Already have an account? Sign in" : "New here? Create an account"}
@@ -273,7 +290,7 @@ export function LandingPage() {
                   </>
                 )}
 
-                <p className="text-xs text-center text-muted-foreground mt-4">
+                <p className="text-xs text-center text-muted-foreground mt-4 max-md:!mt-auto max-md:pt-6">
                   By clicking continue, you agree to our{" "}
                   <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link> and{" "}
                   <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
@@ -283,7 +300,7 @@ export function LandingPage() {
         </section>
       </div>
 
-      <footer className="relative py-2 text-center text-sm text-muted-foreground">
+      <footer className="relative py-2 text-center text-sm text-muted-foreground max-md:hidden">
         © 2026 Crab.ai.
       </footer>
     </div>

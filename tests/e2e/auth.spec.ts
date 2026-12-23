@@ -21,6 +21,17 @@ test("wrong password does not sign in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
 });
 
+test("on a phone the landing page is only the sign-in form, Google included, on one screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading")).toHaveText(["Welcome to Crab.ai"]);
+  for (const name of ["Sign in", "Continue with Google", "New here? Create an account"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport({ ratio: 1 });
+});
+
 const SIGNED_UP = "If that email is new, check your inbox to confirm it. Otherwise, sign in.";
 
 test("the answer to a sign-up doesn't claim an email was sent", async ({ page }) => {
