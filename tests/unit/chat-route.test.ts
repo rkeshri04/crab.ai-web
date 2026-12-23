@@ -9,7 +9,7 @@ let tables: Record<string, { data: unknown; error: unknown }>;
 /** A query on one of them: every filter returns it again, and awaiting it gives the answer. */
 const query = (table: string) => {
   const builder: Record<string, unknown> = { then: (resolve: (value: unknown) => void) => resolve(tables[table]) };
-  for (const method of ["select", "neq", "or", "order", "limit", "is", "in"]) builder[method] = () => builder;
+  for (const method of ["select", "neq", "or", "order", "limit", "is", "in", "range"]) builder[method] = () => builder;
   return builder;
 };
 
@@ -80,7 +80,7 @@ beforeEach(() => {
     get_chat_texts: { data: [{ id: RECORDING, head: "atp is energy", tail: "", cut: false }], error: null },
   };
   rpc.mockImplementation(async (name: string) => database[name]);
-  tables = { planner_items: { data: [], error: null }, folders: { data: [], error: null }, recordings: { data: [], error: null } };
+  tables = { recording_marks: { data: [], error: null }, planner_items: { data: [], error: null }, folders: { data: [], error: null }, recordings: { data: [], error: null } };
   // Newest first, as the route asks for them.
   messages.mockResolvedValue({
     data: [
@@ -141,6 +141,7 @@ describe("POST /api/chat", () => {
     expect(sentToWorker()).toEqual({
       sources: [{ ref: 1, title: "Cells", folder: "Home / Biology", date: "2026-10-01", text: "atp is energy" }],
       catalog: "Lectures covered: 1.\n- Cells | Home / Biology | 2026-10-01 | 1:00",
+      marks: "No moments are marked in the sources given with their text.",
       planner: "Today is Monday, 2026-10-05.\nItems dated before 2026-09-21 are not listed.\nNo items.",
       history: [
         { role: "user", message: "What is a cell?" },
@@ -205,6 +206,21 @@ describe("POST /api/chat", () => {
     expect(finished()).toEqual(released);
   });
 
+  it("sends the marks of the lectures whose text it sends", async () => {
+    database.get_chat_texts = { data: [{ id: RECORDING, head: "[0:00] atp [0:31] is energy", tail: "", cut: false }], error: null };
+    tables.recording_marks = { data: [{ recording_id: RECORDING, at_seconds: 40 }], error: null };
+    await (await ask()).text();
+    expect(sentToWorker().marks).toBe("Sources with marked moments: 1.\n- Source 1: 1 mark, in the paragraphs at [1 @ 0:31]");
+  });
+
+  it("still answers when the marks can't be read, and tells the model", async () => {
+    tables.recording_marks = { data: null, error: { code: "57014" } };
+    const res = await ask();
+    expect(res.status).toBe(200);
+    expect(parseChatStream(await res.text()).text).toBe("ATP is energy [1].");
+    expect(sentToWorker().marks).toMatch(/couldn't be read/);
+  });
+
   describe("choosing lectures by the question", () => {
     const NEW = "11111111-1111-4111-8111-111111111111";
     const MIDDLE = "22222222-2222-4222-8222-222222222222";
@@ -219,7 +235,7 @@ describe("POST /api/chat", () => {
 
     beforeEach(() => {
       // Three lectures that don't fit together, but any one does.
-      vi.stubEnv("CRAB_CHAT_BUDGET", "16000");
+      vi.stubEnv("CRAB_CHAT_BUDGET", "26000");
       database.get_chat_sources = {
         data: { total: 3, recordings: [lectureOf(NEW, "New", "2026-10-03T10:00:00Z"), lectureOf(MIDDLE, "Middle", "2026-10-02T10:00:00Z"), lectureOf(OLD, "Old", "2026-10-01T10:00:00Z")] },
         error: null,

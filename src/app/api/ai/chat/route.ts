@@ -1,3 +1,4 @@
+import { recordingMarksText } from "@/lib/chat/chat-marks";
 import { createClient } from "@/lib/supabase/server";
 import { AI_EMPTY_REPLY, AI_STREAM_ERROR_MARKER, SUMMARIZE_PROMPT, aiChatRequestSchema, type ChatMessage } from "@/lib/validation";
 import { askWorker } from "@/server/ai";
@@ -16,7 +17,7 @@ export const maxDuration = 300;
  * POST /api/ai/chat  { recordingId, message } → the answer as a text stream | { error }
  *
  * The AI assistant's only entry point. The browser sends just the recording id
- * and the new message; the transcript and the stored conversation are read
+ * and the new message; the transcript, marks and stored conversation are read
  * here as the signed-in user (RLS), the profanity filter runs in the database,
  * and only this server holds the worker's secret. The conversation is saved
  * here too, so the browser never writes ai_conversations directly. Whatever
@@ -70,11 +71,12 @@ export async function POST(request: Request) {
 
   // A summary doesn't depend on the chat so far; leaving the history out keeps
   // it the same every time and the prompt smaller.
+  const transcript = context.timedTranscript ?? context.transcript;
   const result = await askWorker({
     userId,
     recordingId,
-    // A summary is stored and shown without times, so it is made without them.
-    transcript: action === "summarize" ? context.transcript : (context.timedTranscript ?? context.transcript),
+    // A summary is stored and shown without times and marks, so it is made without them.
+    ...(action === "summarize" ? { transcript: context.transcript } : { transcript, marks: recordingMarksText(transcript, context.marks) }),
     history: action === "summarize" ? [] : context.messages,
     message,
   });

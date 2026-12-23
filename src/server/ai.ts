@@ -56,6 +56,7 @@ export function askWorker({
   userId,
   recordingId,
   transcript,
+  marks,
   history,
   message,
   fetchImpl,
@@ -64,6 +65,8 @@ export function askWorker({
   /** Keeps a recording's questions on one model instance so its prompt prefix stays cached. */
   recordingId: string;
   transcript: string;
+  /** The marked moments (lib/chat/chat-marks); left out for a summary, which doesn't depend on them. */
+  marks?: string;
   /** The earlier turns, without the new message (that is `message`). */
   history: ChatMessage[];
   message: string;
@@ -71,17 +74,18 @@ export function askWorker({
 }): Promise<WorkerResult> {
   return callWorker(
     userId,
-    { transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS), history: workerHistory(history), message, recordingId },
+    { transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS), marks, history: workerHistory(history), message, recordingId },
     { fetchImpl },
   );
 }
 
-/** A question about many recordings. The sources, catalog and Planner already fit the budget (lib/chat-context). */
+/** A question about many recordings. The sources, catalog, marks and Planner already fit the budget (lib/chat-context). */
 export function askChatWorker({
   userId,
   chatId,
   sources,
   catalog,
+  marks,
   planner,
   history,
   message,
@@ -93,6 +97,8 @@ export function askChatWorker({
   chatId: string;
   sources: ChatSource[];
   catalog: string;
+  /** The marked moments of the sources (lib/chat/chat-marks). */
+  marks: string;
   /** Today's date and the covered Planner items (lib/planner/chat). */
   planner: string;
   history: ChatMessage[];
@@ -101,7 +107,7 @@ export function askChatWorker({
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<WorkerResult> {
-  return callWorker(userId, { sources, catalog, planner, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
+  return callWorker(userId, { sources, catalog, marks, planner, history: workerHistory(history), message, sessionId: chatId }, { signal, fetchImpl });
 }
 
 /** The Planner scan of one piece of a transcript. The answer arrives whole, as the model's JSON. */

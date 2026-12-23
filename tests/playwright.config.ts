@@ -67,7 +67,7 @@ export default defineConfig({
         CRAB_AI_WORKER_URL: `http://127.0.0.1:${AI_STUB_PORT}`,
         CRAB_AI_WORKER_SECRET: AI_STUB_SECRET,
         // A few short lectures stand in for a library too long for one question, so the chat has to choose.
-        CRAB_CHAT_BUDGET: "14000",
+        CRAB_CHAT_BUDGET: "24000",
       },
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,

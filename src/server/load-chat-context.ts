@@ -1,5 +1,6 @@
 import "server-only";
 import { assembleChatContext, CHAT_BUDGET, chatSourcesSchema, chatTextsSchema, fitsWhole, planChatContext, type ChatSources } from "@/lib/chat/chat-context";
+import { chatMarksText } from "@/lib/chat/chat-marks";
 import { blendQueries, rankSources, routingOrder, usedRecordings } from "@/lib/chat/chat-routing";
 import { buildFolderTree } from "@/lib/folder-tree";
 import { passedFrom, plannerSection } from "@/lib/planner/chat";
@@ -8,6 +9,7 @@ import { EMBED_DIMENSIONS, vectorLiteral } from "@/lib/recording-index";
 import { isLectureRoutingDisabled } from "@/lib/flags";
 import type { createClient } from "@/lib/supabase/server";
 import type { ChatAnswerContext, ChatMention } from "@/lib/validation";
+import { loadMarksByRecording } from "@/server/chunks";
 import { loadProposingLectures } from "@/server/planner-rows";
 import { askEmbedWorker } from "./ai";
 
@@ -47,7 +49,8 @@ export interface RoutingInput {
  * (any more): the question never widens to everything. The Planner items follow
  * the same mentions, and `today` (the asker's date) says which are still ahead.
  * Everything is read as the user, and Trash is left out; both database functions
- * filter the text. Throws if a read fails.
+ * filter the text. Throws if a read fails, except that of the marks: the model is
+ * told that they are missing.
  *
  * With `routing`, a question without mentions whose lectures don't all fit sends
  * the ones nearest the question, whole, instead of the newest. Anything that
@@ -67,12 +70,19 @@ export async function buildChatContext(supabase: Supabase, mentions: readonly Ch
   const order = routable && mentions.length === 0 && !fitsWhole(sources, total) ? await chooseOrder(supabase, sources, total, routable) : null;
 
   const plan = planChatContext(sources, total, order ?? undefined);
-  const [texts, planner] = await Promise.all([
+  const [texts, planner, marks] = await Promise.all([
     readTexts(supabase, plan.included.map((i) => i.request)),
     readPlanner(supabase, mentions, today),
+    readMarks(supabase, plan.included.flatMap(({ recording, request }) => ("summary" in request ? [] : [recording.id]))),
   ]);
   const assembled = assembleChatContext(plan, texts);
-  return { ...assembled, context: order ? { ...assembled.context, routed: true } : assembled.context, planner };
+  const { sources: sent, context } = assembled;
+  return {
+    ...assembled,
+    context: order ? { ...context, routed: true } : context,
+    marks: chatMarksText({ sources: sent, recordingIds: context.sources, marks, leftOut: context.leftOut }),
+    planner,
+  };
 }
 
 /**
@@ -111,6 +121,18 @@ async function readTexts(supabase: Supabase, requests: ReturnType<typeof planCha
   const read = await supabase.rpc("get_chat_texts", { p_requests: requests });
   if (read.error) throw new Error(`get_chat_texts failed: ${read.error.message}`);
   return chatTextsSchema.parse(read.data);
+}
+
+/** The marks of these recordings, or null when they can't be read. */
+async function readMarks(supabase: Supabase, recordingIds: string[]) {
+  try {
+    const { data, error } = await loadMarksByRecording(supabase, recordingIds);
+    if (error) console.error("Reading marks for a chat question failed", error.code);
+    return data;
+  } catch (error) {
+    console.error("Reading marks for a chat question failed", error instanceof Error ? error.name : "unknown error");
+    return null;
+  }
 }
 
 /** A failed read throws rather than telling the model there is nothing due. */

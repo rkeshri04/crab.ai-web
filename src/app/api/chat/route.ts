@@ -23,7 +23,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
  * POST /api/chat  { chatId, today? } → the answer to the chat's unanswered question, as
  * a text stream (see lib/chat-stream) | { error }
  *
- * The browser sends no text: the question, history, lectures and Planner are read
+ * The browser sends no text: the question, history, lectures, marks and Planner are read
  * here as the signed-in user (RLS). `today` is its local date, for what is due. The question is claimed first, which counts it
  * against the day's limit and lets only one answer be written at a time. Every
  * way out stores the answer or releases the claim, except a caller who leaves
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
       chatId,
       sources: context.sources,
       catalog: context.catalog,
+      marks: context.marks,
       planner: context.planner,
       history,
       message: question,

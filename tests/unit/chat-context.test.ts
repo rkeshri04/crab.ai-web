@@ -3,6 +3,7 @@ import {
   assembleChatContext,
   CHAT_BUDGET,
   CHAT_CATALOG_BUDGET,
+  CHAT_MARKS_BUDGET,
   CHAT_MIN_SHARE,
   CHAT_PLANNER_BUDGET,
   chatHistory,
@@ -42,8 +43,8 @@ const many = (count: number, fields: Partial<Recording>) => Array.from({ length:
 
 const requestFor = (plan: ChatContextPlan, n: number) => plan.included.find((i) => i.recording.id === id(n))?.request;
 
-/** What is left for lectures beside the catalog and the room kept for the Planner. */
-const room = (plan: ChatContextPlan) => CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(plan.catalog);
+/** What is left for lectures beside the catalog and the room kept for the marks and the Planner. */
+const room = (plan: ChatContextPlan) => CHAT_BUDGET - CHAT_MARKS_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(plan.catalog);
 
 /** How many weighted characters of transcript and summary the plan asks for. */
 function plannedSize(plan: ChatContextPlan) {
@@ -162,7 +163,7 @@ describe("planChatContext", () => {
 });
 
 describe("fitsWhole", () => {
-  const available = (list: Recording[]) => CHAT_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(planChatContext(sources(list)).catalog);
+  const available = (list: Recording[]) => CHAT_BUDGET - CHAT_MARKS_BUDGET - CHAT_PLANNER_BUDGET - weightedLength(planChatContext(sources(list)).catalog);
 
   it("is true when every transcript goes whole, even right at the limit", () => {
     expect(fitsWhole(sources(many(3, { chars: 1_000 })))).toBe(true);
@@ -191,8 +192,8 @@ describe("fitsWhole", () => {
 
   it("follows a lowered budget", () => {
     const list = many(3, { chars: 3_000 });
-    expect(fitsWhole(sources(list), 16_000)).toBe(false);
-    expect(fitsWhole(sources(list), 30_000)).toBe(true);
+    expect(fitsWhole(sources(list), 26_000)).toBe(false);
+    expect(fitsWhole(sources(list), 40_000)).toBe(true);
   });
 });
 
@@ -233,9 +234,9 @@ describe("planChatContext in an order", () => {
   });
 
   it("lets a first choice take the room kept for summaries, rather than being shortened", () => {
-    const library = sources([recording(1, { chars: 370_000 }), ...[2, 3, 4].map((n) => recording(n, { chars: 100_000, summary_chars: 10_000 }))]);
+    const library = sources([recording(1, { chars: 360_000 }), ...[2, 3, 4].map((n) => recording(n, { chars: 100_000, summary_chars: 10_000 }))]);
     const plan = planChatContext(library, CHAT_BUDGET, [id(1), id(2), id(3), id(4)]);
-    expect(sentOf(plan, 1)).toBeGreaterThanOrEqual(370_000);
+    expect(sentOf(plan, 1)).toBeGreaterThanOrEqual(360_000);
     // What it leaves over is all the summaries get.
     expect(plan.included.filter((i) => "summary" in i.request)).toHaveLength(1);
     expect(plan.leftOut).toBe(2);
@@ -261,7 +262,7 @@ describe("planChatContext in an order", () => {
   it("weighs Japanese lectures by their language when they are filled", () => {
     const library = sources([recording(1, { chars: 60_000, language: "ja" }), recording(2, { chars: 60_000 }), recording(3, { chars: 60_000 })]);
     // The Japanese one weighs 240,000 and the English 60,000, which leaves no room for a third.
-    const plan = planChatContext(library, 320_000, [id(1), id(2), id(3)]);
+    const plan = planChatContext(library, 330_000, [id(1), id(2), id(3)]);
     expect(ids(plan)).toEqual([id(2), id(1)]);
   });
 
@@ -296,7 +297,7 @@ describe("assembleChatContext", () => {
 
   it("asks for transcripts with their times, and for summaries as they are", () => {
     expect(plan.included.map(({ request }) => request)).toEqual(plan.included.map(() => expect.objectContaining({ timed: true })));
-    const tight = planChatContext(sources([recording(1, { chars: 2_000 }), recording(2, { chars: 2_000, summary_chars: 100 })]), CHAT_PLANNER_BUDGET + 3_000, [id(1)]);
+    const tight = planChatContext(sources([recording(1, { chars: 2_000 }), recording(2, { chars: 2_000, summary_chars: 100 })]), CHAT_MARKS_BUDGET + CHAT_PLANNER_BUDGET + 3_000, [id(1)]);
     expect(tight.included.map(({ request }) => request)).toContainEqual({ id: id(2), summary: true });
   });
 

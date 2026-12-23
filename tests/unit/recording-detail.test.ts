@@ -108,6 +108,7 @@ describe("getAiContext", () => {
       transcript: "cells divide",
       timedTranscript: "[0:00] cells [0:31] divide",
       summary: null,
+      marks: [3, 40],
       messages: MESSAGES,
     });
   });
@@ -116,6 +117,14 @@ describe("getAiContext", () => {
     cache.mockResolvedValue({ data: null, error: null });
     filterChunks.mockResolvedValue("cells divide");
     expect(await getAiContext("rec")).toMatchObject({ transcript: "cells divide", timedTranscript: null });
+  });
+
+  it.each([
+    ["answers with an error", () => loadMarks.mockResolvedValue({ data: null, error: { code: "57014" } })],
+    ["fails", () => loadMarks.mockRejectedValue(new Error("offline"))],
+  ])("goes on without the marks, and says so, when their read %s", async (_, breakIt) => {
+    breakIt();
+    expect(await getAiContext("rec")).toMatchObject({ transcript: "cells divide", marks: null });
   });
 
   it("fails rather than pass off an unread conversation as an empty one", async () => {
@@ -147,13 +156,18 @@ describe("reloadConversation", () => {
 describe("getTranscript", () => {
   const ID = "d4000000-0000-4000-8000-000000000004";
 
-  it("reads the title and the paragraphs, as the user and not from Trash", async () => {
-    expect(await getTranscript(ID)).toEqual({ data: { title: "Cells", paragraphs: [{ startTime: 0, text: "Cells divide." }] } });
+  it("reads the title, the paragraphs and the marks, as the user and not from Trash", async () => {
+    expect(await getTranscript(ID)).toEqual({ data: { title: "Cells", paragraphs: [{ startTime: 0, text: "Cells divide." }], marks: [3, 40] } });
     expect(filters).toEqual([
       ["id", ID],
       ["user_id", "user"],
       ["deleted_at", null],
     ]);
+  });
+
+  it("shows the transcript without marks when those can't be read", async () => {
+    loadMarks.mockRejectedValue(new Error("offline"));
+    expect((await getTranscript(ID)).data).toMatchObject({ title: "Cells", marks: [] });
   });
 
   it("says so when there is no such recording: someone else's, or one in Trash", async () => {

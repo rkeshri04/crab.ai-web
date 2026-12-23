@@ -3,6 +3,7 @@ import { failAi, login, stubAi } from "./support/app";
 import { arrange, main } from "./support/arrange";
 import { ids, transcripts } from "./support/data";
 import { openAssistant } from "./support/layout";
+import { adminClient } from "./support/recording";
 
 // The AI stub is one shared server process, so these run one at a time.
 test.describe.configure({ mode: "serial" });
@@ -89,6 +90,34 @@ test("AI assistant: an answer's time goes to that moment beside it, and only que
   expect(question.transcript).toContain("[2:00] Osmosis moves water. [3:00]");
   expect(summary.transcript).toContain("Osmosis moves water.");
   expect(summary.transcript).not.toMatch(/\[\d+:\d+\]/);
+});
+
+test("AI assistant: a question sends the marks, but not a removed one", async ({ page }) => {
+  const data = await arrange(ids.nina.folder);
+  const id = await data.recording(data.named("Marked lecture"), ids.nina.folder, { duration: 300 });
+  await data.paragraphs(id, [[0, "Welcome."], [60, "Osmosis moves water."], [120, "Cells divide."]]);
+  await adminClient().from("recording_marks").insert([70, 130].map((at_seconds) => ({ recording_id: id, at_seconds }))).throwOnError();
+  const requests = await stubAi("You marked osmosis [1:00].");
+  await login(page, "nina");
+  await page.goto(`/r/${id}`);
+  await openAssistant(page);
+  const ask = async (question: string, count: number) => {
+    await main(page).getByRole("textbox", { name: "Ask about this transcript" }).fill(question);
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await requests()).length).toBe(count);
+    await expect(page.getByText("AI is thinking...")).toHaveCount(0);
+  };
+
+  await ask("What did I mark?", 1);
+  await main(page).getByRole("button", { name: "Remove mark at 2:10" }).click();
+  await expect
+    .poll(async () => (await adminClient().from("recording_marks").select("at_seconds").eq("recording_id", id).throwOnError()).data)
+    .toEqual([{ at_seconds: 70 }]);
+  await ask("And now?", 2);
+  expect((await requests()).map((request) => request.marks)).toEqual([
+    "2 marks, in the paragraphs at [1:00], [2:00]",
+    "1 mark, in the paragraphs at [1:00]",
+  ]);
 });
 
 test("AI assistant: Send shows only once something is typed, and Shift+Enter adds a line", async ({ page }) => {

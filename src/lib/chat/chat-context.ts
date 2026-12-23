@@ -10,7 +10,7 @@ import type { ChatAnswerContext, ChatMessage } from "@/lib/validation";
  * Sizes are "weighted characters", about four to a token.
  */
 
-/** About 100,000 tokens of lecture text, catalog and Planner per question. */
+/** About 100,000 tokens of lecture text, catalog, marks and Planner per question. */
 export const CHAT_BUDGET = 400_000;
 /**
  * The part of the budget for the Planner (lib/planner/chat.ts). It is set aside
@@ -18,6 +18,8 @@ export const CHAT_BUDGET = 400_000;
  * which would lose the model's cached prompt prefix.
  */
 export const CHAT_PLANNER_BUDGET = 10_000;
+/** The part for the marked moments (lib/chat/chat-marks.ts), set aside whole for the same reason. */
+export const CHAT_MARKS_BUDGET = 10_000;
 /** The most of the budget the list of lectures may take; the oldest are left off first. */
 export const CHAT_CATALOG_BUDGET = 100_000;
 /** A smaller part of a transcript says too little, so older recordings give way instead. */
@@ -233,6 +235,9 @@ function inPriorityOrder(recordings: readonly Recording[], order: readonly strin
   return [...recordings].sort((a, b) => (place.get(a.id) ?? last) - (place.get(b.id) ?? last));
 }
 
+/** What is left of `total` for the lectures' text. */
+const textBudget = (total: number, catalog: string) => total - CHAT_PLANNER_BUDGET - CHAT_MARKS_BUDGET - weightedLength(catalog);
+
 /** Asks for a transcript's start and end with their times, `chars` in all; one that short comes back whole. */
 const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math.ceil(chars / 2), tail: Math.floor(chars / 2), timed: true });
 
@@ -243,7 +248,7 @@ const endsOf = (id: string, chars: number): ChatTextRequest => ({ id, head: Math
  */
 export function fitsWhole(sources: ChatSources, total = CHAT_BUDGET): boolean {
   if (sources.total > sources.recordings.length) return false;
-  const budget = total - CHAT_PLANNER_BUDGET - weightedLength(buildCatalog(sources));
+  const budget = textBudget(total, buildCatalog(sources));
   return sources.recordings.reduce((sum, r) => sum + (r.chars > 0 ? transcriptSize(r) : 0), 0) <= budget;
 }
 
@@ -254,7 +259,7 @@ export function fitsWhole(sources: ChatSources, total = CHAT_BUDGET): boolean {
  */
 export function planChatContext(sources: ChatSources, total = CHAT_BUDGET, order?: readonly string[]): ChatContextPlan {
   const catalog = buildCatalog(sources);
-  const budget = total - CHAT_PLANNER_BUDGET - weightedLength(catalog);
+  const budget = textBudget(total, catalog);
   const { whole, summarized, dropped, summaryCost } = order
     ? fillInOrder(inPriorityOrder(sources.recordings, order), budget)
     : chooseRecordings(sources.recordings, budget);

@@ -317,8 +317,9 @@ test("a lecture cited without a time opens at its start", async ({ page }) => {
   await expect(dialog(page, title).getByRole("link", { name: "Open lecture" })).toHaveAttribute("href", `/r/${id}`);
 });
 
-test("a question sends the lecture's times, and the answer's lead to them", async ({ page }) => {
-  const { title, path } = await timedChat("It moves.");
+test("a question sends the lecture's times and marks, and the box the answer opens shows both", async ({ page }) => {
+  const { id, title, path } = await timedChat("It moves.");
+  await adminClient().from("recording_marks").insert({ recording_id: id, at_seconds: 170 }).throwOnError();
   const ai = await stubChatAi({ reply: "Water moves [1 @ 2:40]." });
   await login(page, "chet");
   await page.goto(path);
@@ -327,8 +328,14 @@ test("a question sends the lecture's times, and the answer's lead to them", asyn
 
   await citation(page, `${title} · 2:40`).click();
   await expect(citedParagraph(page)).toContainText("Said at second 160.");
-  const sent = (await ai.requests()).flatMap((request) => request.sources).filter((source) => source.title === title);
-  expect(sent).toHaveLength(1);
+  await expect(citedParagraph(page)).toHaveAccessibleName("2:40 Marked at 2:50");
+  await expect(box(page).getByText("Marked at")).toHaveCount(1);
+  await expect(box(page).getByRole("button", { name: /mark/i })).toHaveCount(0);
+
+  const requests = (await ai.requests()).filter((request) => request.sources.some((source) => source.title === title));
+  expect(requests).toHaveLength(1);
+  expect(requests[0].marks).toContain("- Source 1: 1 mark, in the paragraphs at [1 @ 2:40]");
+  const sent = requests[0].sources.filter((source) => source.title === title);
   expect(sent[0].text).toContain("[2:40] Said at second 160.");
 });
 

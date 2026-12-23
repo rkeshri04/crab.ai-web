@@ -9,13 +9,13 @@ import type { PeekSource } from "@/context/TranscriptPeekContext";
 import { placePeek } from "@/lib/chat/peek-position";
 import { NO_TRANSCRIPT } from "@/lib/dashboard";
 import { recordingHref } from "@/lib/routes";
-import { paragraphAt, type TranscriptParagraph } from "@/lib/transcript";
+import { marksByParagraph, paragraphAt, type TranscriptParagraph } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 
 export type PeekTranscript =
   | { status: "loading" }
   | { status: "failed"; error: string }
-  | { status: "ready"; title: string; paragraphs: TranscriptParagraph[] };
+  | { status: "ready"; title: string; paragraphs: TranscriptParagraph[]; marks: number[] };
 
 interface TranscriptPeekProps {
   ref: RefObject<HTMLDivElement | null>;
@@ -44,6 +44,7 @@ export function TranscriptPeek({ ref, source, pinned, transcript, leaveAfterMs, 
   const ready = transcript.status === "ready";
   const title = ready ? transcript.title : source.title;
   const citedIndex = ready && source.atSeconds !== undefined ? paragraphAt(transcript.paragraphs, source.atSeconds) : -1;
+  const marks = ready ? marksByParagraph(transcript.paragraphs, transcript.marks) : [];
 
   useKeptBeside(ref, source.id);
   // After the box is shown, as nothing in it has a place before. Only the text is scrolled: scrollIntoView() could move the chat.
@@ -121,6 +122,7 @@ export function TranscriptPeek({ ref, source, pinned, transcript, leaveAfterMs, 
                   key={paragraph.startTime}
                   ref={index === citedIndex ? cited : undefined}
                   paragraph={paragraph}
+                  marks={marks[index]}
                   chosen={index === citedIndex}
                 />
               ))

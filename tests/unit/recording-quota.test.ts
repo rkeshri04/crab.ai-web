@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", model);
   vi.spyOn(console, "error").mockImplementation(() => {});
   getCurrentUser.mockResolvedValue({ id: USER });
-  getAiContext.mockResolvedValue({ transcript: "atp is energy", summary: null, messages: [] });
+  getAiContext.mockResolvedValue({ transcript: "atp is energy", summary: null, marks: [], messages: [] });
   rpc.mockResolvedValue({ data: null, error: null });
   for (const method of [query.select, query.eq, query.is, query.insert]) method.mockReturnValue(query);
   model.mockImplementation(async () => new Response("An answer."));
@@ -96,8 +96,9 @@ describe("POST /api/ai/chat limits", () => {
 });
 
 describe("POST /api/ai/chat times", () => {
-  const sent = () => JSON.parse(model.mock.calls[0][1]?.body as string).transcript;
-  const context = { transcript: "atp is energy", timedTranscript: "[0:00] atp is [0:31] energy", summary: null, messages: [] };
+  const body = () => JSON.parse(model.mock.calls[0][1]?.body as string);
+  const sent = () => body().transcript;
+  const context = { transcript: "atp is energy", timedTranscript: "[0:00] atp is [0:31] energy", summary: null, marks: [40], messages: [] };
 
   it("sends a question the times", async () => {
     getAiContext.mockResolvedValue(context);
@@ -105,10 +106,21 @@ describe("POST /api/ai/chat times", () => {
     expect(sent()).toBe(context.timedTranscript);
   });
 
+  it.each([
+    [[40], "1 mark, in the paragraphs at [0:31]"],
+    [[], "No moments are marked in this recording."],
+    [null, "The student's marks couldn't be read, so it isn't known whether there are any."],
+  ])("sends a question the marks (%j)", async (marks, text) => {
+    getAiContext.mockResolvedValue({ ...context, marks });
+    expect(await (await ask()).text()).toBe("An answer.");
+    expect(body().marks).toBe(text);
+  });
+
   it("makes a summary from the text without them", async () => {
     getAiContext.mockResolvedValue(context);
     await (await summarize()).text();
     expect(sent()).toBe(context.transcript);
+    expect(body()).not.toHaveProperty("marks");
   });
 
   it("sends the plain text when there is no other", async () => {

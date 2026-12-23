@@ -2,8 +2,8 @@
 
 Status: **phases 1, 2 and 3 done** (phase 3's evaluation passes, once places the
 questions had missed were added), **phase 4 built, its worker deployed**, with
-[one evaluation run still to do](#still-to-do-the-evaluation). Phase 5 is not started
-and can go ahead. Its decisions are proposals until agreed. Phases 1, 3 and 4 need no migration; phase 2
+[one evaluation run still to do](#still-to-do-the-evaluation). **Phase 5 built**; its
+worker isn't deployed yet, and must be before the app. Phases 1, 3 and 4 need no migration; phase 2
 adds one. Phases 3, 4 and 5 change the AI worker.
 
 Goals:

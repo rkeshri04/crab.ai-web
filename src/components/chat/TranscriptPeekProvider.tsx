@@ -6,7 +6,7 @@ import { TranscriptPeekContext, type PeekSource } from "@/context/TranscriptPeek
 import type { TranscriptParagraph } from "@/lib/transcript";
 import type { ActionResult } from "@/server/actions/result";
 
-export type LoadTranscript = (recordingId: string) => Promise<ActionResult<{ title: string; paragraphs: TranscriptParagraph[] }>>;
+export type LoadTranscript = (recordingId: string) => Promise<ActionResult<{ title: string; paragraphs: TranscriptParagraph[]; marks: number[] }>>;
 
 /** How long the pointer rests on a citation before its preview, so that passing over one shows nothing. */
 const PREVIEW_AFTER_MS = 300;

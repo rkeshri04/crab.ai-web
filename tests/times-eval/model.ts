@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import type { ChatSource } from "@/lib/chat/chat-context";
 import { buildFolderTree } from "@/lib/folder-tree";
+import { chatMarksText, recordingMarksText } from "@/lib/chat/chat-marks";
 import { plannerSection } from "@/lib/planner/chat";
 import { askChatWorker, askWorker, type WorkerResult } from "@/server/ai";
 import worker from "../../workers/ai/index.js";
@@ -34,15 +35,19 @@ async function answerOf(request: () => Promise<WorkerResult>, wait: typeof pause
 }
 
 export function asker({ wait = pause, fetchImpl = fetch } = {}): Ask {
-  return (transcript, message) =>
-    answerOf(() => askWorker({ userId: EVAL_ID, recordingId: EVAL_ID, transcript, history: [], message, fetchImpl }), wait);
+  return (transcript, message) => {
+    const marks = recordingMarksText(transcript, []);
+    return answerOf(() => askWorker({ userId: EVAL_ID, recordingId: EVAL_ID, transcript, marks, history: [], message, fetchImpl }), wait);
+  };
 }
 
 export function acrossAsker({ wait = pause, fetchImpl = fetch } = {}): AskAcross {
-  // Always sent by the app, so its instructions are part of the prompt.
+  // The Planner and the marks are always sent by the app, so their instructions are part of the prompt.
   const planner = plannerSection({ items: [], tree: buildFolderTree([]), mentions: [], today: "2026-09-01" });
-  return (sources, catalog, message) =>
-    answerOf(() => askChatWorker({ userId: EVAL_ID, chatId: EVAL_ID, sources, catalog, planner, history: [], message, fetchImpl }), wait);
+  return (sources, catalog, message) => {
+    const marks = chatMarksText({ sources, recordingIds: {}, marks: new Map(), leftOut: 0 });
+    return answerOf(() => askChatWorker({ userId: EVAL_ID, chatId: EVAL_ID, sources, catalog, marks, planner, history: [], message, fetchImpl }), wait);
+  };
 }
 
 /** The worker's code as it is here, with its model calls going to Workers AI, so that a prompt can be judged before it is deployed. */

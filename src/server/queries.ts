@@ -166,6 +166,18 @@ export async function loadConversation(supabase: Supabase, recordingId: string, 
   }
 }
 
+/** A recording's marked moments, earliest first, or null when they can't be read. Never rejects. */
+async function readMarks(supabase: Supabase, recordingId: string): Promise<number[] | null> {
+  try {
+    const { data, error } = await loadMarks(supabase, recordingId);
+    if (error) throw error;
+    return data;
+  } catch (error) {
+    console.error("Failed to load marks", recordingId, error);
+    return null;
+  }
+}
+
 /**
  * One recording with its full transcript (all chunks, in order) and its AI
  * conversation, or null when it doesn't exist, isn't the caller's or is in Trash.
@@ -191,16 +203,7 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
       return [];
     });
 
-  const marksFailed = (error: unknown) => console.error("Failed to load marks", recordingId, error);
-  const marks = loadMarks(supabase, recordingId)
-    .then(({ data, error }) => {
-      if (error) marksFailed(error);
-      return data ?? [];
-    })
-    .catch((error: unknown) => {
-      marksFailed(error);
-      return [];
-    });
+  const marks = readMarks(supabase, recordingId).then((read) => read ?? []);
 
   const messages = loadConversation(supabase, recordingId, user.id);
 
@@ -234,22 +237,25 @@ export async function getRecordingDetail(recordingId: string): Promise<Recording
 export interface RecordingTranscript {
   title: string;
   paragraphs: TranscriptParagraph[];
+  /** Marked moments in seconds, earliest first; none when they can't be read. */
+  marks: number[];
 }
 
 /**
- * The title and transcript of one of the user's recordings, or null when it
- * doesn't exist, isn't theirs or is in Trash. Throws when either can't be read,
- * so that a failure doesn't pass for an empty transcript.
+ * The title, transcript and marks of one of the user's recordings, or null when it
+ * doesn't exist, isn't theirs or is in Trash. Throws when the title or
+ * transcript can't be read, so that a failure doesn't pass for an empty transcript.
  */
 export async function loadTranscript(supabase: Supabase, recordingId: string, userId: string): Promise<RecordingTranscript | null> {
-  const [recording, chunks] = await Promise.all([
+  const [recording, chunks, marks] = await Promise.all([
     supabase.from("recordings").select("title").eq("id", recordingId).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
     loadChunks(supabase, recordingId),
+    readMarks(supabase, recordingId),
   ]);
   if (recording.error) throw new Error(`Failed to load recording: ${recording.error.message}`);
   if (!recording.data) return null;
   if (chunks.error) throw new Error(`Failed to load transcript chunks: ${chunks.error.message}`);
-  return { title: recording.data.title, paragraphs: transcriptParagraphs(chunks.data ?? []) };
+  return { title: recording.data.title, paragraphs: transcriptParagraphs(chunks.data ?? []), marks: marks ?? [] };
 }
 
 export interface AiContext {
@@ -259,6 +265,8 @@ export interface AiContext {
   timedTranscript: string | null;
   /** The cached summary, if one was generated. */
   summary: string | null;
+  /** Marked moments in seconds, earliest first, or null when they can't be read: the question is answered without them. */
+  marks: number[] | null;
   /** The stored conversation. */
   messages: ChatMessage[];
 }
@@ -268,7 +276,7 @@ export interface AiContext {
  * caller's or is in Trash. Reads one row of filtered transcript (public.recording_ai,
  * filled when the recording was saved), not every chunk. Recordings without
  * that row (still recording, or too long to filter at save time) fall back to
- * filtering the chunks now. Throws when any of it can't be read: an answer that
+ * filtering the chunks now. Throws when any of it but the marks can't be read: an answer that
  * ignores the conversation so far would be wrong without saying so.
  */
 export async function getAiContext(recordingId: string): Promise<AiContext | null> {
@@ -276,9 +284,10 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
   if (!user) return null;
   const supabase = await createClient();
 
-  const [recording, cache, messages] = await Promise.all([
+  const [recording, cache, marks, messages] = await Promise.all([
     supabase.from("recordings").select("id").eq("id", recordingId).eq("user_id", user.id).is("deleted_at", null).maybeSingle(),
     supabase.from("recording_ai").select("timed_transcript, summary").eq("recording_id", recordingId).maybeSingle(),
+    readMarks(supabase, recordingId),
     loadConversation(supabase, recordingId, user.id),
   ]);
 
@@ -289,11 +298,11 @@ export async function getAiContext(recordingId: string): Promise<AiContext | nul
 
   const timedTranscript = cache.data?.timed_transcript;
   if (timedTranscript != null) {
-    return { transcript: withoutTimes(timedTranscript), timedTranscript, summary: cache.data!.summary, messages };
+    return { transcript: withoutTimes(timedTranscript), timedTranscript, summary: cache.data!.summary, marks, messages };
   }
 
   const filtered = await filterChunks(supabase, recordingId);
-  return { transcript: filtered ?? NO_TRANSCRIPT, timedTranscript: null, summary: null, messages };
+  return { transcript: filtered ?? NO_TRANSCRIPT, timedTranscript: null, summary: null, marks, messages };
 }
 
 /** A page of the caller's chats, most recently used first, starting after the first `offset`. */

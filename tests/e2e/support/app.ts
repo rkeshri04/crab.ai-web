@@ -192,6 +192,8 @@ const AI_STUB = `http://127.0.0.1:${AI_STUB_PORT}`;
 
 export interface AiRequest {
   transcript: string;
+  /** Left out for a summary. */
+  marks?: string;
   history: { role: string; message: string }[];
   message: string;
   /** The user id the server forwarded for rate limiting. */
@@ -228,6 +230,7 @@ export const failAi = (status: number) => setAi(status, "");
 export interface ChatAiRequest {
   sources: { ref: number; title: string; text: string }[];
   catalog: string;
+  marks: string;
   planner: string;
   history: { role: string; message: string }[];
   message: string;

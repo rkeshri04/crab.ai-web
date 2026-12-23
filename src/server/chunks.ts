@@ -47,6 +47,40 @@ export async function loadMarks(supabase: Supabase, recordingId: string) {
   return { data: data?.map((row) => row.at_seconds) ?? null, error };
 }
 
+/** How many ids one request names: they go in its address, which can't be of any length. */
+const IDS_PER_REQUEST = 100;
+
+/** The marked moments of several recordings by recording id, earliest first; one without marks has no entry. */
+export async function loadMarksByRecording(supabase: Supabase, recordingIds: readonly string[]) {
+  const batches = Array.from({ length: Math.ceil(recordingIds.length / IDS_PER_REQUEST) }, (_, i) =>
+    recordingIds.slice(i * IDS_PER_REQUEST, (i + 1) * IDS_PER_REQUEST),
+  );
+  const results = await Promise.all(
+    batches.map((ids) =>
+      allRows((from, to) =>
+        supabase
+          .from("recording_marks")
+          .select("recording_id, at_seconds", { count: "exact" })
+          .in("recording_id", ids)
+          .order("recording_id", { ascending: true })
+          .order("at_seconds", { ascending: true })
+          .range(from, to),
+      ),
+    ),
+  );
+
+  const marks = new Map<string, number[]>();
+  for (const { data, error } of results) {
+    if (error) return { data: null, error };
+    for (const { recording_id, at_seconds } of data ?? []) {
+      const own = marks.get(recording_id);
+      if (own) own.push(at_seconds);
+      else marks.set(recording_id, [at_seconds]);
+    }
+  }
+  return { data: marks, error: null };
+}
+
 /**
  * A transcript as the AI may see it, filtered from the chunks now. For when
  * there is no filtered copy in recording_ai (still recording, or too long to

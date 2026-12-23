@@ -88,7 +88,7 @@ export function judge(scores: readonly QuestionScore[], library: readonly Lectur
 export function evalBudget(value: string | undefined, fallback: number): number {
   if (value === undefined || value === "") return fallback;
   const budget = Number(value);
-  // Below this, the Planner's share and the catalog leave nothing for lectures.
-  if (!Number.isInteger(budget) || budget < 20_000) throw new Error("ROUTING_EVAL_BUDGET must be a whole number of at least 20000.");
+  // Below this, the shares of the Planner and the marks and the catalog leave nothing for lectures.
+  if (!Number.isInteger(budget) || budget < 30_000) throw new Error("ROUTING_EVAL_BUDGET must be a whole number of at least 30000.");
   return budget;
 }

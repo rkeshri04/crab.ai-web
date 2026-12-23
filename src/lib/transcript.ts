@@ -1,5 +1,5 @@
 /** Chunks are only seconds long; this much speech reads as one paragraph. */
-const PARAGRAPH_SECONDS = 30;
+export const PARAGRAPH_SECONDS = 30;
 
 /** Whether speech that began at `startTime` belongs below the paragraph begun at `paragraphStart`, if there is one. */
 export function startsParagraph(startTime: number, paragraphStart: number | null) {
@@ -50,6 +50,11 @@ export function joinTranscript(chunks: { transcript: string | null; start_time: 
   return transcriptParagraphs(chunks)
     .map((p) => p.text)
     .join("\n\n");
+}
+
+/** The times, in seconds, at which the paragraphs of a timed transcript start. One the word filter broke is left out. */
+export function paragraphTimes(timed: string): number[] {
+  return Array.from(timed.matchAll(/\[(\d+):(\d{2})\]/g), ([, minutes, seconds]) => Number(minutes) * 60 + Number(seconds));
 }
 
 /**

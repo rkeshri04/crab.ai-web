@@ -51,9 +51,9 @@ const SECTIONS: LegalSection[] = [
     body: [
       "When you ask the AI assistant something, our server sends what it needs to answer to our AI processing provider, Cloudflare. Transcripts are first passed through a filter that removes inappropriate words.",
       [
-        "A question inside a recording sends that recording's transcript, your question and recent messages of that conversation.",
+        "A question inside a recording sends that recording's transcript, the moments you marked in it, your question and recent messages of that conversation.",
         "A question in Chat covers all your recordings that are not in Trash, or only the folders and recordings you mention with \"@\", so one question can send text from many recordings. Long transcripts may be sent only in part or as a summary.",
-        "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, your question and recent messages of that chat.",
+        "With a Chat question we also send the titles, folder names, dates and lengths of the recordings it covers, the moments you marked in those whose transcript is sent, your question and recent messages of that chat.",
         "A Chat question also sends today's date on your device and the Planner items it covers: their types, titles, course folder names, dates, times and whether they are done or still suggested. Your notes on them are not sent.",
         "When a Chat question without mentions covers more lectures than fit in one question, the question and the one before it are also sent to be turned into numbers (an embedding). They are compared with the search index of your recordings, so the lectures the question is most about are sent first.",
         "A summary of a recording may be generated from its transcript after you save it.",
@@ -116,7 +116,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       summary="Your lectures and notes are yours. Here's what we collect, why, and how you stay in control."
-      lastUpdated="December 7, 2026"
+      lastUpdated="December 23, 2026"
       sections={SECTIONS}
       related={{ href: "/terms", label: "Terms of Service" }}
     />

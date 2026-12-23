@@ -82,7 +82,7 @@ export async function reloadConversation(recordingId: unknown): Promise<ActionRe
   return messages ? { data: messages } : { error: "Couldn't load your conversation." };
 }
 
-/** Reads a recording's transcript for the box a citation opens. */
+/** Reads a recording's transcript and marks for the box a citation opens. */
 export async function getTranscript(recordingId: unknown): Promise<ActionResult<RecordingTranscript>> {
   const auth = await authorize(idSchema, recordingId);
   if (auth.error !== undefined) return { error: auth.error };
