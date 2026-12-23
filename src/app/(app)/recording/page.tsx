@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Route } from "next";
-import { NativeFullScreen } from "@nextshell/web";
+import type { SpeechPlugin } from "@nextshell/speech/web";
+import { NativeFullScreen, usePlugin } from "@nextshell/web";
 import { useNavigation } from "@/context/NavigationContext";
+import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
+import { useIsClient } from "@/hooks/use-is-client";
 import { folderOfRecording } from "@/lib/folder-tree";
 import { endLiveSession, useLiveSession } from "@/lib/live-session";
 import { recordingApi } from "@/lib/recording/serverApi";
@@ -16,18 +19,28 @@ import { RecordingSession } from "@/components/recordings/RecordingSession";
  *
  * The session (a new or resumed recording) is handed over in memory by the
  * dashboard. Opening /recording any other way, or reloading it, has no
- * session, so it goes back to the dashboard.
+ * session, so it goes back to the dashboard, unless the iOS app is still
+ * recording: iOS can end this page while the phone is locked.
  */
 export default function RecordingPage() {
   const { navigate } = useNavigation();
   const { recordings, folderTree, refreshDashboard } = useUserData();
   const live = useLiveSession();
   // Kept for the life of the page, so the screen stays up while navigating away after Stop & Save.
-  const [session] = useState(live);
+  const [session, setSession] = useState(live);
+  if (!session && live) setSession(live);
 
+  const { rejoin } = useRecovery();
+  const speech = usePlugin<SpeechPlugin>("speech");
+  const isClient = useIsClient(); // the plugin isn't known before
+  const looked = useRef(false);
   useEffect(() => {
-    if (!session) navigate("/", { replace: true });
-  }, [session, navigate]);
+    if (session || !isClient || looked.current) return;
+    looked.current = true;
+    void rejoin(speech).then((joined) => {
+      if (!joined) navigate("/", { replace: true });
+    });
+  }, [session, isClient, speech, rejoin, navigate]);
 
   if (!session) return null;
 
@@ -46,6 +59,7 @@ export default function RecordingPage() {
         language={session.language}
         recordingId={session.recordingId}
         resume={session.resume}
+        inApp={session.inApp}
         onUpload={recordingApi.append}
         onUploadMarks={recordingApi.addMarks}
         onHeartbeat={recordingApi.heartbeat}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { MissingFolder } from "@/components/folder/MissingFolder";
+import { AppSpeechDialog } from "@/components/recordings/AppSpeechDialog";
 import { NewRecordingModal } from "@/components/recordings/NewRecordingModal";
 import { OfflineSpeechDialog } from "@/components/recordings/OfflineSpeechDialog";
 import { UnfinishedRecordings } from "@/components/recordings/UnfinishedRecordings";
@@ -11,6 +12,7 @@ import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
 import type { LiveLanguage } from "@/lib/recording/speechApi";
+import { useAppSpeechOffer } from "@/lib/recording/useAppSpeechOffer";
 import { useOfflineSpeechOffer } from "@/lib/recording/useOfflineSpeechOffer";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import type { NewRecordingInput } from "@/lib/validation";
@@ -30,6 +32,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   const { profile, recordings, folderTree, refreshDashboard } = useUserData();
   const recovery = useRecovery();
   const [isNewRecordingOpen, setIsNewRecordingOpen] = useState(false);
+  const appSpeech = useAppSpeechOffer();
   const offlineSpeech = useOfflineSpeechOffer();
 
   /** Creates a folder in the open one. Resolves with the error to show, or null. */
@@ -43,14 +46,15 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   /** Creates a recording and opens the live session. Resolves with the error to show, or null. */
   const handleStartRecording = async (input: NewRecordingInput) => {
     // Asked first, so that no recording runs behind the question.
-    await offlineSpeech.offer(input.language as LiveLanguage);
+    const inApp = await appSpeech.prepare(input.language as LiveLanguage);
+    if (!inApp) await offlineSpeech.offer(input.language as LiveLanguage);
     const result = await createRecording(input);
     if (result.error !== undefined) {
       // The folder may have been deleted elsewhere: bring the picker up to date.
       void refreshDashboard();
       return result.error;
     }
-    startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language });
+    startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language, inApp });
     navigate("/recording", { samePage: true });
     void refreshDashboard();
     return null;
@@ -88,6 +92,7 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
         defaultLanguage={profile?.defaultLanguage ?? DEFAULT_LANGUAGE}
         onStart={handleStartRecording}
       />
+      <AppSpeechDialog {...appSpeech.dialog} />
       <OfflineSpeechDialog {...offlineSpeech.dialog} />
     </>
   );

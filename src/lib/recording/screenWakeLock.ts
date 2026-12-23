@@ -10,7 +10,9 @@ export type ScreenAwakeStatus =
   /** Not held: the page is hidden, or the lock was let go. */
   | "off"
   /** The browser can't or won't (no support, low battery, ...). */
-  | "unavailable";
+  | "unavailable"
+  /** Not needed: the iOS app goes on recording while the phone is locked. */
+  | "unneeded";
 
 /**
  * Holds a screen wake lock until the returned function is called, taking it

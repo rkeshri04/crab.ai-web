@@ -10,6 +10,8 @@ import type { TranscriptSegment } from "./transcriptBuffer";
 export interface RecordingStore extends ChunkStore {
   /** Queues new text as the recording's next chunk. Doesn't fail: see `onLocalCopy`. */
   append(segment: TranscriptSegment): Promise<void>;
+  /** Queues a chunk that already has its index, and resolves with whether it is on this device. Doing it twice is safe. */
+  put(chunk: FinalChunk): Promise<boolean>;
   /** Deletes the local copy, once the server has the recording. */
   clear(): Promise<void>;
 }
@@ -41,6 +43,17 @@ export function createRecordingStore(local: LocalChunkStore, firstIndex: number,
     }
   }
 
+  async function queue(chunk: FinalChunk, onDevice: boolean) {
+    nextIndex = Math.max(nextIndex, chunk.chunk_index + 1);
+    unsent.set(chunk.chunk_index, { chunk, onDevice });
+    if (!onDevice) return report(false);
+    // The store works (again): catch up on anything it missed.
+    await copyBacklog().then(
+      () => report(true),
+      (error: unknown) => console.warn("Couldn't keep a local copy of the transcript.", error),
+    );
+  }
+
   return {
     async append(segment) {
       let index = nextIndex;
@@ -51,17 +64,19 @@ export function createRecordingStore(local: LocalChunkStore, firstIndex: number,
       } catch (error) {
         console.warn("Couldn't keep a local copy of the transcript.", error);
       }
-      nextIndex = index + 1;
-      unsent.set(index, {
-        chunk: { chunk_index: index, transcript: segment.text, start_time: segment.startTime, end_time: segment.endTime },
-        onDevice,
-      });
-      if (!onDevice) return report(false);
-      // The store works (again): catch up on anything it missed.
-      await copyBacklog().then(
-        () => report(true),
-        (error: unknown) => console.warn("Couldn't keep a local copy of the transcript.", error),
-      );
+      await queue({ chunk_index: index, transcript: segment.text, start_time: segment.startTime, end_time: segment.endTime }, onDevice);
+    },
+
+    async put(chunk) {
+      let onDevice = false;
+      try {
+        await local.put(chunk);
+        onDevice = true;
+      } catch (error) {
+        console.warn("Couldn't keep a local copy of the transcript.", error);
+      }
+      await queue(chunk, onDevice);
+      return onDevice;
     },
 
     async pending() {

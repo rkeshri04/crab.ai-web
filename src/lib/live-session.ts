@@ -11,6 +11,8 @@ export interface LiveSession {
   title: string;
   language: string;
   resume?: ResumePoint;
+  /** The iOS app transcribes it, instead of the browser. */
+  inApp?: boolean;
 }
 
 let current: LiveSession | null = null;

@@ -4,8 +4,8 @@
 import { formatTime } from "@/lib/utils";
 import { elapsedSeconds } from "./transcriptBuffer";
 
-/** The page wasn't running (the computer slept or the tab was frozen), was hidden on a phone, recognition hung, or it failed. */
-export type GapCause = "sleep" | "hidden" | "stall" | "outage";
+/** The page wasn't running (the computer slept or the tab was frozen), was hidden on a phone, recognition hung, or it failed. In the iOS app also: something else had the microphone, or another one was connected. */
+export type GapCause = "sleep" | "hidden" | "stall" | "outage" | "interrupted" | "device";
 
 export interface RecordingGap {
   cause: GapCause;
@@ -24,6 +24,8 @@ const CAUSES: Record<GapCause, string> = {
   hidden: "Crab.ai was in the background or the screen was locked",
   stall: "speech recognition stopped responding",
   outage: "speech recognition wasn't available",
+  interrupted: "a call or another app was using the microphone",
+  device: "the microphone changed",
 };
 
 /** Only sleep and being hidden certainly lose speech: during a hang or failure nobody may have been speaking. */

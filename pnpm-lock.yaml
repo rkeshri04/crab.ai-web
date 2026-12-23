@@ -8,9 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@nextshell/live-activity':
+        specifier: file:vendor/nextshell-live-activity-0.5.0.tgz
+        version: file:vendor/nextshell-live-activity-0.5.0.tgz(react@19.3.1)
+      '@nextshell/speech':
+        specifier: file:vendor/nextshell-speech-0.5.0.tgz
+        version: file:vendor/nextshell-speech-0.5.0.tgz
       '@nextshell/web':
-        specifier: file:vendor/nextshell-web-0.4.0.tgz
-        version: file:vendor/nextshell-web-0.4.0.tgz(next@16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        specifier: file:vendor/nextshell-web-0.5.0.tgz
+        version: file:vendor/nextshell-web-0.5.0.tgz(next@16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-avatar':
         specifier: ^1.3.1
         version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -621,9 +627,51 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nextshell/web@file:vendor/nextshell-web-0.4.0.tgz':
-    resolution: {integrity: sha512-8vEJSa686JydHrsq+oJ1uIHSK5GUHZXiVMYuc/X67PidiV6UJC0rZbzYhdsuSZFwm9EfMn2yKlKQZAEmeD2Q/Q==, tarball: file:vendor/nextshell-web-0.4.0.tgz}
-    version: 0.4.0
+  '@nextshell/live-activity@file:vendor/nextshell-live-activity-0.5.0.tgz':
+    resolution: {integrity: sha512-tJoZTfvg4to2uDollY6sGoZWeRJTrCNuy9wCkD7Nz6ikZjb2acXIn+vjQonDGf4jm7KVR0uXlBvd/kqtmc8afA==, tarball: file:vendor/nextshell-live-activity-0.5.0.tgz}
+    version: 0.5.0
+    peerDependencies:
+      '@expo/ui': '*'
+      '@nextshell/native': 0.5.0
+      expo: '>=58'
+      expo-file-system: '*'
+      expo-widgets: '*'
+      react: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      '@expo/ui':
+        optional: true
+      '@nextshell/native':
+        optional: true
+      expo:
+        optional: true
+      expo-file-system:
+        optional: true
+      expo-widgets:
+        optional: true
+      react:
+        optional: true
+      react-native:
+        optional: true
+
+  '@nextshell/speech@file:vendor/nextshell-speech-0.5.0.tgz':
+    resolution: {integrity: sha512-M/EwA1rtcuZ0ER0N9Z89iTBo0WKf6X7ZPtkT9h2tXeVuMd2Dpewbe8DCDAUMDMklbzn0MW5G1srKcUi3DZ7X4Q==, tarball: file:vendor/nextshell-speech-0.5.0.tgz}
+    version: 0.5.0
+    peerDependencies:
+      '@nextshell/native': 0.5.0
+      expo: '>=58'
+      expo-file-system: '*'
+    peerDependenciesMeta:
+      '@nextshell/native':
+        optional: true
+      expo:
+        optional: true
+      expo-file-system:
+        optional: true
+
+  '@nextshell/web@file:vendor/nextshell-web-0.5.0.tgz':
+    resolution: {integrity: sha512-BX46plvxitCnPuRVZnwRRe8VqAoVdKsp2bJZqiVB/mBpV0jwaizKKApf5rhVvJQjkkQnJ8bcC0vu8laDGU6MWQ==, tarball: file:vendor/nextshell-web-0.5.0.tgz}
+    version: 0.5.0
     peerDependencies:
       next: '>=15'
       react: '>=19'
@@ -3651,7 +3699,13 @@ snapshots:
   '@next/swc-win32-x64-msvc@16.4.6':
     optional: true
 
-  '@nextshell/web@file:vendor/nextshell-web-0.4.0.tgz(next@16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@nextshell/live-activity@file:vendor/nextshell-live-activity-0.5.0.tgz(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
+
+  '@nextshell/speech@file:vendor/nextshell-speech-0.5.0.tgz': {}
+
+  '@nextshell/web@file:vendor/nextshell-web-0.5.0.tgz(next@16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
       next: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1

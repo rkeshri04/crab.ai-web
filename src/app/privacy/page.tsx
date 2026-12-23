@@ -43,6 +43,7 @@ const SECTIONS: LegalSection[] = [
     title: "Live transcription",
     body: [
       "Live transcription uses your browser's speech recognition. Depending on your browser and settings, your audio may be sent to the browser's provider (for example, Google for Chrome) to be turned into text, and that provider's privacy policy applies to it. Crab.ai does not receive or store the audio.",
+      "In the Crab.ai app on an iPhone with iOS 26 or later, Apple's speech recognition on the phone itself turns your audio into text, also while the phone is locked. The audio is not saved or sent anywhere. The text is kept on the phone until the app has stored it with your recording. In a language the phone does not have, the app works like a browser, as described above. While you record, the Lock Screen and the Dynamic Island show the recording's title and length.",
     ],
   },
   {

@@ -1,14 +1,13 @@
 # Plan: recording while the iPhone app is in the background
 
-Status: Phase 1 is built, not yet tried on an iPhone. Phase 2 waits for the speech
-plugin of [nextshell](https://github.com/rkeshri04/nextshell).
+Status: Phases 1 to 3 are built, none tried on an iPhone yet. Uses nextshell 0.5.0.
 
 Goal: a lecture recorded in the iOS app is transcribed whole, also with the phone
 locked. In a browser, and on phones or in languages the plugin doesn't support,
 recording works as it does today.
 
-The plugin has its own plan, `docs/plans/plugins-and-speech.md` in the nextshell
-repository. This one covers only Crab.ai.
+The plugins have their own docs in the nextshell repository, `docs/speech.md` and
+`docs/live-activity.md`. This plan covers only Crab.ai.
 
 ## Phase 1: recover after the background
 
@@ -22,13 +21,26 @@ goes on by itself afterwards and shows what is missing.
 
 ## Phase 2: use the speech plugin
 
-- [ ] One interface for "something that transcribes", with today's `handleLiveTranscribe` as the first version
-- [ ] The plugin as the second, chosen when it is there and supports the language
-- [ ] `sleepWatch.ts` and `stallWatch.ts` mustn't restart listening or report a gap while the plugin kept recording
-- [ ] The heartbeat goes on while the page is asleep, or another device could offer to recover the recording
-- [ ] When the page is shown, waiting text is added in order and once, then uploaded as usual
-- [ ] Marks, "catch me up", muting, changing language and Stop & Save work with both
-- [ ] The privacy page says what stays on the phone, checked against the engine's real settings
-- [ ] Unit tests with a fake plugin; the browser tests stay as they are
+- [x] nextshell 0.5.0 with both plugins in the app
+- [x] One interface, `Transcriber`, with `handleLiveTranscribe` as the first version
+- [x] The plugin as the second, chosen when it is there and supports the language, with an offer to download it
+- [x] A sleeping page isn't restarted or reported as a gap while the plugin records
+- [x] Waiting text is added in order and once, then uploaded as usual
+- [x] A page that iOS ended rejoins the recording. Text left by a closed app goes to recovery
+- [x] Marks, "catch me up", muting, changing language and Stop & Save go through the same recorder
+- [x] The privacy page says what stays on the phone
+- [x] Unit tests of the transcriber with a fake plugin
+- [ ] Unit tests of `waitingText.ts` and `recordingActivity.ts`, and a browser test with the test playing the app
+- [ ] Try it on the iPhone: a long lecture mostly locked, a call, AirPods, unmuting while locked
+
+Decided: no heartbeat while the page sleeps, and no change to the database. Another device can
+then offer to take the recording over after 2 minutes. `RESUME_INDEX_GAP` is 10,000 so that nothing is overwritten.
+
+## Phase 3: Lock Screen and Dynamic Island
+
+- [x] Title, timer and whether it is muted
+- [x] Mute and Unmute, any number of times without the page. The microphone stays open, so the orange dot does too
+- [x] Stop & save in the island opens the app on the stop dialog, and doesn't stop by itself
+- [ ] Try it on the iPhone, also with the longest titles
 
 Done when a real lecture recorded mostly with the phone locked is saved whole.

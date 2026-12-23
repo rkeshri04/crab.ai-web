@@ -1,14 +1,19 @@
 // A live recording: speech recognition and the watch for it hanging, marked
 // moments, the local queues, the upload to the server, and keeping the computer awake.
 
+import type { LiveActivityPlugin } from "@nextshell/live-activity/web";
+import type { SpeechPlugin } from "@nextshell/speech/web";
+import type { PluginHandle } from "@nextshell/web";
 import type { FinalChunk } from "@/lib/validation";
 import { activityLog } from "./activity";
+import { appTranscribe } from "./appTranscribe";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
 import { toGap, type GapCause, type RecordingGap } from "./gap";
-import { handleLiveTranscribe, MIN_OUTAGE_MS, type LiveLanguage, type SpeechProblem } from "./handleLiveTranscribe";
+import { handleLiveTranscribe, MIN_OUTAGE_MS, type LiveLanguage, type SpeechProblem, type Transcriber } from "./handleLiveTranscribe";
 import { localChunkStore, localMarkStore } from "./indexedDb";
 import { createMarkQueue, type UploadMarks } from "./markQueue";
 import { createMicLevelMeter } from "./micLevel";
+import { createRecordingActivity } from "./recordingActivity";
 import { holdRecordingLock } from "./recordingLock";
 import { createRecordingStore } from "./recordingStore";
 import { keepScreenAwake, type ScreenAwakeStatus } from "./screenWakeLock";
@@ -27,7 +32,20 @@ export interface ResumePoint {
   transcript: string;
 }
 
+/** Set to transcribe with the iOS app instead of the browser, also while the phone is locked. */
+export interface AppRecording {
+  speech: PluginHandle<SpeechPlugin>;
+  /** The Lock Screen and Dynamic Island, if the app has them. */
+  liveActivity: PluginHandle<LiveActivityPlugin> | null;
+  title: string;
+  /** Muted or unmuted from there. */
+  onMuted: (muted: boolean) => void;
+  /** Stop & save was tapped there, which still has to be confirmed. */
+  onStopPressed: () => void;
+}
+
 export interface RecorderOptions {
+  app?: AppRecording;
   /** The recording's id in Supabase. */
   recordingId: string;
   language: LiveLanguage;
@@ -75,7 +93,7 @@ export interface Recorder {
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
 export function startRecorder(options: RecorderOptions): Recorder | null {
-  const { recordingId, language, resume, upload, uploadMarks, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
+  const { app, recordingId, language, resume, upload, uploadMarks, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
   const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
   const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
@@ -85,26 +103,59 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   const syncMarksInBackground = () => marks.sync().catch((error: unknown) => console.warn("Couldn't upload marks yet; will retry.", error));
 
   const reportGap = (cause: GapCause, fromMs: number, toMs: number) => onGap(toGap(cause, startMs, fromMs, toMs));
-  const meter = createMicLevelMeter((speech) => transcription?.micSample(speech), onMicLevel);
   let muted = false;
+  // Runs after every periodic flush, so a failed upload is retried then.
+  const onFlush = () => {
+    void syncInBackground();
+    void syncMarksInBackground();
+  };
 
-  const transcription = handleLiveTranscribe({
+  // Of its own, as it would compete with the app for the microphone.
+  const meter = app ? null : createMicLevelMeter((speech) => browser?.micSample(speech), onMicLevel);
+  const browser = app ? null : handleLiveTranscribe({
     language,
     earlier: resume,
     saveSegment: store.append,
-    // Runs after every periodic flush, so a failed upload is retried then.
-    onFlush: () => {
-      void syncInBackground();
-      void syncMarksInBackground();
-    },
+    onFlush,
     onTextUpdate,
     onProblem: onSpeechProblem,
     // Opened only now, so the meter never asks for the microphone a second time.
-    onListening: meter.open,
+    onListening: meter?.open,
     onStall: (fromMs, toMs) => reportGap("stall", fromMs, toMs),
     onOutage: (fromMs, toMs) => reportGap("outage", fromMs, toMs),
     onEngine: onOnDevice,
   });
+  const activity =
+    app?.liveActivity &&
+    createRecordingActivity({
+      plugin: app.liveActivity,
+      recordingId,
+      title: app.title,
+      startMs,
+      onMutePressed: () => transcription?.pageVisible(true), // asks the app how things stand
+      onStopPressed: app.onStopPressed,
+    });
+  const transcription: Transcriber | null = app
+    ? appTranscribe({
+        speech: app.speech,
+        recordingId,
+        language,
+        startMs,
+        earlier: resume,
+        saveChunk: store.put,
+        onFlush,
+        onTextUpdate,
+        onProblem: onSpeechProblem,
+        onGap: reportGap,
+        onLevel: onMicLevel,
+        onMuted: (next) => {
+          muted = next;
+          app.onMuted(next);
+          activity?.show(next);
+        },
+        onStarted: () => activity?.show(muted),
+      })
+    : browser;
   if (!transcription) {
     onSpeechProblem("unsupported");
     return null;
@@ -122,14 +173,17 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   beat();
   const heartbeatId = window.setInterval(beat, HEARTBEAT_INTERVAL_MS);
 
-  const releaseScreen = keepScreenAwake(onScreenAwake);
-  const hiddenIsGap = losesMicWhenHidden();
+  if (app) onScreenAwake("unneeded");
+  const releaseScreen = app ? () => {} : keepScreenAwake(onScreenAwake);
+  // The app goes on while the page sleeps, and reports what it missed itself.
+  const hiddenIsGap = !app && losesMicWhenHidden();
   const stopWatching = watchForSleep((fromMs, toMs) => {
-    // Its stream can stay silent after iOS took the microphone. The new recognizer's audio opens it again.
-    if (hiddenIsGap) meter.pause();
-    transcription.restart(fromMs);
-    void transcription.flush();
     beat(); // tell other devices at once that this recording is still going
+    if (!browser) return void transcription.flush();
+    // Its stream can stay silent after iOS took the microphone. The new recognizer's audio opens it again.
+    if (hiddenIsGap) meter?.pause();
+    browser.restart(fromMs);
+    void browser.flush();
     // Nothing said while muted was going to be transcribed anyway.
     if (!muted && toMs - fromMs >= MIN_OUTAGE_MS) reportGap(hiddenIsGap ? "hidden" : "sleep", fromMs, toMs);
   }, hiddenIsGap);
@@ -142,11 +196,11 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
   };
   const flushNow = () => void transcription.flush();
   const reconnected = () => {
-    transcription.reconnected();
+    browser?.reconnected();
     void syncInBackground();
     void syncMarksInBackground();
   };
-  const disconnected = () => transcription.disconnected();
+  const disconnected = () => browser?.disconnected();
   document.addEventListener("visibilitychange", visibilityChanged);
   window.addEventListener("pagehide", flushNow);
   window.addEventListener("online", reconnected);
@@ -157,7 +211,8 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
 
   async function stopListening() {
     stopWatching();
-    meter.close();
+    meter?.close();
+    activity?.end();
     releaseScreen();
     document.removeEventListener("visibilitychange", visibilityChanged);
     window.removeEventListener("pagehide", flushNow);
@@ -189,8 +244,9 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     },
     setMuted(next) {
       muted = next;
-      if (muted) meter.pause(); // the recognizer's next audio opens it again
+      if (muted) meter?.pause(); // the recognizer's next audio opens it again
       void transcription.setMuted(muted);
+      activity?.show(muted);
     },
     async stop() {
       if (released) return;

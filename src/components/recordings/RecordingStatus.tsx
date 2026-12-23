@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Coffee, TriangleAlert, WifiOff } from "lucide-react";
+import { Coffee, Lock, TriangleAlert, WifiOff } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describeGap, gapsTitle, type RecordingGap } from "@/lib/recording/gap";
@@ -12,6 +12,7 @@ const SCREEN_TEXT: Record<ScreenAwakeStatus, string> = {
   active: `Keeping the screen awake. ${KEEP_OPEN}`,
   off: KEEP_OPEN,
   unavailable: `Couldn't keep the screen awake: stop your computer from sleeping yourself. ${KEEP_OPEN}`,
+  unneeded: "You can lock your iPhone or use other apps. Recording carries on.",
 };
 
 interface RecordingStatusProps {
@@ -27,7 +28,7 @@ interface RecordingStatusProps {
 
 /** Whether the computer is being kept awake, which engine is transcribing, problems, and anything missed while it was recording. */
 export function RecordingStatus({ screen, onDevice, gaps, onDismissGaps, children }: RecordingStatusProps) {
-  const Icon = screen === "unavailable" ? TriangleAlert : Coffee;
+  const Icon = screen === "unavailable" ? TriangleAlert : screen === "unneeded" ? Lock : Coffee;
 
   return (
     <div className="px-4 pt-4 md:px-8">

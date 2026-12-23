@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import type { LiveActivityPlugin } from "@nextshell/live-activity/web";
+import type { SpeechPlugin } from "@nextshell/speech/web";
+import { usePlugin } from "@nextshell/web";
 import { ActionError } from "@/lib/recording/actionError";
 import type { RecordingGap } from "@/lib/recording/gap";
 import type { LiveLanguage, SpeechProblem } from "@/lib/recording/handleLiveTranscribe";
@@ -25,6 +28,8 @@ interface RecordingSessionProps {
   recordingId: string;
   /** Set when continuing an unfinished recording. */
   resume?: ResumePoint;
+  /** The iOS app transcribes, instead of the browser. */
+  inApp?: boolean;
   /** Leaves the screen after a successful Stop & Save. */
   onSaved: () => void;
   /** Leaves the screen without saving: the user abandons the recording. */
@@ -45,7 +50,7 @@ interface RecordingSessionProps {
 /** Where Stop & Save stands. */
 type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error: string };
 
-export function RecordingSession({ title, language, recordingId, resume, onSaved, onExit, onUpload, onUploadMarks, onHeartbeat, onSave }: RecordingSessionProps) {
+export function RecordingSession({ title, language, recordingId, resume, inApp = false, onSaved, onExit, onUpload, onUploadMarks, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
   const [transcript, setTranscript] = useState({ final: resume?.transcript ?? "", interim: "" });
   const [saving, setSaving] = useState<Saving>({ phase: "no" });
@@ -59,6 +64,8 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
   const [muted, setMuted] = useState(false);
   const [levels] = useState(createLevelFeed);
   const leaveGuard = useLeaveGuard();
+  const speech = usePlugin<SpeechPlugin>("speech");
+  const liveActivity = usePlugin<LiveActivityPlugin>("live-activity");
 
   // Read from the clock, not counted: timers pause during sleep and slow down in
   // hidden tabs, and transcript times follow the clock too.
@@ -83,6 +90,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
       pendingStopRef.current = null;
     } else {
       recorderRef.current = startRecorder({
+        app: inApp && speech ? { speech, liveActivity, title, onMuted: setMuted, onStopPressed: () => setShowConfirm(true) } : undefined,
         recordingId,
         language: language as LiveLanguage,
         resume,
@@ -107,7 +115,7 @@ export function RecordingSession({ title, language, recordingId, resume, onSaved
         void recorder?.stop();
       }, 0);
     };
-  }, [recordingId, language, resume, onUpload, onUploadMarks, onHeartbeat, levels]);
+  }, [recordingId, title, language, resume, inApp, speech, liveActivity, onUpload, onUploadMarks, onHeartbeat, levels]);
 
   const { catchUp, ask, close: closeCatchUp } = useCatchUp(recordingId, async () => recorderRef.current?.sendLatest());
   /** The card has been open, so the phone's button takes the focus back when it returns. */

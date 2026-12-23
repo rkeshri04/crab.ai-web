@@ -128,9 +128,10 @@ export const MAX_CHUNK_INDEX = 999_999;
 /**
  * Indexes left free when a recording is resumed. Text from the earlier part that
  * is still queued on another device then fits before the new text instead of
- * overwriting it (1,000 chunks is over 80 minutes of speech).
+ * overwriting it. The iOS app can hold back 10,000 pieces of text, over 11 hours,
+ * while the phone is locked.
  */
-export const RESUME_INDEX_GAP = 1_000;
+export const RESUME_INDEX_GAP = 10_000;
 export const MAX_CHUNK_CHARS = 200_000;
 
 const seconds = z.number().int().min(0).max(MAX_RECORDING_SECONDS);

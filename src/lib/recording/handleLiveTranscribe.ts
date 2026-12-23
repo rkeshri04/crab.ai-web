@@ -47,7 +47,13 @@ export type SpeechProblem =
   | "network"
   /** The browser can't transcribe the chosen language. */
   | "language"
-  | "failed";
+  | "failed"
+  /** In the iOS app: the microphone is off in the iPhone's settings. */
+  | "app-mic-blocked"
+  /** In the iOS app: a call or another app has the microphone. */
+  | "interrupted"
+  /** In the iOS app: the chosen language is still being downloaded. */
+  | "downloading";
 
 const PROBLEMS: Record<string, SpeechProblem> = {
   "not-allowed": "mic-blocked",
@@ -82,7 +88,8 @@ export interface LiveTranscribeOptions {
   onEngine?: (onDevice: boolean) => void;
 }
 
-export interface LiveTranscribeSession {
+/** Something that turns the microphone into text: the browser here, or the iOS app (appTranscribe.ts). */
+export interface Transcriber {
   /** Stops listening, waiting for the last words, and saves all unsaved text. */
   stop: () => Promise<void>;
   changeLanguage: (lang: LiveLanguage) => Promise<void>;
@@ -92,6 +99,12 @@ export interface LiveTranscribeSession {
   flush: () => Promise<void>;
   /** Starts listening now if no recognizer is running, without waiting for the next retry. */
   retry: () => void;
+  /** The page was hidden, or is shown again: starts listening if that had stopped. */
+  pageVisible: (visible: boolean) => void;
+}
+
+/** The browser's own speech recognition, which stops when the page sleeps. */
+export interface LiveTranscribeSession extends Transcriber {
   /** The network is gone: moves to on-device recognition, if it is installed. */
   disconnected: () => void;
   /** The network is back: goes back to the browser's server, or tries again now. */
@@ -101,8 +114,6 @@ export interface LiveTranscribeSession {
    * it hadn't finalized are kept, as heard at `heardUntilMs`.
    */
   restart: (heardUntilMs: number) => void;
-  /** The page was hidden, or is shown again: starts listening if that had stopped. */
-  pageVisible: (visible: boolean) => void;
   /** Whether the microphone hears speech right now. Without these, hangs go unnoticed. */
   micSample: (speech: boolean) => void;
 }

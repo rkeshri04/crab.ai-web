@@ -12,6 +12,9 @@ const SPEECH_TEXT: Record<SpeechProblem | "unsupported", { title: string; advice
   network: { title: "Speech recognition can't connect", advice: "Check your internet connection. Trying again automatically." },
   language: { title: "This language isn't available", advice: "Your browser can't transcribe it. Choose another language." },
   failed: { title: "Speech recognition stopped working", advice: "Trying again automatically." },
+  "app-mic-blocked": { title: "Microphone access is off", advice: "Allow the microphone for Crab.ai in your iPhone's Settings, then try again." },
+  interrupted: { title: "Something else is using the microphone", advice: "Recording carries on after the call, or when the other app is done." },
+  downloading: { title: "Downloading this language", advice: "Transcription starts as soon as it's done." },
   unsupported: { title: "This browser can't transcribe speech", advice: "Use a recent version of Chrome, Edge or Safari." },
 };
 
@@ -59,7 +62,7 @@ export function RecordingProblems({ speech, noLocalCopy, saveError, onRetryListe
           action={
             speech === "unsupported"
               ? button("Back to dashboard", onExit)
-              : speech !== "language" && button("Try again", onRetryListening)
+              : speech !== "language" && speech !== "downloading" && button("Try again", onRetryListening)
           }
         >
           Nothing is being transcribed. {SPEECH_TEXT[speech].advice}

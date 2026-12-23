@@ -45,7 +45,7 @@ const SECTIONS: LegalSection[] = [
     id: "live-transcription",
     title: "Live transcription",
     body: [
-      "Live transcription uses your browser's speech recognition, which Crab.ai does not control. Depending on your browser and settings, your audio may be sent to the browser's provider (for example, Google for Chrome) to be turned into text, under that provider's terms. Crab.ai does not receive or store the audio.",
+      "Live transcription uses your browser's speech recognition, which Crab.ai does not control. Depending on your browser and settings, your audio may be sent to the browser's provider (for example, Google for Chrome) to be turned into text, under that provider's terms. Crab.ai does not receive or store the audio. The Crab.ai app on an iPhone with iOS 26 or later does this on the phone itself where it supports the language.",
     ],
   },
   {

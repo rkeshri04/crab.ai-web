@@ -51,7 +51,7 @@ test("resuming after a reload continues the same recording without overwriting i
   await say(page, "after the reload");
   // Resumed from "/", it still ends up in its folder.
   await stopAndSave(page, ids.remy.folder);
-  expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:before the reload", "1001:after the reload"] });
+  expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:before the reload", "10001:after the reload"] });
   await expect(entry(page, title)).toHaveCount(0);
 });
 
