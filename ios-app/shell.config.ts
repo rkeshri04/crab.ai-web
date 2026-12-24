@@ -1,11 +1,11 @@
 import { defineShell } from "@nextshell/native/config";
 
-const url = process.env.EXPO_PUBLIC_WEB_URL;
-if (!url) throw new Error("Set EXPO_PUBLIC_WEB_URL to the address of the Crab.ai site.");
+/** A second site the app can switch to (src/site.ts). Leave it unset for a release. */
+export const devUrl = process.env.EXPO_PUBLIC_DEV_URL || undefined;
 
 export default defineShell({
   name: "Crab.ai",
-  url,
+  url: "https://crabai-bay.vercel.app",
   // Each icon must also exist as a ".fill" symbol, for the selected tab.
   tabs: [
     { title: "Home", path: "/", icon: "house" },

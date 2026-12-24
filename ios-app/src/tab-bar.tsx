@@ -4,6 +4,7 @@ import { useTheme } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { chooseSite } from "./site";
 
 /** Without the space under it for the home indicator. */
 const HEIGHT = 52;
@@ -36,6 +37,7 @@ export function TabBar({ tabs, selectedIndex, onSelect }: TabBarProps) {
             // On touch, not release: switching costs nothing, so there is nothing to wait for.
             onPressIn={() => select(index)}
             onAccessibilityTap={() => select(index)}
+            onLongPress={path === "/settings" ? chooseSite : undefined}
             style={[styles.tab, !isSelected && styles.muted]}
           >
             <SymbolView

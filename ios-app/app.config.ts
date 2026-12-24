@@ -1,9 +1,9 @@
 import { getBackground } from "@nextshell/native/config";
 import type { ExpoConfig } from "expo/config";
-import shell from "./shell.config.ts";
+import shell, { devUrl } from "./shell.config.ts";
 
-// Plain HTTP is only allowed when the app is built against a local http:// address.
-const isLocalHttp = shell.url.startsWith("http://");
+// Plain HTTP is only allowed when the app is built with a local http:// address to switch to.
+const isLocalHttp = devUrl !== undefined && devUrl.startsWith("http://");
 const background = getBackground(shell);
 const id = "com.rishabhkeshri.crabai";
 

@@ -7,7 +7,8 @@ import { AI_STUB_PORT, AI_STUB_SECRET, resolveSupabase } from "./e2e/support/env
  *
  *   supabase start            # local Supabase (Docker), OR put a dev project's keys in
  *                             # .env.e2e.local (E2E_ALLOW_REMOTE=1, see tests/e2e/support/env.ts)
- *   pnpm e2e                  # run everything
+ *   pnpm e2e                  # run everything but the iOS app's mode
+ *   pnpm e2e:app              # only the site as the iOS app shows it
  *   pnpm e2e:baseline         # re-capture tests/e2e/__baseline__ screenshots after a UI change
  *
  * The app gets its own dev server on PORT, wired to the test Supabase and a
@@ -18,6 +19,7 @@ const PORT = 5179;
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUTPUT = path.join(import.meta.dirname, ".output");
 const sb = resolveSupabase();
+const APP_SPECS = /native-app\.spec\.ts/;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -46,6 +48,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      ...(process.env.E2E_APP ? { testMatch: APP_SPECS } : { testIgnore: APP_SPECS }),
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {

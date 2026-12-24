@@ -1,6 +1,7 @@
 # Plan: recording while the iPhone app is in the background
 
-Status: Phases 1 to 3 are built, none tried on an iPhone yet. Uses nextshell 0.5.0.
+Status: Phases 2 and 3 are built and work on the iPhone, tried by hand on 23 December 2026.
+Uses nextshell 0.5.0. What is left is unchecked below.
 
 Goal: a lecture recorded in the iOS app is transcribed whole, also with the phone
 locked. In a browser, and on phones or in languages the plugin doesn't support,
@@ -31,7 +32,8 @@ goes on by itself afterwards and shows what is missing.
 - [x] The privacy page says what stays on the phone
 - [x] Unit tests of the transcriber with a fake plugin
 - [ ] Unit tests of `waitingText.ts` and `recordingActivity.ts`, and a browser test with the test playing the app
-- [ ] Try it on the iPhone: a long lecture mostly locked, a call, AirPods, unmuting while locked
+- [x] Tried on the iPhone: recording while locked, unmuting while locked, and the whole text there once and in order
+- [ ] Try a full lecture mostly locked, a phone call and AirPods
 
 Decided: no heartbeat while the page sleeps, and no change to the database. Another device can
 then offer to take the recording over after 2 minutes. `RESUME_INDEX_GAP` is 10,000 so that nothing is overwritten.
@@ -41,6 +43,6 @@ then offer to take the recording over after 2 minutes. `RESUME_INDEX_GAP` is 10,
 - [x] Title, timer and whether it is muted
 - [x] Mute and Unmute, any number of times without the page. The microphone stays open, so the orange dot does too
 - [x] Stop & save in the island opens the app on the stop dialog, and doesn't stop by itself
-- [ ] Try it on the iPhone, also with the longest titles
+- [x] Tried on the iPhone: Mute and Unmute from the Lock Screen, and Stop & save from the island
 
 Done when a real lecture recorded mostly with the phone locked is saved whole.

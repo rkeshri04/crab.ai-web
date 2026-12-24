@@ -15,6 +15,7 @@
     "eval:routing": "vitest run --config tests/routing-eval/vitest.config.ts",
     "eval:times": "vitest run --config tests/times-eval/vitest.config.ts",
     "e2e": "playwright test --config tests/playwright.config.ts",
+    "e2e:app": "E2E_APP=1 playwright test --config tests/playwright.config.ts --project=desktop",
     "e2e:loading": "playwright test --config tests/playwright.loading.config.ts",
     "e2e:baseline": "playwright test --config tests/playwright.config.ts --update-snapshots=all",
     "e2e:baseline:sidebar": "pnpm e2e:baseline visual.spec.ts --project=desktop --project=mobile -g \"desktop .*logged in|menu on small screens\" --grep-invert \"live session\" --workers=4 && pnpm e2e:loading --project=loading-desktop --grep-invert \"live session\" --update-snapshots=all",
