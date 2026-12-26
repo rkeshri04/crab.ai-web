@@ -8,7 +8,10 @@
  *   X-Crab-User-Id: <the signed-in user's id>   (used for rate limiting)
  *   Content-Type: application/json
  *   { "transcript": string, "history": [{ role, message }], "message": string,
- *     "marks"?: string, "recordingId"?: uuid, "stream"?: boolean }
+ *     "marks"?: string, "recordingId"?: uuid, "stream"?: boolean, "thinking"?: boolean }
+ *
+ * "thinking": false has the model answer a question about one recording without reasoning
+ * first, so the text starts sooner ("Catch me up").
  *
  * A question about many recordings sends this body instead:
  *   { "sources": [{ ref, title, folder, date, text }], "catalog": string, "marks"?: string, "planner"?: string,
@@ -174,11 +177,11 @@ const isOptionalText = (value, max) => value === undefined || (typeof value === 
 const MARKS_ERROR = `marks must be a string of at most ${MAX_MARKS_CHARS} characters.`;
 
 /** The context of a question about one recording. */
-function parseRecording({ transcript = "", marks, recordingId }) {
+function parseRecording({ transcript = "", marks, recordingId, thinking }) {
   if (!isOptionalId(recordingId)) return "recordingId must be a recording id.";
   if (typeof transcript !== "string") return "transcript must be a string.";
   if (!isOptionalText(marks, MAX_MARKS_CHARS)) return MARKS_ERROR;
-  return { systemPrompt: recordingPrompt(transcript) + marksPrompt(marks), session: recordingId };
+  return { systemPrompt: recordingPrompt(transcript) + marksPrompt(marks), session: recordingId, thinking: thinking !== false };
 }
 
 /** The context of a question about many recordings. */
@@ -558,9 +561,12 @@ const worker = {
       { role: "user", content: payload.message },
     ];
 
+    const inputs = { messages, max_tokens: MAX_OUTPUT_TOKENS };
+    if (payload.thinking === false) inputs.chat_template_kwargs = { enable_thinking: false };
+
     if (payload.stream) {
       try {
-        const events = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS, stream: true }, runOptions);
+        const events = await env.WORKER_AI_BIND.run(MODEL, { ...inputs, stream: true }, runOptions);
         if (!(events instanceof ReadableStream)) throw new Error("Workers AI did not return a stream.");
         return new Response(toTextStream(events), {
           headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
@@ -573,7 +579,7 @@ const worker = {
 
     let aiResponse;
     try {
-      aiResponse = await env.WORKER_AI_BIND.run(MODEL, { messages, max_tokens: MAX_OUTPUT_TOKENS }, runOptions);
+      aiResponse = await env.WORKER_AI_BIND.run(MODEL, inputs, runOptions);
     } catch (err) {
       console.error("Workers AI error:", err);
       return json({ error: "AI model error" }, 502);

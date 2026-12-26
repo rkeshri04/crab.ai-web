@@ -59,6 +59,7 @@ export function askWorker({
   marks,
   history,
   message,
+  thinking,
   fetchImpl,
 }: {
   userId: string;
@@ -70,11 +71,13 @@ export function askWorker({
   /** The earlier turns, without the new message (that is `message`). */
   history: ChatMessage[];
   message: string;
+  /** False has the model answer without reasoning first, so a short answer starts sooner. */
+  thinking?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<WorkerResult> {
   return callWorker(
     userId,
-    { transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS), marks, history: workerHistory(history), message, recordingId },
+    { transcript: transcript.slice(0, WORKER_TRANSCRIPT_CHARS), marks, history: workerHistory(history), message, recordingId, thinking },
     { fetchImpl },
   );
 }

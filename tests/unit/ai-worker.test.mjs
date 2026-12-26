@@ -512,6 +512,16 @@ describe("AI worker", () => {
   });
 
   describe("streaming", () => {
+    it.each([true, false])("turns the model's reasoning off only when asked (stream: %s)", async (stream) => {
+      const options = async (extra) => {
+        const env = makeEnv({ reply: stream ? new ReadableStream({ start: (c) => c.close() }) : { response: "Hi" } });
+        await (await call(env, { body: { transcript: "T", message: "Q", stream, ...extra } })).text();
+        return env.WORKER_AI_BIND.run.mock.calls[0][1].chat_template_kwargs;
+      };
+      expect(await options({ thinking: false })).toEqual({ enable_thinking: false });
+      expect(await options({})).toBeUndefined();
+    });
+
     const sse = (...events) =>
       new ReadableStream({
         start(c) {

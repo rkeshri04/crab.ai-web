@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const refused = await consumeQuota(supabase, "recording_answers");
   if (refused) return errorReply(refused.error, refused.status);
 
-  const result = await askWorker({ userId: user.id, recordingId, transcript, history: [], message: CATCH_UP_PROMPT });
+  const result = await askWorker({ userId: user.id, recordingId, transcript, history: [], message: CATCH_UP_PROMPT, thinking: false });
   if ("error" in result) return errorReply(result.error, result.status);
 
   const reader = result.stream.getReader();

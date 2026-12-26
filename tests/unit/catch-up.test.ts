@@ -67,7 +67,7 @@ describe("POST /api/ai/catch-up", () => {
   it("asks about the last minutes only, counts it as a question and saves nothing", async () => {
     const res = await post();
     expect(await res.text()).toBe("**Now:** heat.");
-    expect(sent()).toMatchObject({ transcript: "heat matters\n\nenzymes unfold", history: [], message: CATCH_UP_PROMPT, recordingId: RECORDING });
+    expect(sent()).toMatchObject({ transcript: "heat matters\n\nenzymes unfold", history: [], message: CATCH_UP_PROMPT, recordingId: RECORDING, thinking: false });
     expect(called()).toEqual(["filter_inappropriate_words", "consume_quota"]);
     expect(rpc).toHaveBeenCalledWith("consume_quota", { p_metric: "recording_answers" });
   });
