@@ -1934,7 +1934,10 @@ create table public.plans (
 
 insert into public.plans (id, name, chat_answers_per_day, recording_answers_per_day, summaries_per_day,
                           recordings_per_day, recordings_per_month, planner_scans_per_day)
-values ('free', 'Free', 50, 50, 20, 10, 150, 30);
+values
+  ('free', 'Free', 25, 50, 15, 10, 150, 15),
+  ('plus', 'Plus', 100, 100, 30, 25, 400, 50),
+  ('pro', 'Pro', 200, 200, 70, 50, 1000, 100);
 
 -- Not a column of profiles, which users can update.
 create table public.subscriptions (

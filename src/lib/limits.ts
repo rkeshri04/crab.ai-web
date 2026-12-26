@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Database } from "@/lib/supabase/database.types";
 
 /**
  * Usage limits: what the app says when the database refuses a use, and the shape
@@ -117,6 +118,22 @@ export function toPlanUsage(data: unknown): PlanUsage | null {
     return [{ metric, label, periods }];
   });
   return { plan, items };
+}
+
+type PlanRow = Database["public"]["Tables"]["plans"]["Row"];
+
+/** Describe a plan's limits, one line each, for its card in settings. */
+export function planFeatures(plan: PlanRow): string[] {
+  const line = (limit: number | null, one: string, many: string) =>
+    `${limit ?? "Unlimited"} ${limit === 1 ? one : many} a day`;
+  const month = plan.recordings_per_month === null ? "" : `, ${plan.recordings_per_month} a month`;
+  return [
+    line(plan.recordings_per_day, "new recording", "new recordings") + month,
+    line(plan.chat_answers_per_day, "chat answer", "chat answers"),
+    line(plan.recording_answers_per_day, "answer about a recording", "answers about recordings"),
+    line(plan.summaries_per_day, "summary", "summaries"),
+    line(plan.planner_scans_per_day, "Planner lecture check", "Planner lecture checks"),
+  ];
 }
 
 /** How full a period's bar is, from 0 to 100, or null when there is no limit to fill. */

@@ -1,36 +1,22 @@
 import { useId, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 interface SettingsSectionProps {
   title: string;
-  /** Its controls are drawn but don't work yet. */
-  comingSoon?: boolean;
   /** Classes of the card. */
   className?: string;
   children: ReactNode;
 }
 
-function ComingSoonBadge() {
-  return (
-    <Badge variant="secondary" className="font-medium text-muted-foreground hover:bg-secondary">
-      Coming soon
-    </Badge>
-  );
-}
-
 /** A titled card of the settings page. */
-export function SettingsSection({ title, comingSoon, className, children }: SettingsSectionProps) {
+export function SettingsSection({ title, className, children }: SettingsSectionProps) {
   const id = useId();
   return (
     <section aria-labelledby={id}>
-      <div className="mb-3 flex items-center gap-2">
-        <h2 id={id} className="text-lg font-semibold text-foreground">
-          {title}
-        </h2>
-        {comingSoon && <ComingSoonBadge />}
-      </div>
+      <h2 id={id} className="mb-3 text-lg font-semibold text-foreground">
+        {title}
+      </h2>
       <Card className={cn("border-border bg-card p-4 md:p-6", className)}>{children}</Card>
     </section>
   );

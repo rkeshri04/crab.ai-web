@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(499);
+select plan(500);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres)
@@ -659,7 +659,7 @@ grant select on claim5 to authenticated;
 select public.finish_chat_answer((select id from chat), (select token from claim5), '');
 select throws_ok($$ select public.claim_chat_answer((select id from chat)) $$, 'QU001', null,
                  'the daily limit holds, counting today only');
-select is((select count from public.usage where metric = 'chat_answers' and day = (now() at time zone 'utc')::date), 50,
+select is((select count from public.usage where metric = 'chat_answers' and day = (now() at time zone 'utc')::date), 25,
           'a refused claim is not counted');
 select is((select answer_token from public.chats where id = (select id from chat)), null, 'and leaves no claim');
 select throws_ok($$ update public.usage set count = 0 $$, '42501', null, 'usage cannot be lowered');
@@ -794,7 +794,7 @@ select results_eq(
   $$ select name, chat_answers_per_day, recording_answers_per_day, summaries_per_day,
             recordings_per_day, recordings_per_month, planner_scans_per_day
      from public.plans where id = 'free' $$,
-  $$ values ('Free'::text, 50, 50, 20, 10, 150, 30) $$,
+  $$ values ('Free'::text, 25, 50, 15, 10, 150, 15) $$,
   'the free plan starts with the planned limits');
 select is((select ai_requests_per_day from private.app_limits), 500, 'and the app with its own');
 select throws_ok($$ update public.plans set summaries_per_day = -1 $$, '23514', null, 'a limit cannot be negative');
@@ -803,7 +803,11 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"99999999-0000-0000-0000-000000000007","role":"authenticated"}', true);
 
 -- nothing about limits can be written through the API
-select is((select count(*)::int from public.plans), 2, 'a user can read the plans');
+select is((select count(*)::int from public.plans), 4, 'a user can read the plans');
+select results_eq(
+  $$ select id, name from public.plans where id in ('free', 'plus', 'pro') order by id $$,
+  $$ values ('free', 'Free'), ('plus', 'Plus'), ('pro', 'Pro') $$,
+  'the plans settings shows exist, under the names it matches them by');
 select throws_ok($$ insert into public.plans (id, name) values ('mine', 'Mine') $$, '42501', null, 'a user cannot add a plan');
 select throws_ok($$ update public.plans set summaries_per_day = null $$, '42501', null, 'a user cannot change a plan');
 select throws_ok($$ delete from public.plans $$, '42501', null, 'a user cannot delete a plan');
@@ -819,8 +823,8 @@ select is(public.get_my_limits()::jsonb ->> 'plan', 'Free', 'without a subscript
 select results_eq(
   $$ select x ->> 'metric', (x ->> 'day_limit')::int, (x ->> 'month_limit')::int, (x ->> 'day_used')::int, (x ->> 'month_used')::int
      from json_array_elements(public.get_my_limits() -> 'metrics') x $$,
-  $$ values ('recordings'::text, 10, 150, 0, 0), ('chat_answers', 50, null::int, 0, 0), ('recording_answers', 50, null, 0, 0),
-            ('summaries', 20, null, 0, 0), ('planner_scans', 30, null, 0, 0) $$,
+  $$ values ('recordings'::text, 10, 150, 0, 0), ('chat_answers', 25, null::int, 0, 0), ('recording_answers', 50, null, 0, 0),
+            ('summaries', 15, null, 0, 0), ('planner_scans', 15, null, 0, 0) $$,
   'with every limit and nothing used');
 
 -- counting for the AI routes
@@ -830,13 +834,13 @@ select throws_ok($$ select public.consume_quota(null) $$, '22023', null, 'a metr
 select lives_ok($$ select public.consume_quota('summaries') $$, 'a summary can be counted');
 select is((select count from public.usage where metric = 'summaries'), 1, 'as one use');
 reset role;
-update public.usage set count = 19
+update public.usage set count = 14
 where user_id = '99999999-0000-0000-0000-000000000007' and metric = 'summaries';
 create temp table app_before as select count from private.app_usage where day = (select day from today);
 set local role authenticated;
 select lives_ok($$ select public.consume_quota('summaries') $$, 'the last use of the day is allowed');
 select is(pg_temp.refusal($$ select public.consume_quota('summaries') $$), 'day', 'and the next one refused, until tomorrow');
-select is((select count from public.usage where metric = 'summaries'), 20, 'a refused use is not counted');
+select is((select count from public.usage where metric = 'summaries'), 15, 'a refused use is not counted');
 reset role;
 select is((select count from private.app_usage where day = (select day from today)),
           (select count + 1 from app_before), 'nor against the app');

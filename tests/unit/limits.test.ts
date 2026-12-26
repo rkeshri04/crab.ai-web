@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeUse, localResetTimes, quotaMessage, toPlanUsage, usedPercent } from "@/lib/limits";
+import { describeUse, localResetTimes, planFeatures, quotaMessage, toPlanUsage, usedPercent } from "@/lib/limits";
 
 describe("quotaMessage", () => {
   // 19:00 in New York, five hours before the UTC day ends.
@@ -83,6 +83,33 @@ describe("toPlanUsage", () => {
   it("rejects another shape", () => {
     expect(toPlanUsage(null)).toBeNull();
     expect(toPlanUsage({ plan: "Free" })).toBeNull();
+  });
+});
+
+describe("planFeatures", () => {
+  const plan = {
+    id: "plus",
+    name: "Plus",
+    chat_answers_per_day: 100,
+    recording_answers_per_day: null,
+    summaries_per_day: 1,
+    recordings_per_day: 25,
+    recordings_per_month: 400,
+    planner_scans_per_day: 0,
+  };
+
+  it("writes a line for each limit", () => {
+    expect(planFeatures(plan)).toEqual([
+      "25 new recordings a day, 400 a month",
+      "100 chat answers a day",
+      "Unlimited answers about recordings a day",
+      "1 summary a day",
+      "0 Planner lecture checks a day",
+    ]);
+  });
+
+  it("leaves out a month without a limit", () => {
+    expect(planFeatures({ ...plan, recordings_per_month: null })[0]).toBe("25 new recordings a day");
   });
 });
 
