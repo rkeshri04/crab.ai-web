@@ -82,7 +82,7 @@ export function Sidebar({ activeView, activeId, onNavigate, onUsage, onItemActio
       className={cn(
         "w-72 h-full bg-sidebar border-r border-sidebar-border flex flex-col",
         dockable && "absolute h-auto w-[var(--sidebar-width)] duration-200 motion-reduce:transition-none",
-        dockable && (floating ? "bottom-2 left-2 top-[3.75rem] rounded-xl border shadow-xl" : "inset-y-0 left-0"),
+        dockable && (floating ? "bottom-2 left-2 top-[3.75rem] rounded-xl border shadow-xl dark:border-input dark:ring-1 dark:ring-input" : "inset-y-0 left-0"),
         // Visibility transitions only on the way out: on the way in, the button that takes the focus must be there at once.
         // Floating, it stands a little off the edge, which it has to clear too.
         dockable && !shown && ["invisible transition-[transform,visibility]", floating ? "-translate-x-[calc(100%+0.5rem)]" : "-translate-x-full"],

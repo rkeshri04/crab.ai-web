@@ -39,6 +39,9 @@ node_modules
 # Questions about real lectures for the evaluation of cited times, and its report
 /tests/times-eval/cases/
 
+# Answers of the catch-up evaluation
+/tests/catch-up-eval/cases/
+
 # Next.js
 /.next/
 /.next-e2e/

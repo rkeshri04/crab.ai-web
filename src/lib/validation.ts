@@ -252,6 +252,7 @@ export const CATCH_UP_PROMPT = `I lost track of this lecture while it is going o
 - Then give two to four short bullet points, in the order they were said, with what I need to know to understand it.
 - If homework, an exam or a deadline was mentioned, say so in a bullet point.
 - Use at most 100 words, plain language and the language of the lecture, without a heading, an introduction or a closing remark.
+- Write math in plain text, such as O(log n) or x^2, never in LaTeX or between dollar signs.
 - The transcript comes from speech recognition and may begin or end in the middle of a sentence. Don't comment on that. If it is too unclear to summarize, say so in one sentence instead.`;
 
 export const catchUpRequestSchema = z.object({ recordingId: idSchema, minutes: z.literal(CATCH_UP_MINUTES) });
