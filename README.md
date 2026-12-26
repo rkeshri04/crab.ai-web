@@ -16,7 +16,7 @@ Record a lecture in your browser, read the transcript as it's spoken, ask questi
 
 <br>
 
-<img src="docs/images/phones.png" width="900" alt="Crab.ai on a phone: a lecture transcript, a chat answer that cites lectures, and the planner">
+<img src="docs/images/recording.png" width="900" alt="A lecture transcript beside the assistant's summary of it">
 
 </div>
 
@@ -33,9 +33,18 @@ A lecture goes by once. The details, the exam hints and the deadline mentioned i
 - **Planner.** Exams, quizzes, assignments and class preparation are picked out of your lectures for you to check, as a timeline or a calendar.
 - **Usage limits** per plan, enforced by the database.
 
-## Desktop
+## Screenshots
 
-<img src="docs/images/dashboard.png" alt="The Crab.ai dashboard on a desktop screen, with folders, recordings and the sidebar">
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/chat.png" alt="A chat answer that cites the lectures it came from"></td>
+    <td width="50%"><img src="docs/images/planner.png" alt="The planner's timeline of assignments, exams and class preparation"></td>
+  </tr>
+  <tr>
+    <td align="center">Chat across lectures, with citations</td>
+    <td align="center">Planner timeline</td>
+  </tr>
+</table>
 
 ## How it works
 
